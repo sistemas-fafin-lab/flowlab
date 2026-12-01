@@ -5,7 +5,8 @@
 // em UTF-8 chegava com "Ácido" virando "Ãcido", e o nome corrompido não casava
 // mais com o exame (a importação por exame vincula por semelhança de nome).
 // Por isso o texto é decodificado aqui antes: UTF-8 quando o arquivo é UTF-8
-// válido, senão Windows-1252 (o CSV do Excel em pt-BR).
+// válido, senão Windows-1252 (o CSV do Excel em pt-BR). E as células do CSV
+// ficam como texto, para o número pt-BR não ser lido no formato americano.
 
 import * as XLSX from 'xlsx';
 
@@ -30,5 +31,9 @@ export function decodificarTextoCsv(bytes: Uint8Array): string {
 export function lerPlanilhaImportada(dados: ArrayBuffer | Uint8Array): XLSX.WorkBook {
   const bytes = dados instanceof Uint8Array ? dados : new Uint8Array(dados);
   if (ehPlanilhaBinaria(bytes)) return XLSX.read(bytes, { type: 'array' });
-  return XLSX.read(decodificarTextoCsv(bytes), { type: 'string' });
+  // raw: true deixa cada célula do CSV como texto. Sem isso a biblioteca adivinha
+  // número no formato americano: "21,29" virava 2129 e "1.234,56" virava 1,23456
+  // (a tabela SELECT do Controle de custos subiu com os valores × 100). Quem lê
+  // a planilha converte o texto pt-BR (parseValorImportacao, parseValorBR, lerMoeda).
+  return XLSX.read(decodificarTextoCsv(bytes), { type: 'string', raw: true });
 }

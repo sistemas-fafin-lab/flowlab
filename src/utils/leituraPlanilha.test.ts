@@ -33,7 +33,12 @@ describe('lerPlanilhaImportada', () => {
 
   it('separa as colunas por ponto e vírgula e mantém o valor como texto pt-BR', () => {
     const l = linhas(lerPlanilhaImportada(utf8(CSV)));
-    expect(l[1]).toEqual([40301060, 'Ácido ascórbico (vitamina C)', 'R$ 25,12']);
+    expect(l[1]).toEqual(['40301060', 'Ácido ascórbico (vitamina C)', 'R$ 25,12']);
+  });
+
+  it('valor pt-BR de CSV fica como texto, sem virar número americano (21,29 virava 2129)', () => {
+    const l = linhas(lerPlanilhaImportada(utf8('TUSS;Valor\r\n1;21,29\r\n2;1.234,56\r\n3;01/12/2026\r\n')));
+    expect(l.slice(1).map((r) => r[1])).toEqual(['21,29', '1.234,56', '01/12/2026']);
   });
 
   it('.xlsx continua sendo lido como planilha binária', () => {

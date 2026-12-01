@@ -6,6 +6,11 @@ import { ProductListSkeleton } from './PageLoadingSkeleton';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { lerPlanilhaImportada } from '../utils/leituraPlanilha';
+import { lerMoeda } from './CostControl/domain/moeda';
+
+// Célula numérica da planilha: o .xlsx já entrega número; o .csv entrega texto
+// pt-BR ("12,50", "1.234"), que Number() leria errado.
+const numeroDaPlanilha = (v: unknown): number => (typeof v === 'number' ? v : lerMoeda(String(v)));
 import { supabase } from '../lib/supabase';
 import { useNotification } from '../hooks/useNotification';
 import { useDialog } from '../hooks/useDialog';
@@ -659,7 +664,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const productsToInsert = normalizedData
         .filter((item: any) => !existingCodes.includes(item.code))
         .map((item: any) => {
-          initialQuantityByCode.set(item.code, Number(item.quantity));
+          initialQuantityByCode.set(item.code, numeroDaPlanilha(item.quantity));
           return {
             name: item.name,
             code: item.code,
@@ -677,8 +682,8 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
                 ? excelDateToISO(item.expiration_date)
                 : item.expiration_date || null,
             location: item.location || null,
-            min_stock: item.minstock != null ? Number(item.minstock) : 0,
-            unit_price: item.unitprice != null ? Number(item.unitprice) : 0,
+            min_stock: item.minstock != null ? numeroDaPlanilha(item.minstock) : 0,
+            unit_price: item.unitprice != null ? numeroDaPlanilha(item.unitprice) : 0,
             invoicenumber: item.invoicenumber || null,
             iswithholding:
               item.iswithholding === true ||
