@@ -31,21 +31,15 @@ Flow LAB is a comprehensive enterprise inventory and request management system b
 
 ### Authentication & Authorization
 
-The system uses a **dual permission system** combining legacy roles with a dynamic custom role system:
+Permissions come only from the user's custom role (cargo), in the front end, the API and RLS alike:
 
-**Legacy Roles** (fallback):
-- `admin` - Full access to all features
-- `operator` - Most permissions except user management and IT
-- `requester` - Limited to viewing and creating requests
-
-**Custom Roles System**:
 - Tables: `custom_roles` and `user_profiles` (with `custom_role_id`)
-- Custom roles can have any combination of permissions from `ALL_PERMISSION_KEYS`
-- When a user has a custom role, it overrides legacy role permissions
-- Permission checking via `hasPermission(permissions: string[], permission: string)` in `src/utils/permissions.ts`
+- A cargo's `permissions` array holds keys from `ALL_PERMISSION_KEYS`; the "Administrador" cargo carries the whole catalog
+- A user with no cargo has no permissions. The `role` column on `user_profiles` grants nothing — never gate on it
+- Permission checking via `hasPermission(permissions: string[], permission: string)` in `src/utils/permissions.ts`; in SQL, `public.current_user_has_permission('<key>')`
 
 **Auth Flow**:
-1. `useAuth()` hook in `src/hooks/useAuth.ts` manages session state
+1. `AuthProvider` in `src/contexts/AuthContext.tsx` manages session state (`useAuth()` in `src/hooks/useAuth.ts` re-exports it)
 2. On auth change, loads user profile with custom role data from Supabase
 3. Routes protected by `<ProtectedRoute>` component in `App.tsx`
 4. Permissions checked before accessing protected routes
@@ -83,7 +77,7 @@ The application uses a **bounded context** approach with isolated modules:
 - `products` - Inventory items with categories (general/technical)
 - `stock_movements` - All stock transactions with reasons
 - `requests` - Purchase/material requests with approval workflow
-- `user_profiles` - User data with role and custom_role_id
+- `user_profiles` - User data with custom_role_id
 - `custom_roles` - Dynamic role definitions with permissions array
 - `suppliers` - Supplier management
 - `quotations` & `quotation_items` - Quotation workflow
@@ -226,15 +220,14 @@ const statusConfig = {
 - Applied in request components to block creation outside allowed periods
 
 ### Custom Role System
-- Allows fine-grained permission control beyond legacy roles
-- Users can be assigned custom roles via `UserManagement` component
-- Custom roles have `permissions` array with permission strings
-- Fallback to legacy role permissions if no custom role assigned
+- Users are assigned custom roles via the `UserManagement` component
+- Custom roles have a `permissions` array with permission strings
+- No cargo means no permissions — there is no fallback
 
 ## Important Files
 
 - `src/App.tsx` - Main routing and protected route logic
-- `src/hooks/useAuth.ts` - Authentication and user profile management
+- `src/contexts/AuthContext.tsx` - Authentication and user profile management (`src/hooks/useAuth.ts` re-exports it)
 - `src/utils/permissions.ts` - Permission system and role definitions
 - `src/lib/supabase.ts` - Supabase client configuration
 - `src/lib/database.types.ts` - TypeScript types from Supabase schema

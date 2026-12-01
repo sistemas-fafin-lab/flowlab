@@ -1,6 +1,7 @@
 ---
 name: add-module
-description: Scaffold for wiring a new bounded-context module into FlowLab — frontend module folder, permission keys, protected routes, sidebar nav, optional API dispatcher route, and DB/RLS migration. Manual-only — consult this skill ONLY when the user explicitly runs `/add-module` or asks for it by that exact name. Do NOT auto-trigger on generic mentions of "new module", "new feature", "permission", "nova aba", "novo módulo" or similar — those are handled with normal judgment, not this checklist.
+description: Scaffold for wiring a new bounded-context module into FlowLab — frontend module folder, permission keys, protected routes, sidebar nav, optional API dispatcher route, and DB/RLS migration.
+disable-model-invocation: true
 ---
 
 # Add Module
@@ -9,11 +10,8 @@ FlowLab is a bounded-context monolith: each business area (`faturamento`, `anali
 `quotations`, `messaging`, ...) lives as a self-contained module under `src/modules/`, wired into
 the same shell (auth, permissions, routing, sidebar). Adding a new one touches the same handful of
 seams every time. This skill is that checklist, grounded in how `faturamento` and
-`analises-clinicas` (the two most recently added modules) actually did it — read those two for a
+`analises-clinicas` (two complete, server-backed modules) actually did it — read those two for a
 live reference whenever a step below feels ambiguous.
-
-This skill only runs when explicitly invoked (`/add-module`). It is not meant to fire on generic
-"add a feature" requests — most of those don't need the full seam-by-seam treatment below.
 
 ## 0. Nail down identity before writing any code
 
@@ -52,7 +50,7 @@ consumes hooks.
 (`import { X } from './modules/<slug>'`). Follow the direct-import pattern unless the user asks
 otherwise — it's what the codebase has converged on.
 
-UI conventions to match (full detail in `docs/DESIGN_SYSTEM_FLOWLAB.md` and the root
+UI conventions to match (full detail in `docs/DESIGN_SYSTEM_FLOWLAB.md` and
 `docs/CLAUDE.md`): Tailwind, modal = overlay + header/body/footer, status badges as a
 `{ label, className }` config map, currency in BRL, dates in Brazilian format.
 
@@ -74,14 +72,9 @@ don't over-split for actions that are always granted together.
 
 Two things that are easy to miss:
 
-- `LEGACY_ROLE_PERMISSIONS` inherits differently per role, and it's easy to get backwards:
-  `admin` maps over `ALL_PERMISSION_KEYS` (new keys included automatically), `operator` is a
-  **denylist** — `ALL_PERMISSION_KEYS` minus a short excluded-keys array — so it *also* inherits
-  new keys automatically unless you explicitly add them to that exclusion list, and only
-  `requester` is a true **allowlist** requiring the key to be added explicitly. So: for
-  admin-or-operator-but-not-requester access, do nothing extra; for anything that should stay out
-  of operator's hands, add the new key to operator's exclusion list; for requester access, add it
-  to requester's list.
+- Permissions come only from cargos (`custom_roles.permissions`); no role inherits a new key
+  automatically. The "Administrador" cargo carries the whole catalog, so seed the new keys into it
+  (and into any other cargo that should have them) in the module's migration.
 - A permission key existing in this file does nothing on its own. It has to be (a) assignable via
   the custom-role management UI (automatic, since it reads `ALL_PERMISSION_KEYS`), (b) checked in
   RLS via `current_user_has_permission()` (step 3) if the table needs server-side enforcement, and
@@ -100,17 +93,16 @@ IF NOT (public.current_user_has_permission('canView<Module>')
 END IF;
 ```
 
-`current_user_has_permission()` reads `custom_roles.permissions` (or `role = 'admin'`) — it does
-**not** know about the legacy-role fallback that lives only in the frontend
-(`getPermissionsForLegacyRole`). A profile with no `custom_role_id` has zero permissions at the RLS
-layer, so if the new module needs to be usable immediately, make sure relevant roles (at least the
-default "Solicitante" role, `SOLICITANTE_ROLE_ID`) get the new keys seeded, not just definable.
+`current_user_has_permission()` reads `custom_roles.permissions` only. A profile with no
+`custom_role_id` has zero permissions, so if the new module needs to be usable immediately, make
+sure the relevant cargos (Administrador, and the default "Solicitante" role, `SOLICITANTE_ROLE_ID`,
+where it applies) get the new keys seeded, not just definable.
 
 ## 4. Routes — `src/App.tsx`
 
 Import the module's page components at the top (direct path import, see step 1), then add routes
 grouped under a comment banner (`{/* <Display Name> Routes */}`) next to the other module route
-blocks (~line 238 for `faturamento`, ~line 263 for `analises-clinicas`):
+blocks (search for the `Faturamento Routes` and `Análises Clínicas` banners):
 
 ```tsx
 <Route
