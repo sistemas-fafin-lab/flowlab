@@ -4711,3 +4711,59 @@ export async function listarElegiveisPorMes(params: ListarElegiveisParams): Prom
     };
   });
 }
+
+// ============================================================================
+// Card "Total das requisições" do Dashboard do Contas a Receber
+// ============================================================================
+
+export interface TotalRequisicoesPeriodo {
+  /** SUM(ValorLiquido) de todas as requisições do período, com ou sem lote e NF. */
+  valor: number;
+  /** Parte do `valor` que já está em lote de faturamento (`requisicao.Lote` preenchido). */
+  valorEmLote: number;
+  qtdRequisicoes: number;
+  dadoAte: string | null;
+}
+
+export type TotalRequisicoesResultado = TotalRequisicoesPeriodo | { erro: { status: number; mensagem: string } };
+
+/**
+ * Valor de todas as requisições solicitadas no período (`DtaSolicitacao`), pela soma de
+ * `ValorLiquido` dos procedimentos — a base de valor do sistema do financeiro, e não o
+ * `valor_total` do título. Entram requisições com e sem lote, com e sem NF, de qualquer
+ * fonte pagadora, fora dos `EVENTOS_NAO_COBRAVEIS` (mesma regra dos Elegíveis, sem o
+ * recorte das fontes da meta). `fontes` nulo = todas; lista vazia = nenhuma (`1 = 0`).
+ */
+export async function totalRequisicoesDoPeriodo(params: {
+  desde: string;
+  ate: string;
+  fontes: number[] | null;
+}): Promise<TotalRequisicoesResultado> {
+  const filtroFontes = params.fontes === null
+    ? '1 = 1'
+    : params.fontes.length === 0
+      ? '1 = 0'
+      : `r.IdFontePagadora IN (${params.fontes.map(() => '?').join(', ')})`;
+
+  return comConexao('totalRequisicoesDoPeriodo', async (conn) => {
+    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
+      `SELECT COALESCE(SUM(p.ValorLiquido), 0) AS Valor,
+              COALESCE(SUM(CASE WHEN r.Lote IS NOT NULL THEN p.ValorLiquido ELSE 0 END), 0) AS ValorEmLote,
+              COUNT(DISTINCT r.IdRequisicao) AS Qtd
+         FROM fatrequisicaoprocedimento p
+         JOIN requisicao r ON r.IdRequisicao = p.IdRequisicao
+        WHERE r.DtaSolicitacao >= ?
+          AND r.DtaSolicitacao < DATE_ADD(?, INTERVAL 1 DAY)
+          AND ${filtroFontes}
+          AND ${SQL_EVENTO_COBRAVEL}`,
+      [`${params.desde} 00:00:00`, `${params.ate} 00:00:00`, ...(params.fontes ?? [])],
+    );
+    const linha = linhas[0] ?? {};
+    return {
+      valor: numero(linha.Valor),
+      valorEmLote: numero(linha.ValorEmLote),
+      qtdRequisicoes: numero(linha.Qtd),
+      dadoAte: await dadoAte(conn, 'requisicao', 'DtaSolicitacao'),
+    };
+  });
+}

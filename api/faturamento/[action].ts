@@ -56,6 +56,7 @@ import faturamentoGlosasRecursosPendencias from '../_lib/handlers/faturamento-gl
 import faturamentoGlosasRecursosAging from '../_lib/handlers/faturamento-glosas-recursos-aging.js';
 import faturamentoIndicadores from '../_lib/handlers/faturamento-indicadores.js';
 import faturamentoDashboardGlosaSaldo from '../_lib/handlers/faturamento-dashboard-glosa-saldo.js';
+import faturamentoDashboardTotalRequisicoes from '../_lib/handlers/faturamento-dashboard-total-requisicoes.js';
 import faturamentoComparativosFunilGlosa from '../_lib/handlers/faturamento-comparativos-funil-glosa.js';
 import faturamentoComparativosVolumeEnvio from '../_lib/handlers/faturamento-comparativos-volume-envio.js';
 import faturamentoComparativosGlosaPorMes from '../_lib/handlers/faturamento-comparativos-glosa-por-mes.js';
@@ -75,6 +76,7 @@ const ROTAS: Record<string, Handler> = {
   lotes: faturamentoLotes,
   'envios-por-convenio': faturamentoEnviosPorConvenio,
   'dashboard-glosa-saldo': faturamentoDashboardGlosaSaldo,
+  'dashboard-total-requisicoes': faturamentoDashboardTotalRequisicoes,
   'comparativos-funil-glosa': faturamentoComparativosFunilGlosa,
   'comparativos-volume-envio': faturamentoComparativosVolumeEnvio,
   'comparativos-glosa-por-mes': faturamentoComparativosGlosaPorMes,
