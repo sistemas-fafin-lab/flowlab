@@ -5,6 +5,7 @@ import { Product, ProductStock } from '../types';
 import { ProductListSkeleton } from './PageLoadingSkeleton';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
+import { lerPlanilhaImportada } from '../utils/leituraPlanilha';
 import { supabase } from '../lib/supabase';
 import { useNotification } from '../hooks/useNotification';
 import { useDialog } from '../hooks/useDialog';
@@ -608,8 +609,8 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const reader = new FileReader();
 
     reader.onload = async (evt) => {
-      const bstr = evt.target?.result;
-      const workbook = XLSX.read(bstr, { type: "binary" });
+      // .csv decodificado (UTF-8 ou Windows-1252) para não corromper os acentos.
+      const workbook = lerPlanilhaImportada(evt.target?.result as ArrayBuffer);
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
 
@@ -742,7 +743,7 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
       window.location.reload();
     };
 
-    reader.readAsBinaryString(file);
+    reader.readAsArrayBuffer(file);
   } catch (err) {
     console.error("Erro ao ler o arquivo:", err);
     showError("Erro ao processar o arquivo.");
