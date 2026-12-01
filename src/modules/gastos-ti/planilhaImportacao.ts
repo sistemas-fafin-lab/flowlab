@@ -3,6 +3,7 @@
 // modal chama e o que o teste de ida e volta exercita.
 
 import * as XLSX from 'xlsx';
+import { lerPlanilhaImportada } from '../../utils/leituraPlanilha';
 import { DEPARTMENTS } from '../../utils/permissions';
 import { mapearCabecalhos, type CampoImportacao } from './domain/importacao';
 import { chaveTexto } from './domain/listaDespesas';
@@ -27,7 +28,7 @@ const cabecalhosDa = (aba: XLSX.WorkSheet): string[] => {
 export function lerPlanilhaDespesas(conteudo: ArrayBuffer | Uint8Array): LeituraPlanilha {
   let livro: XLSX.WorkBook;
   try {
-    livro = XLSX.read(conteudo, { type: 'array' });
+    livro = lerPlanilhaImportada(conteudo);
   } catch {
     return { ok: false, erro: 'Não foi possível ler o arquivo. Confira se é um .xlsx, .xls ou .csv válido.' };
   }

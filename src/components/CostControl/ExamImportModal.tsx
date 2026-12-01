@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
+import { lerPlanilhaImportada } from '../../utils/leituraPlanilha';
 import { Upload, X, FileSpreadsheet, AlertTriangle, CheckCircle2, Download } from 'lucide-react';
 import { Exam } from '../../hooks/useCostControl';
 
@@ -80,10 +81,9 @@ const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, onClose, onImpo
     const reader = new FileReader();
     reader.onload = evt => {
       try {
-        const data = evt.target?.result;
-        // XLSX.read detecta o formato pelo conteúdo — funciona tanto para
-        // .xlsx/.xls (binário) quanto para .csv (texto), sem código separado.
-        const workbook = XLSX.read(data, { type: 'array' });
+        // .xlsx/.xls direto; .csv com o texto decodificado (UTF-8 ou
+        // Windows-1252) para não corromper os acentos — ver utils/leituraPlanilha.ts.
+        const workbook = lerPlanilhaImportada(evt.target?.result as ArrayBuffer);
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
         const json = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
 
