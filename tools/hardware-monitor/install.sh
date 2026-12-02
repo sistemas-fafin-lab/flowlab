@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Instala o agente de hardware do FlowLAB como systemd timer (checagem 1x/min).
-# Uso: sudo FLOWLAB_API_URL=... ALERT_TO=... MACHINE_NAME=... ./install.sh
+# Uso: sudo FLOWLAB_API_URL=... NOTIFICATIONS_EMAIL_API_KEY=... ALERT_TO=... MACHINE_NAME=... ./install.sh
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -9,6 +9,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 : "${FLOWLAB_API_URL:?defina FLOWLAB_API_URL}"
+: "${NOTIFICATIONS_EMAIL_API_KEY:?defina NOTIFICATIONS_EMAIL_API_KEY}"
 : "${ALERT_TO:?defina ALERT_TO}"
 MACHINE_NAME="${MACHINE_NAME:-$(hostname)}"
 
@@ -36,6 +37,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 Environment=FLOWLAB_API_URL=$FLOWLAB_API_URL
+Environment=NOTIFICATIONS_EMAIL_API_KEY=$NOTIFICATIONS_EMAIL_API_KEY
 Environment=ALERT_TO=$ALERT_TO
 Environment=MACHINE_NAME=$MACHINE_NAME
 $GLANCE_ENV_LINE

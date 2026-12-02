@@ -18,10 +18,11 @@
 // Variáveis de ambiente necessárias:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY → leitura de cotações e alçadas
 //   FLOWLAB_API_URL                         → base da API (ex: https://flow-lab.vercel.app)
+//   NOTIFICATIONS_EMAIL_API_KEY             → chave aceita por POST /api/notifications/email
 //   VITE_APP_URL (opcional)                 → base do link no e-mail (padrão: FLOWLAB_API_URL)
 //
 // Uso:
-//   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... FLOWLAB_API_URL=... \
+//   SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... FLOWLAB_API_URL=... NOTIFICATIONS_EMAIL_API_KEY=... \
 //     npx tsx tools/quotation-approval-digest/send-digest.ts
 //   (--dry-run mostra os payloads sem enviar nada)
 
@@ -70,11 +71,11 @@ async function fetchEligibleApprovers(): Promise<PendingApprovalDigestApprover[]
   return data ?? [];
 }
 
-async function sendEmail(apiUrl: string, notification: { to: string; templateSlug: string; variables: Record<string, string> }): Promise<boolean> {
+async function sendEmail(apiUrl: string, apiKey: string, notification: { to: string; templateSlug: string; variables: Record<string, string> }): Promise<boolean> {
   const url = `${apiUrl}/api/notifications/email`;
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
     body: JSON.stringify(notification),
   });
 
@@ -94,6 +95,11 @@ async function main(): Promise<number> {
   const apiUrl = (process.env.FLOWLAB_API_URL ?? '').trim().replace(/\/+$/, '');
   if (!apiUrl) {
     console.error(`[${SCRIPT_NAME}] FLOWLAB_API_URL é obrigatório.`);
+    return 2;
+  }
+  const apiKey = (process.env.NOTIFICATIONS_EMAIL_API_KEY ?? '').trim();
+  if (!apiKey && !dryRun) {
+    console.error(`[${SCRIPT_NAME}] NOTIFICATIONS_EMAIL_API_KEY é obrigatório.`);
     return 2;
   }
   const appUrl = (process.env.VITE_APP_URL ?? apiUrl).trim().replace(/\/+$/, '');
@@ -121,7 +127,7 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  const results = await Promise.all(notifications.map((notification) => sendEmail(apiUrl, notification)));
+  const results = await Promise.all(notifications.map((notification) => sendEmail(apiUrl, apiKey, notification)));
   const failures = results.filter((ok) => !ok).length;
 
   console.error(`[${SCRIPT_NAME}] ${notifications.length - failures}/${notifications.length} e-mail(s) enviado(s) com sucesso.`);

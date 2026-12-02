@@ -180,9 +180,10 @@ export function useNotificationCenter(userId?: string) {
 
         // 2. Envio de email (opcional)
         if (sendEmail && emailData) {
+          const { data: { session } } = await supabase.auth.getSession();
           const response = await fetch('/api/notifications/email', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
             body: JSON.stringify({
               to: emailData.to,
               templateSlug: emailData.templateSlug,

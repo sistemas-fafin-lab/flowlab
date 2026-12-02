@@ -8,8 +8,8 @@
  *
  * Cada handler vive em api/_lib/handlers/ — o prefixo `_` faz o Vercel NÃO
  * contá-los como functions. Autorização, parsing e validação seguem dentro de
- * cada handler: `email` é público (contrato histórico, usado por scripts
- * externos), `request-created` e `payment-request` exigem a sessão do usuário e
+ * cada handler: `email` exige a sessão do usuário ou a
+ * NOTIFICATIONS_EMAIL_API_KEY (scripts em tools/), `request-created` e `payment-request` exigem a sessão do usuário e
  * `requests-digest-cron` (Vercel Cron) exige o CRON_SECRET. `sc-rejected` exige
  * a sessão de quem rejeitou; `sc-awaiting-approval` é chamada pelo banco
  * (pg_net) com o CRON_SECRET.

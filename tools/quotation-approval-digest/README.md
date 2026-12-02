@@ -31,6 +31,7 @@ FlowLAB com `node_modules` instalado.
 
 ```bash
 FLOWLAB_API_URL=https://flow-lab.vercel.app \
+  NOTIFICATIONS_EMAIL_API_KEY=<chave> \
   SUPABASE_URL=https://xxxx.supabase.co \
   SUPABASE_SERVICE_ROLE_KEY=<service-role-key> \
   npx tsx tools/quotation-approval-digest/send-digest.ts
@@ -39,7 +40,7 @@ FLOWLAB_API_URL=https://flow-lab.vercel.app \
 Ou via script do `package.json`:
 
 ```bash
-FLOWLAB_API_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
+FLOWLAB_API_URL=... NOTIFICATIONS_EMAIL_API_KEY=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
   npm run send-quotation-approval-digest
 ```
 
@@ -47,7 +48,7 @@ Use `--dry-run` para ver os payloads que seriam enviados, sem disparar
 nenhum e-mail:
 
 ```bash
-FLOWLAB_API_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
+FLOWLAB_API_URL=... NOTIFICATIONS_EMAIL_API_KEY=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
   npm run send-quotation-approval-digest -- --dry-run
 ```
 
@@ -58,6 +59,7 @@ Gestor sem nenhuma cotação pendente dentro da sua alçada não gera e-mail.
 | Variável | Obrigatória | Padrão | Descrição |
 |---|---|---|---|
 | `FLOWLAB_API_URL` | sim | — | Base da API do FlowLAB, usada para `POST /api/notifications/email` |
+| `NOTIFICATIONS_EMAIL_API_KEY` | sim (fora do `--dry-run`) | — | Mesma chave configurada na Vercel; vai em `Authorization: Bearer` |
 | `SUPABASE_URL` | sim | — | URL do projeto Supabase |
 | `SUPABASE_SERVICE_ROLE_KEY` | sim | — | Service role key (leitura de cotações e alçadas) |
 | `VITE_APP_URL` | não | `FLOWLAB_API_URL` | Base do link `Ver Cotações` no corpo do e-mail |
@@ -80,6 +82,7 @@ partir de um checkout do repositório (`REPO_DIR`):
 ```bash
 sudo REPO_DIR=/opt/flowlab \
      FLOWLAB_API_URL=https://flow-lab.vercel.app \
+     NOTIFICATIONS_EMAIL_API_KEY=<chave> \
      SUPABASE_URL=https://xxxx.supabase.co \
      SUPABASE_SERVICE_ROLE_KEY=<service-role-key> \
      ./install.sh
@@ -88,7 +91,7 @@ sudo REPO_DIR=/opt/flowlab \
 ### Sem o instalador — crontab
 
 ```cron
-0 17 * * * cd /opt/flowlab && FLOWLAB_API_URL=https://flow-lab.vercel.app SUPABASE_URL=https://xxxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=<service-role-key> /usr/bin/npx tsx tools/quotation-approval-digest/send-digest.ts
+0 17 * * * cd /opt/flowlab && FLOWLAB_API_URL=https://flow-lab.vercel.app NOTIFICATIONS_EMAIL_API_KEY=<chave> SUPABASE_URL=https://xxxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=<service-role-key> /usr/bin/npx tsx tools/quotation-approval-digest/send-digest.ts
 ```
 
 ## Observações de segurança
