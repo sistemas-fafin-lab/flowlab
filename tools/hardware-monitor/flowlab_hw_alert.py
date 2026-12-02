@@ -101,9 +101,10 @@ def parse_agents(raw: str) -> list[dict[str, str]]:
 def load_config() -> dict[str, Any]:
     api_url = os.environ.get("FLOWLAB_API_URL", "").strip().rstrip("/")
     to_email = os.environ.get("ALERT_TO", "").strip()
-    if not api_url or not to_email:
+    api_key = os.environ.get("NOTIFICATIONS_EMAIL_API_KEY", "").strip()
+    if not api_url or not to_email or not api_key:
         sys.stderr.write(
-            f"[{SCRIPT_NAME}] FLOWLAB_API_URL e ALERT_TO são obrigatórios.\n"
+            f"[{SCRIPT_NAME}] FLOWLAB_API_URL, ALERT_TO e NOTIFICATIONS_EMAIL_API_KEY são obrigatórios.\n"
         )
         sys.exit(2)
 
@@ -128,6 +129,7 @@ def load_config() -> dict[str, Any]:
 
     return {
         "api_url": api_url,
+        "api_key": api_key,
         "to_email": to_email,
         "template_slug": os.environ.get("ALERT_TEMPLATE_SLUG", "hardware_alert").strip(),
         "machine_name": os.environ.get("MACHINE_NAME", "").strip() or socket.gethostname(),
@@ -286,6 +288,7 @@ def send_alert(config: dict[str, Any], variables: dict[str, str]) -> bool:
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
+            "Authorization": f"Bearer {config['api_key']}",
             "User-Agent": f"{SCRIPT_NAME}/1.0 ({platform.system()})",
         },
         method="POST",

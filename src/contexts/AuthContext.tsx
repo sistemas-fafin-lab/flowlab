@@ -40,7 +40,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const [{ data, error }, papeisEva] = await Promise.all([
         supabase
           .from("user_profiles")
-          .select("*, custom_roles(id, name, permissions, board_id)")
+          // Colunas explícitas: cpf, birth_date e deleted_snapshot não são legíveis por
+          // authenticated (20261202190000_user_profiles_sem_cpf_para_todos), e select('*') falharia.
+          .select("id, email, name, department, created_at, updated_at, custom_role_id, deleted_at, disabled_at, custom_roles(id, name, permissions, board_id)")
           .eq("id", userId)
           .single(),
         // EVA (D33): as três permissões dela podem vir da aba Permissões, no lugar do cargo.

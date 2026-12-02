@@ -147,12 +147,21 @@ const UserManagement: React.FC = () => {
 
   const fetchUsers = async () => {
     try {
-      const { data, error } = await supabase
-        .from('user_profiles')
-        .select('*, custom_roles(id, name, permissions)')
-        .order('created_at', { ascending: false });
+      // cpf não é legível por authenticated (20261202190000_user_profiles_sem_cpf_para_todos):
+      // vem da RPC usuarios_cpfs, que exige canManageUsers, a mesma permissão desta tela.
+      const [{ data, error }, cpfs] = await Promise.all([
+        supabase
+          .from('user_profiles')
+          .select('id, email, name, department, created_at, updated_at, custom_role_id, disabled_at, deleted_at, custom_roles(id, name, permissions)')
+          .order('created_at', { ascending: false }),
+        supabase.rpc('usuarios_cpfs'),
+      ]);
 
       if (error) throw error;
+      if (cpfs.error) console.error('Erro ao carregar CPFs dos usuários:', cpfs.error);
+      const cpfPorId = new Map<string, string | null>(
+        ((cpfs.data ?? []) as { id: string; cpf: string | null }[]).map((c) => [c.id, c.cpf]),
+      );
 
       const formattedUsers: UserProfile[] = data.map((user: any) => {
         const customRole = user.custom_roles;
@@ -168,7 +177,7 @@ const UserManagement: React.FC = () => {
           roleName: customRole?.name,
           disabledAt: user.disabled_at,
           deletedAt: user.deleted_at,
-          cpf: user.cpf,
+          cpf: cpfPorId.get(user.id) ?? null,
         };
       });
 
@@ -443,9 +452,9 @@ const UserManagement: React.FC = () => {
           // Avisa no endereço novo — sem isso a pessoa só descobre a troca quando o
           // login falha. Best-effort: a troca já está commitada, uma falha de SMTP
           // não pode derrubar a operação.
-          void fetch('/api/notifications/email', {
+          void supabase.auth.getSession().then(({ data: { session } }) => fetch('/api/notifications/email', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
             body: JSON.stringify({
               to: novoEmail,
               templateSlug: 'user_email_changed',
@@ -455,7 +464,7 @@ const UserManagement: React.FC = () => {
                 new_email: novoEmail,
               },
             }),
-          }).catch((err) => console.warn('[UserManagement] Aviso de troca de e-mail não enviado:', err));
+          })).catch((err) => console.warn('[UserManagement] Aviso de troca de e-mail não enviado:', err));
         }
 
         // Update existing user
