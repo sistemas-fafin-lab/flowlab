@@ -33,6 +33,7 @@ import { supabase } from '../../lib/supabase';
 import { descartarAnexosIT, enviarAnexosIT } from '../../lib/itStorage';
 import Notification from '../Notification';
 import Select from '../Select';
+import MultiSelect from '../MultiSelect';
 import KanbanPromoteModal from './KanbanPromoteModal';
 import SLABadge from './SLABadge';
 import OrigemChamadoBadge from './OrigemChamadoBadge';
@@ -44,6 +45,7 @@ import { IT_REQUESTS_PATH } from '../../utils/itRequestLink';
 import type { ITRequestNavState, ITRequestTab } from '../../utils/itRequestLink';
 import { juntarAnexos, lerAnexos, nomearCapturasColadas, type AnexoIT } from '../../utils/itAnexos';
 import { formatCPF, normalizeCPF } from '../../utils/cpf';
+import { calcularAtribuicao, opcoesResponsavel, type PessoaTI } from '../../utils/itAtribuicao';
 import { DepartmentLabels } from '../../types';
 import {
   NOVO_COLABORADOR_TYPE,
@@ -351,6 +353,13 @@ const ITRequestManagement: React.FC = () => {
 
   // ─── State ──────────────────────────────────────────────────────────────────
   const [requests, setRequests] = useState<ITRequest[]>([]);
+  // Equipe de TI (department = 'TI', sem removidos nem desativados) e o nome de todos os usuários,
+  // para a lista "Atribuir" e para mostrar quem já é responsável.
+  const [equipeTI, setEquipeTI] = useState<PessoaTI[]>([]);
+  const [nomesUsuarios, setNomesUsuarios] = useState<Record<string, string>>({});
+  // Gravações de responsáveis, uma de cada vez por chamado: marcar duas pessoas seguidas não pode
+  // deixar a primeira gravação chegar depois da segunda e desfazê-la.
+  const filaAtribuicao = useRef(new Map<string, Promise<void>>());
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -508,10 +517,21 @@ const ITRequestManagement: React.FC = () => {
   const fetchRequests = async () => {
     try {
       const [usersResult] = await Promise.all([
-        supabase.from('user_profiles').select('id, name'),
+        supabase.from('user_profiles').select('id, name, department, disabled_at, deleted_at'),
       ]);
-      const usersMap = Object.fromEntries(
-        (usersResult.data || []).map((u: { id: string; name: string }) => [u.id, u.name])
+      const usuarios = (usersResult.data || []) as {
+        id: string;
+        name: string;
+        department?: string | null;
+        disabled_at?: string | null;
+        deleted_at?: string | null;
+      }[];
+      const usersMap = Object.fromEntries(usuarios.map((u) => [u.id, u.name]));
+      setNomesUsuarios(usersMap);
+      setEquipeTI(
+        usuarios
+          .filter((u) => u.department === 'TI' && !u.disabled_at && !u.deleted_at)
+          .map((u) => ({ id: u.id, name: u.name })),
       );
 
       let query = supabase
@@ -788,26 +808,71 @@ const ITRequestManagement: React.FC = () => {
   };
 
   // ─── Assign (IT managers only) ──────────────────────────────────────────────
-  const handleAssignToMe = async (requestId: string) => {
+  // Marca ou desmarca responsáveis (it_requests.assigned_to, vários por chamado, como no Kanban).
+  // A tela muda na hora e a gravação vem em seguida, uma por vez por chamado; se falhar, volta
+  // ao que o banco tem. Quem entra como responsável (e não é quem atribuiu) recebe um aviso.
+  const handleAtribuir = (requestId: string, novos: string[]) => {
     if (!isITManager) return;
     const req = requests.find((r) => r.id === requestId);
     if (!req) return;
-    const current = req.assigned_to || [];
-    if (current.includes(userId)) return;
-    const updated = [...current, userId];
-    try {
-      const { error } = await supabase
-        .from('it_requests')
-        .update({ assigned_to: updated, status: 'in_progress' })
-        .eq('id', requestId);
+    const atuais = req.assigned_to || [];
+    const { adicionados, removidos, novoStatus } = calcularAtribuicao(atuais, novos, req.status, userId);
+    if (!adicionados.length && !removidos.length) return;
 
-      if (error) throw error;
-      showSuccess('Chamado atribuído a você!');
-      await fetchRequests();
-    } catch (error) {
-      console.error('Erro ao atribuir chamado:', error);
-      showError('Erro ao atribuir chamado.');
-    }
+    const aplicar = (patch: Partial<ITRequest>) => {
+      setRequests((prev) => prev.map((r) => (r.id === requestId ? { ...r, ...patch } : r)));
+      setSelectedRequest((prev) => (prev && prev.id === requestId ? { ...prev, ...patch } : prev));
+    };
+    const antes: Partial<ITRequest> = {
+      assigned_to: atuais,
+      assignee_names: req.assignee_names,
+      status: req.status,
+    };
+    aplicar({
+      assigned_to: novos,
+      assignee_names: novos.map((id) => nomesUsuarios[id]).filter(Boolean),
+      ...(novoStatus ? { status: novoStatus } : {}),
+    });
+
+    const gravar = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('it_requests')
+          .update({ assigned_to: novos, ...(novoStatus ? { status: novoStatus } : {}) })
+          .eq('id', requestId)
+          .select('id');
+        if (error) throw error;
+        // O RLS não dá erro quando recusa a gravação: só não altera nenhuma linha.
+        if (!data?.length) throw new Error('Sem permissão para atribuir este chamado.');
+      } catch (error) {
+        console.error('Erro ao atribuir chamado:', error);
+        showError('Não foi possível atribuir o chamado.');
+        aplicar(antes);
+        await fetchRequests();
+        return;
+      }
+      for (const id of adicionados.filter((id) => id !== userId)) {
+        try {
+          await sendNotification({
+            userId: id,
+            title: 'Chamado atribuído a você',
+            content: `O chamado ${req.codigo} foi atribuído a você: ${req.title}`,
+            module: 'IT',
+            type: 'info',
+            link: IT_REQUESTS_PATH,
+          });
+        } catch (notifyErr) {
+          console.error('Erro ao avisar o responsável do chamado:', notifyErr);
+        }
+      }
+    };
+
+    const anterior = filaAtribuicao.current.get(requestId) ?? Promise.resolve();
+    const atual = anterior.then(gravar);
+    filaAtribuicao.current.set(requestId, atual);
+    void atual.finally(() => {
+      if (filaAtribuicao.current.get(requestId) === atual) filaAtribuicao.current.delete(requestId);
+    });
   };
 
   // ─── Loading ────────────────────────────────────────────────────────────────
@@ -1298,14 +1363,25 @@ const ITRequestManagement: React.FC = () => {
                       onClick={(e) => e.stopPropagation()}
                       onKeyDown={(e) => e.stopPropagation()}
                     >
-                      {!req.assigned_to?.includes(userId) && (
-                        <button
-                          onClick={() => handleAssignToMe(req.id)}
-                          className="px-3 py-1.5 text-xs font-semibold text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30 rounded-lg hover:bg-violet-100 dark:hover:bg-violet-900/50 transition-all whitespace-nowrap"
-                        >
-                          Assumir
-                        </button>
-                      )}
+                      <MultiSelect
+                        value={req.assigned_to || []}
+                        onChange={(ids) => handleAtribuir(req.id, ids)}
+                        options={opcoesResponsavel({
+                          equipe: equipeTI,
+                          meuId: userId,
+                          meuNome: userProfile?.name ?? '',
+                          nomes: nomesUsuarios,
+                          atribuidos: req.assigned_to || [],
+                        })}
+                        rotulo="Atribuir"
+                        alinhar="direita"
+                        tone="vidro"
+                        ariaLabel={`Atribuir o chamado ${req.codigo}`}
+                        searchPlaceholder="Buscar pessoa…"
+                        emptyText="Ninguém encontrado."
+                        controlClass="px-3 py-1.5 text-xs font-semibold text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/30 rounded-lg hover:bg-violet-100 dark:hover:bg-violet-900/50 transition-all whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                      />
+
                       <Select
                         value={req.status}
                         onChange={(v) => handleStatusChange(req.id, v)}
