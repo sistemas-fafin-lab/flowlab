@@ -146,6 +146,9 @@ function createUserApiPlugin(env: Record<string, string>): Plugin {
     'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY',
     'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM',
     'SLACK_INVITE_URL',
+    // Criação do usuário do apLIS junto: site (login + salvar) e backup MySQL (lê o usuário-modelo)
+    'APLIS_BASE_URL', 'APLIS_USUARIO', 'APLIS_SENHA',
+    'DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASSWORD', 'DB_NAME',
   ];
 
   const ensureProcessEnv = () => {

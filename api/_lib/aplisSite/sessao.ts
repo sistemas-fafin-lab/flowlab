@@ -32,6 +32,11 @@ export function urlDoSite(baseUrl: string | undefined): string {
   }
 }
 
+/** O servidor tem APLIS_USUARIO e APLIS_SENHA? Serve para recusar antes de gravar algo em outro sistema. */
+export function aplisSiteConfigurado(): boolean {
+  return Boolean((process.env.APLIS_USUARIO ?? '').trim() && (process.env.APLIS_SENHA ?? '').trim());
+}
+
 function config() {
   const url = urlDoSite(process.env.APLIS_BASE_URL);
   const usuario = (process.env.APLIS_USUARIO ?? '').trim();

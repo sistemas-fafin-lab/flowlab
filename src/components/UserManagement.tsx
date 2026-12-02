@@ -572,13 +572,14 @@ const UserManagement: React.FC = () => {
   };
 
   // Chamado pelo NewUserForm após cadastro bem-sucedido
-  const handleUserCreated = async (warnings: string[]) => {
+  const handleUserCreated = async (warnings: string[], aplisCriado?: string | null) => {
     setShowNewUserForm(false);
     await fetchUsers();
+    const aplis = aplisCriado ? ` ${aplisCriado}` : '';
     if (warnings.length > 0) {
-      showSuccess(`Usuário cadastrado, mas com avisos: ${warnings.join(' | ')}`);
+      showSuccess(`Usuário cadastrado, mas com avisos: ${warnings.join(' | ')}${aplis}`);
     } else {
-      showSuccess('Usuário cadastrado com sucesso! E-mail de boas-vindas enviado.');
+      showSuccess(`Usuário cadastrado com sucesso! E-mail de boas-vindas enviado.${aplis}`);
     }
   };
 
