@@ -50,6 +50,7 @@ import { LoadingSpinner } from '../../../components/PageLoadingSkeleton';
 import { ViewsSalvasMenu } from './ViewsSalvasMenu';
 import Select from '../../../components/Select';
 import DatePicker from '../../../components/DatePicker';
+import RolagemHorizontalDupla from '../../../components/RolagemHorizontalDupla';
 import { Atraso, SeloAplis } from './TituloSelos';
 import TituloPainelLateral from './TituloPainelLateral';
 import { BASES_PERIODO_TITULOS } from '../utils/basePeriodoTitulos';
@@ -127,8 +128,8 @@ interface Props {
     busca: string;
     /** Issue 16: some da lista os títulos de operadoras marcadas como clínica parceira. */
     ocultarParceiras: boolean;
-    /** Issue 38: atalho "Somente pendentes" — preset de Status (aberta + parcialmente
-     *  recebida), só surte efeito quando `status` manual está vazio (ver conflito abaixo). */
+    /** Issue 38: atalho "Somente pendentes" — preset de Status (só aberta — ver
+     *  STATUS_TITULOS_PENDENTES), só surte efeito quando `status` manual está vazio (ver conflito abaixo). */
     somentePendentes: boolean;
     /** Recorte por glosa lançada no título — ver FiltroGlosaTitulo. */
     glosa: FiltroGlosaTitulo;
@@ -487,7 +488,10 @@ const TitulosList: React.FC<Props> = ({
           <div className="hidden lg:block w-px self-stretch bg-gray-100 dark:bg-gray-700" />
 
           <div className="flex flex-col gap-1.5">
-            <label className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+            <label
+              className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
+              title="Só títulos com status Aberta. Os parcialmente recebidos ficam de fora: o que faltou é glosa, tratada na tela de Glosas."
+            >
               <input
                 type="checkbox"
                 checked={filtros.somentePendentes}
@@ -663,6 +667,7 @@ const TitulosList: React.FC<Props> = ({
           corIcone={COR_FAIXA_SALDO[faixaSaldoRecorte].icone}
           corValor={COR_FAIXA_SALDO[faixaSaldoRecorte].valor}
           rotulo="Saldo"
+          dica="Soma o saldo dos títulos do recorte, exceto os cancelados."
           valor={loading ? '—' : formatSaldoComSinal(totais.saldo)}
         />
       </div>
@@ -693,7 +698,7 @@ const TitulosList: React.FC<Props> = ({
         </div>
       ) : (
         <div className="border border-gray-100 dark:border-gray-700 rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
+          <RolagemHorizontalDupla>
             <table className="w-full text-sm">
               <thead className="bg-gray-50 dark:bg-gray-700/40">
                 <tr className="text-left text-xs text-gray-500 dark:text-gray-400">
@@ -899,7 +904,7 @@ const TitulosList: React.FC<Props> = ({
                 })}
               </tbody>
             </table>
-          </div>
+          </RolagemHorizontalDupla>
         </div>
       )}
 

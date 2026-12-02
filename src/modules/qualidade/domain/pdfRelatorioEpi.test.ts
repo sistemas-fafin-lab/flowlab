@@ -30,15 +30,14 @@ describe('montarPdfRelatorioEpi', () => {
   });
 
   it('tem o cabeçalho com a área e o mês/ano', () => {
-    // O "—" vai como 0x97 (travessão na WinAnsiEncoding da fonte padrão); textoDoPdf lê em latin1.
-    expect(textoDoPdf(pdf())).toContain('EPIs \x97 Recepção \x97 Outubro/2026');
+    expect(textoDoPdf(pdf())).toContain('EPIs — Recepção — Outubro/2026');
   });
 
   it('escreve o mês por extenso no cabeçalho', () => {
     const titulo = (mes: string) => textoDoPdf(montarPdfRelatorioEpi({ area: 'Copa', mes, linhas: [] }));
-    expect(titulo('2026-01')).toContain('Copa \x97 Janeiro/2026');
-    expect(titulo('2026-03')).toContain('Copa \x97 Março/2026');
-    expect(titulo('2025-12')).toContain('Copa \x97 Dezembro/2025');
+    expect(titulo('2026-01')).toContain('Copa — Janeiro/2026');
+    expect(titulo('2026-03')).toContain('Copa — Março/2026');
+    expect(titulo('2025-12')).toContain('Copa — Dezembro/2025');
   });
 
   it('tem as colunas Data, Produto, Identificação, Qtd. e Solicitante, sem coluna de assinatura', () => {
@@ -54,6 +53,16 @@ describe('montarPdfRelatorioEpi', () => {
     expect(texto).toContain('Assinaturas dos colaboradores');
     expect(texto.match(/Ana Souza/g)).toHaveLength(2 + 1); // duas linhas da tabela + uma assinatura
     expect(texto.match(/Bruno Lima/g)).toHaveLength(1 + 1);
+  });
+
+  it('depois das assinaturas nominais, tem linhas em branco para outros membros da equipe', () => {
+    // 3 colaboradores = uma fileira cheia; mais duas fileiras em branco (6 linhas).
+    expect(textoDoPdf(pdf()).match(/Nome:/g)).toHaveLength(6);
+    // 4 colaboradores: completa a segunda fileira (2) e mais duas fileiras (6).
+    const quatro = [...linhas, linha({ itemId: 'i4', solicitante: 'Davi Reis' })];
+    expect(textoDoPdf(pdf(quatro)).match(/Nome:/g)).toHaveLength(8);
+    // Mês sem entregas ainda traz as linhas em branco.
+    expect(textoDoPdf(pdf([]))).toContain('Assinaturas dos colaboradores');
   });
 
   it('tem uma linha por item, com a data, a identificação formatada, a quantidade e o solicitante', () => {
@@ -109,7 +118,7 @@ describe('montarPdfConsolidadoEpi', () => {
 
   it('é A4 na horizontal, com o cabeçalho do consolidado e o mês por extenso', () => {
     expect(Math.round(doc.internal.pageSize.getWidth())).toBe(297);
-    expect(texto).toContain('EPIs \x97 Consolidado \x97 Outubro/2026');
+    expect(texto).toContain('EPIs — Consolidado — Outubro/2026');
   });
 
   it('tem as colunas Área, Data, Produto, Identificação, Qtd. e Solicitante, sem assinatura', () => {

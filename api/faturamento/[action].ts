@@ -51,8 +51,12 @@ import faturamentoGlosasRecursosCron from '../_lib/handlers/faturamento-glosas-r
 import faturamentoGlosasRecursosForaDeLote from '../_lib/handlers/faturamento-glosas-recursos-fora-de-lote.js';
 import faturamentoGlosasRecursosRecentes from '../_lib/handlers/faturamento-glosas-recursos-recentes.js';
 import faturamentoGlosasRecursosDashboard from '../_lib/handlers/faturamento-glosas-recursos-dashboard.js';
+import faturamentoGlosasRecursosCalendario from '../_lib/handlers/faturamento-glosas-recursos-calendario.js';
+import faturamentoGlosasRecursosPendencias from '../_lib/handlers/faturamento-glosas-recursos-pendencias.js';
+import faturamentoGlosasRecursosAging from '../_lib/handlers/faturamento-glosas-recursos-aging.js';
 import faturamentoIndicadores from '../_lib/handlers/faturamento-indicadores.js';
 import faturamentoDashboardGlosaSaldo from '../_lib/handlers/faturamento-dashboard-glosa-saldo.js';
+import faturamentoDashboardTotalRequisicoes from '../_lib/handlers/faturamento-dashboard-total-requisicoes.js';
 import faturamentoComparativosFunilGlosa from '../_lib/handlers/faturamento-comparativos-funil-glosa.js';
 import faturamentoComparativosVolumeEnvio from '../_lib/handlers/faturamento-comparativos-volume-envio.js';
 import faturamentoComparativosGlosaPorMes from '../_lib/handlers/faturamento-comparativos-glosa-por-mes.js';
@@ -72,6 +76,7 @@ const ROTAS: Record<string, Handler> = {
   lotes: faturamentoLotes,
   'envios-por-convenio': faturamentoEnviosPorConvenio,
   'dashboard-glosa-saldo': faturamentoDashboardGlosaSaldo,
+  'dashboard-total-requisicoes': faturamentoDashboardTotalRequisicoes,
   'comparativos-funil-glosa': faturamentoComparativosFunilGlosa,
   'comparativos-volume-envio': faturamentoComparativosVolumeEnvio,
   'comparativos-glosa-por-mes': faturamentoComparativosGlosaPorMes,
@@ -113,6 +118,9 @@ const ROTAS: Record<string, Handler> = {
   'glosas-recursos-fora-de-lote': faturamentoGlosasRecursosForaDeLote,
   'glosas-recursos-recentes': faturamentoGlosasRecursosRecentes,
   'glosas-recursos-dashboard': faturamentoGlosasRecursosDashboard,
+  'glosas-recursos-calendario': faturamentoGlosasRecursosCalendario,
+  'glosas-recursos-pendencias': faturamentoGlosasRecursosPendencias,
+  'glosas-recursos-aging': faturamentoGlosasRecursosAging,
   indicadores: faturamentoIndicadores,
   'meta-sugerida': faturamentoMetaSugerida,
   pontuacao: faturamentoPontuacao,

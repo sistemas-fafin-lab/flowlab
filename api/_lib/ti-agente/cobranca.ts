@@ -6,15 +6,16 @@ import { ehDiaUtil, hojeSP, type Dia } from '../../../src/modules/eva/domain/dat
 import type { CardTI } from '../../../src/modules/eva/domain/demandas.js';
 import {
   chaveDia, citadosNoGrupo, destinatarios, montarCobrancaManual, montarCobrancaNoGrupo, montarMensagemDiaria, pendenciasDoMembro, podeCobrar,
-  podeReceber, proximaJanelaDeCobranca, totalPendencias, type MembroCobranca, type ModoCobranca,
+  podeReceber, presentes, proximaJanelaDeCobranca, totalPendencias, type MembroCobranca, type ModoCobranca,
 } from '../../../src/modules/eva/domain/cobranca.js';
+import { descreverAusencia } from '../../../src/modules/eva/domain/ausencia.js';
 import { CHAVE_GESTOR } from '../../../src/modules/eva/domain/papeis.js';
-import { nomeParaCitar } from '../../../src/modules/eva/domain/pessoas.js';
+import { nomeParaCitar, primeiroNome } from '../../../src/modules/eva/domain/pessoas.js';
 import { ehChatDeGrupo } from '../../../src/modules/eva/domain/whatsapp.js';
 import { tem, type Usuario } from './autorizacao.js';
 import { lerTudo } from './dados.js';
 
-export const CAMPOS_CARD ='id, codigo, title, priority, status, kanban_status, assigned_to, due_date, kanban_hidden, project_id, sprint_id, updated_at, created_at';
+export const CAMPOS_CARD ='id, codigo, title, priority, status, kanban_status, assigned_to, due_date, kanban_hidden, project_id, sprint_id, updated_at, created_at, resolved_at';
 
 type Pagina<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 
@@ -48,7 +49,7 @@ export async function lerConfigCobranca(db: SupabaseClient): Promise<ConfigCobra
 export async function lerMembrosCobranca(db: SupabaseClient): Promise<MembroCobranca[]> {
   const { data, error } = await db
     .from('ti_agente_membros')
-    .select('id, user_id, whatsapp, recebe_cobranca, ativo, perfil:user_profiles!ti_agente_membros_user_id_fkey(name, deleted_at)');
+    .select('id, user_id, whatsapp, recebe_cobranca, ativo, ausente_de, ausente_ate, ausencia_motivo, perfil:user_profiles!ti_agente_membros_user_id_fkey(name, deleted_at)');
   if (error) throw new Error(error.message);
   type Perfil = { name: string; deleted_at: string | null } | null;
   return (data ?? [])
@@ -60,6 +61,9 @@ export async function lerMembrosCobranca(db: SupabaseClient): Promise<MembroCobr
       ativo: m.ativo as boolean,
       recebe_cobranca: m.recebe_cobranca as boolean,
       whatsapp: m.whatsapp as string | null,
+      ausente_de: (m.ausente_de as string | null) ?? null,
+      ausente_ate: (m.ausente_ate as string | null) ?? null,
+      ausencia_motivo: (m.ausencia_motivo as string | null) ?? null,
     }));
 }
 
@@ -86,6 +90,39 @@ export async function ultimosComentarios(db: SupabaseClient, cards: CardTI[]): P
     for (const l of linhas) if (!ultimo[l.task_id] || l.created_at > ultimo[l.task_id]) ultimo[l.task_id] = l.created_at;
   }
   return ultimo;
+}
+
+// ── Acompanhamento das reuniões (D48) ────────────────────────────────────────
+
+/** Até quando a reunião ainda é citada na cobrança. */
+export const DIAS_COMBINADO = 60;
+
+/**
+ * Card criado ou mudado por uma sugestão de reunião aprovada nos últimos 60 dias → o dia da
+ * reunião (a mais recente). Falha de leitura não segura a cobrança: ela sai sem a menção.
+ */
+export async function lerCombinadosEmReuniao(db: SupabaseClient, agora = new Date()): Promise<Record<string, Dia>> {
+  try {
+    const { data, error } = await db
+      .from('ti_agente_sugestoes')
+      .select('card_id, card_resultante_id, reuniao:ti_agente_reunioes(realizada_em, created_at)')
+      .eq('status', 'aprovada')
+      .not('reuniao_id', 'is', null)
+      .gte('decidido_em', new Date(agora.getTime() - DIAS_COMBINADO * 86_400_000).toISOString())
+      .limit(1000);
+    if (error) throw new Error(error.message);
+    type Linha = { card_id: string | null; card_resultante_id: string | null; reuniao: { realizada_em: string | null; created_at: string } | null };
+    const combinados: Record<string, Dia> = {};
+    for (const l of (data ?? []) as unknown as Linha[]) {
+      if (!l.reuniao) continue;
+      const dia = hojeSP(new Date(l.reuniao.realizada_em ?? l.reuniao.created_at));
+      for (const id of [l.card_resultante_id, l.card_id]) if (id && (!combinados[id] || combinados[id] < dia)) combinados[id] = dia;
+    }
+    return combinados;
+  } catch (e) {
+    console.error('[EVA/cobranca] Combinados em reunião', e);
+    return {};
+  }
 }
 
 // ── Cron da manhã (RF18, RN12) ───────────────────────────────────────────────
@@ -118,12 +155,15 @@ export async function gerarCobrancasDoDia(
   // O dryRun monta mesmo com tudo desligado: é como se confere o texto antes de ligar.
   if (pulado && !dryRun) return base;
 
-  const [membros, cards] = await Promise.all([lerMembrosCobranca(db), lerCardsAbertos(db)]);
+  const [membros, cards, combinados] = await Promise.all([lerMembrosCobranca(db), lerCardsAbertos(db), lerCombinadosEmReuniao(db, opcoes.agora)]);
   const comentarios = await ultimosComentarios(db, cards);
 
-  for (const m of membros.filter(podeReceber)) {
+  // D40: quem está ausente (férias, licença) não recebe a cobrança da manhã.
+  for (const m of presentes(membros, hoje).filter(podeReceber)) {
     const pendencias = pendenciasDoMembro(cards, m.user_id, hoje, cfg.dias_parado, comentarios);
-    const texto = montarMensagemDiaria({ nome: m.nome, hoje, pendencias, diasParado: cfg.dias_parado, ultimoComentario: comentarios, linkInicio: opcoes.linkInicio });
+    const texto = montarMensagemDiaria({
+      nome: m.nome, hoje, pendencias, diasParado: cfg.dias_parado, ultimoComentario: comentarios, linkInicio: opcoes.linkInicio, combinados,
+    });
     if (!texto) continue;
     const itens = totalPendencias(pendencias);
     if (dryRun) {
@@ -205,8 +245,15 @@ export async function checarCobranca(
   if ('motivo' in r) return { ok: false, status: r.status, erro: r.motivo };
 
   const equipe = membros ?? (await lerMembrosCobranca(db));
-  const alvos = destinatarios(c, r.modo, usuario.userId, equipe);
-  const citaveis = citadosNoGrupo(c, r.modo, equipe);
+  // D40: no Cobrar, quem está ausente fica de fora; com todos os responsáveis fora, a recusa diz até quando.
+  const disponiveis = r.modo === 'cobrar' ? presentes(equipe, hoje) : equipe;
+  const ausentes = equipe.filter((m) => c.assigned_to.includes(m.user_id) && !disponiveis.includes(m));
+  const alvos = destinatarios(c, r.modo, usuario.userId, disponiveis);
+  const citaveis = citadosNoGrupo(c, r.modo, disponiveis);
+  if (r.modo === 'cobrar' && ausentes.length && !c.assigned_to.some((u) => disponiveis.some((m) => m.user_id === u))) {
+    const quem = ausentes.map((m) => `${primeiroNome(m.nome) || m.nome} está ${descreverAusencia({ ausente_de: m.ausente_de ?? null, ausente_ate: m.ausente_ate ?? null, ausencia_motivo: m.ausencia_motivo }, hoje)}`);
+    return { ok: false, status: 422, erro: `${quem.join('; ')}: a cobrança do ${c.codigo} fica para a volta.` };
+  }
   const grupo: CobrancaNoGrupo | null = cfg.grupo_id && citaveis.length
     ? { id: cfg.grupo_id, nome: cfg.grupo_nome, membros: citaveis, citados: citaveis.map((m) => nomeParaCitar(m.nome, equipe.map((x) => x.nome))) }
     : null;

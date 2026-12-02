@@ -1,8 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
+import { lerPlanilhaImportada } from '../../utils/leituraPlanilha';
 import { Upload, X, FileSpreadsheet, AlertTriangle, CheckCircle2, Download } from 'lucide-react';
 import { CriarTabelaAssociada, Exam, Payor, TabelaAssociada, formatBRL, formatPct } from '../../hooks/useCostControl';
 import EscolhaTabelaAssociada from './EscolhaTabelaAssociada';
+import AreaSoltarArquivo from './AreaSoltarArquivo';
 import { tabelaEscolhidaDaFonte } from './domain/tabelasAssociadas';
 import {
   lerPlanilhaConvenio,
@@ -144,10 +146,9 @@ const PayorImportModal: React.FC<PayorImportModalProps> = ({
     const reader = new FileReader();
     reader.onload = evt => {
       try {
-        const data = evt.target?.result;
-        // XLSX.read detecta o formato pelo conteúdo — funciona tanto para
-        // .xlsx/.xls (binário) quanto para .csv (texto), sem código separado.
-        const workbook = XLSX.read(data, { type: 'array' });
+        // .xlsx/.xls direto; .csv com o texto decodificado (UTF-8 ou
+        // Windows-1252) para não corromper os acentos — ver utils/leituraPlanilha.ts.
+        const workbook = lerPlanilhaImportada(evt.target?.result as ArrayBuffer);
         const sheet = workbook.Sheets[workbook.SheetNames[0]];
         const celulas = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '' });
 
@@ -294,15 +295,15 @@ const PayorImportModal: React.FC<PayorImportModalProps> = ({
                 </p>
               </div>
 
-              <div
-                className={`rounded-xl border border-dashed p-6 text-center ${
-                  podeEscolherArquivo ? 'border-gray-300 dark:border-gray-600' : 'border-gray-200 dark:border-gray-700 opacity-50'
-                }`}
+              <AreaSoltarArquivo
+                disabled={!podeEscolherArquivo}
+                onArquivo={handleFile}
+                onArquivoInvalido={msg => { setFileName(''); setRows([]); setColumnError(msg); }}
               >
                 <FileSpreadsheet className="w-8 h-8 text-gray-400 mx-auto mb-2" />
                 <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
                   {podeEscolherArquivo
-                    ? 'Selecione uma planilha com as colunas: TUSS, Nome do Exame, Valor.'
+                    ? 'Arraste uma planilha para cá ou selecione um arquivo com as colunas: TUSS, Nome do Exame, Valor.'
                     : 'Selecione a Fonte Pagadora e a Tabela Associada acima para habilitar o upload.'}
                 </p>
                 <input
@@ -322,7 +323,7 @@ const PayorImportModal: React.FC<PayorImportModalProps> = ({
                   <Upload className="w-4 h-4" /> Escolher arquivo
                 </button>
                 {fileName && <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">{fileName}</p>}
-              </div>
+              </AreaSoltarArquivo>
 
               <button
                 type="button"

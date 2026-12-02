@@ -149,7 +149,7 @@ export function edicoesDaFoto(editados: {
 }
 
 /** R: o recursado editado vale acima do do apLIS. */
-function recursadoEfetivo(foto: RequisicaoFoto, edicoes: EdicoesRequisicao): number {
+export function recursadoEfetivo(foto: RequisicaoFoto, edicoes: EdicoesRequisicao): number {
   return edicoes.valorRecursado ?? foto.valorRecursado ?? 0;
 }
 
@@ -236,7 +236,8 @@ export interface ResumoAcompanhamento {
   acatada: { quantidade: number; valor: number };
 }
 
-function umaCasa(valor: number): number {
+/** Arredonda para uma casa decimal (percentuais). */
+export function umaCasa(valor: number): number {
   return Math.round(valor * 10) / 10;
 }
 
@@ -333,13 +334,6 @@ export interface RequisicaoDashboard extends RequisicaoClassificavel {
   motivos: string[];
 }
 
-export interface CardDashboard {
-  quantidade: number;
-  valor: number;
-  /** % do valor sobre o mês de faturamento anterior; null sem valor nele. */
-  variacao: number | null;
-}
-
 export interface MesEvolucao {
   competencia: string;
   aberta: number;
@@ -348,8 +342,7 @@ export interface MesEvolucao {
 }
 
 export interface ResumoDashboard {
-  cards: Record<StatusDashboard, CardDashboard>;
-  /** Os 6 meses até o período, do mais antigo ao filtrado; valores dos cards. */
+  /** Os 6 meses até o período, do mais antigo ao filtrado; valor por status. */
   evolucao: MesEvolucao[];
   /** Total = requisições nos quatro status; percentual da quantidade, uma casa. */
   distribuicao: {
@@ -392,7 +385,7 @@ export function somarMeses(competencia: string, meses: number): string {
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
 }
 
-/** Valor da requisição no card: nas Revertidas, o deferido (ΔRec); nos outros, a glosa fixada. */
+/** Valor da requisição no status: nas Revertidas, o deferido (ΔRec); nos outros, a glosa fixada. */
 function valorNoStatus(status: StatusDashboard, r: RequisicaoDashboard): number {
   if (status === 'revertida') return valorRecebidoGlosa(r.foto, r.edicoes) ?? 0;
   return r.glosaFixada ?? 0;
@@ -474,13 +467,6 @@ export function resumirDashboard(
 ): ResumoDashboard {
   const doMes = (c: string) => porMes[c] ?? [];
   const atual = somarCards(doMes(competencia));
-  const anterior = somarCards(doMes(somarMeses(competencia, -1)));
-  const cards = Object.fromEntries(STATUS_DO_DASHBOARD.map((s) => [s, {
-    ...atual[s],
-    variacao: anterior[s].valor === 0
-      ? null
-      : umaCasa(((atual[s].valor - anterior[s].valor) / anterior[s].valor) * 100),
-  }])) as Record<StatusDashboard, CardDashboard>;
 
   const evolucao = Array.from({ length: MESES_EVOLUCAO }, (_, i) => {
     const mes = somarMeses(competencia, i - (MESES_EVOLUCAO - 1));
@@ -512,7 +498,6 @@ export function resumirDashboard(
   const motivos = agruparPorItem(glosasDoMes, (r) => r.motivos);
   const ocorrenciasMotivo = motivos.reduce((soma, m) => soma + m.quantidade, 0);
   return {
-    cards,
     evolucao,
     distribuicao,
     procedimentos: {
@@ -686,30 +671,27 @@ export interface RegrasPrazoLote {
   glosaPagamento: RegraPrazo;
 }
 
-export interface LoteParaPrazo {
+export interface LoteParaPrazo<R extends RequisicaoClassificavel = RequisicaoClassificavel> {
   /** Envio editado (ticket 07) ou do apLIS; null: lote não enviado. */
   dataEnvio: string | null;
   /** Retorno real da operadora, registrado pelo lápis (ticket 07). */
   dataRetornoReal: string | null;
-  requisicoes: RequisicaoClassificavel[];
+  requisicoes: R[];
 }
 
 /** 'sem-regra' é o "—": o convênio não tem regra de análise. */
 export type SeloAtraso = 'no-prazo' | 'vence-hoje' | 'atrasado' | 'sem-regra';
 
-export interface PrazosLote {
+/** Retorno e pagamento previstos de um lote de recurso. */
+export interface DatasPrevistas {
   dataRetornoPrevista: string | null;
+  /** Contada da data real de retorno, quando existe; senão da prevista. */
   dataPagamentoPrevista: string | null;
-  /** null: o selo não conta (lote não enviado, com retorno real ou classificação final). */
-  selo: SeloAtraso | null;
 }
 
-/** A operadora já deu resultado a todas as requisições do lote (nenhuma em análise). */
-function loteComClassificacaoFinal(requisicoes: RequisicaoClassificavel[]): boolean {
-  return requisicoes.length > 0 && requisicoes.every((r) => {
-    const c = classificarRequisicao(r.foto, r.edicoes);
-    return c !== null && c.classe !== 'em-analise';
-  });
+export interface PrazosLote extends DatasPrevistas {
+  /** null: o selo não conta (lote não enviado, com retorno real ou toda requisição já respondida). */
+  selo: SeloAtraso | null;
 }
 
 /** Selo de uma data limite; null (sem prazo) é o "—". */
@@ -720,21 +702,92 @@ function seloDoPrazo(prazo: string | null, hoje: string): SeloAtraso {
   return 'atrasado';
 }
 
+export type MotivoSemData = 'lote-nao-enviado' | 'sem-regra-analise' | 'sem-regra-pagamento';
+
+/** Prazos e situação de uma requisição de lote de recurso. */
+export interface PrazosRequisicao<R extends RequisicaoClassificavel = RequisicaoClassificavel> extends DatasPrevistas {
+  requisicao: R;
+  /** A de classificarRequisicao; null: lote não enviado ou ainda sem resultado. */
+  classe: ClasseRecurso | null;
+  /** Deferido total, indeferido ou acatada: a operadora não deve mais nada. */
+  resultadoFinal: boolean;
+  /** Recursado − recebido de glosa (os dois com as edições do lápis); nunca negativo, 0 no deferido total. */
+  valorEmAberto: number;
+  /** Por que não há data de pagamento prevista; null quando há. */
+  motivoSemData: MotivoSemData | null;
+}
+
+/** A operadora já respondeu de vez; o deferido parcial ainda tem o que pagar. */
+const CLASSES_RESULTADO_FINAL: ClasseRecurso[] = ['deferido', 'indeferido', 'acatada'];
+
+/**
+ * Retorno previsto (envio + Análise) e pagamento previsto (retorno real ou
+ * previsto + Pagamento) do lote, com o motivo de faltar a data de pagamento.
+ */
+function datasPrevistasDoLote(
+  lote: Pick<LoteParaPrazo, 'dataEnvio' | 'dataRetornoReal'>,
+  regras: RegrasPrazoLote | null,
+): DatasPrevistas & { motivoSemData: MotivoSemData | null } {
+  if (lote.dataEnvio === null) {
+    return { dataRetornoPrevista: null, dataPagamentoPrevista: null, motivoSemData: 'lote-nao-enviado' };
+  }
+  const dataRetornoPrevista = regras ? aplicarRegraPrazo(regras.glosaAnalise, lote.dataEnvio) : null;
+  const basePagamento = lote.dataRetornoReal ?? dataRetornoPrevista;
+  // Sem regra ligada, faltam as duas; o motivo aponta a primeira da conta.
+  if (regras === null || basePagamento === null) {
+    return { dataRetornoPrevista, dataPagamentoPrevista: null, motivoSemData: 'sem-regra-analise' };
+  }
+  const dataPagamentoPrevista = aplicarRegraPrazo(regras.glosaPagamento, basePagamento);
+  return {
+    dataRetornoPrevista,
+    dataPagamentoPrevista,
+    motivoSemData: dataPagamentoPrevista === null ? 'sem-regra-pagamento' : null,
+  };
+}
+
+/**
+ * Datas previstas e situação de cada requisição de um lote de recurso
+ * (spec "Calendário de recursos", base das Pendências de glosa e do Aging).
+ * `regras` null: convênio sem regra ligada.
+ */
+export function prazosDasRequisicoes<R extends RequisicaoClassificavel>(
+  lote: LoteParaPrazo<R>,
+  regras: RegrasPrazoLote | null,
+): PrazosRequisicao<R>[] {
+  const { dataRetornoPrevista, dataPagamentoPrevista, motivoSemData } = datasPrevistasDoLote(lote, regras);
+
+  return lote.requisicoes.map((requisicao) => {
+    const classe = classificarRequisicao(requisicao.foto, requisicao.edicoes)?.classe ?? null;
+    const recursado = recursadoEfetivo(requisicao.foto, requisicao.edicoes ?? {});
+    const recebidoGlosa = valorRecebidoGlosa(requisicao.foto, requisicao.edicoes) ?? 0;
+    return {
+      requisicao,
+      dataRetornoPrevista,
+      dataPagamentoPrevista,
+      classe,
+      resultadoFinal: classe !== null && CLASSES_RESULTADO_FINAL.includes(classe),
+      // Deferido total sem base fixada não tem ΔRec, mas a operadora pagou.
+      valorEmAberto: classe === 'deferido' ? 0 : Math.max(0, centavos(recursado - recebidoGlosa)),
+      motivoSemData,
+    };
+  });
+}
+
 /**
  * Datas previstas e selo de atraso de um lote de recurso (spec, "Prazos").
  * `regras` null: convênio sem regra ligada. `hoje` é 'YYYY-MM-DD'.
  */
 export function prazosDoLote(lote: LoteParaPrazo, regras: RegrasPrazoLote | null, hoje: string): PrazosLote {
-  if (lote.dataEnvio === null) return { dataRetornoPrevista: null, dataPagamentoPrevista: null, selo: null };
-  const retornoPrevisto = regras ? aplicarRegraPrazo(regras.glosaAnalise, lote.dataEnvio) : null;
-  const basePagamento = lote.dataRetornoReal ?? retornoPrevisto;
-  const pagamentoPrevisto = regras && basePagamento ? aplicarRegraPrazo(regras.glosaPagamento, basePagamento) : null;
+  const { dataRetornoPrevista, dataPagamentoPrevista } = datasPrevistasDoLote(lote, regras);
+  if (lote.dataEnvio === null) return { dataRetornoPrevista, dataPagamentoPrevista, selo: null };
 
-  let selo: SeloAtraso | null;
-  if (lote.dataRetornoReal !== null || loteComClassificacaoFinal(lote.requisicoes)) selo = null;
-  else selo = seloDoPrazo(retornoPrevisto, hoje);
+  // O selo para quando a operadora já respondeu a todas (nenhuma em análise, deferido parcial incluso).
+  const requisicoes = prazosDasRequisicoes(lote, regras);
+  const todasRespondidas = requisicoes.length > 0
+    && requisicoes.every((r) => r.classe !== null && r.classe !== 'em-analise');
 
-  return { dataRetornoPrevista: retornoPrevisto, dataPagamentoPrevista: pagamentoPrevisto, selo };
+  const selo = lote.dataRetornoReal !== null || todasRespondidas ? null : seloDoPrazo(dataRetornoPrevista, hoje);
+  return { dataRetornoPrevista, dataPagamentoPrevista, selo };
 }
 
 export interface PrazoParaRecorrer {
@@ -756,6 +809,439 @@ export function prazoParaRecorrer(
 ): PrazoParaRecorrer {
   const prazo = regra && dataRecebimento ? aplicarRegraPrazo(regra, dataRecebimento) : null;
   return { prazo, selo: seloDoPrazo(prazo, hoje) };
+}
+
+/** Requisição da foto como as Pendências de glosa a leem para o prazo para recorrer. */
+export interface RequisicaoPendenciaPrazo {
+  fontePagadora: { id: number | null };
+  status: number | null;
+  /** Último `DtaRecebido` dos procedimentos: base do prazo para recorrer. */
+  dataRecebimento: string | null;
+  glosaFixada: number | null;
+  /** Está em algum lote de recurso, enviado ou não (fora da sub-aba "Recursos fora de lote"). */
+  emLoteRecurso: boolean;
+}
+
+/** Lote de recurso com as regras do convênio já escolhidas (null: sem regra ligada). */
+export interface LoteRecursoParaPendencia<R extends RequisicaoClassificavel = RequisicaoClassificavel> extends LoteParaPrazo<R> {
+  regras: RegrasPrazoLote | null;
+}
+
+export interface EntradaPendencias<P extends RequisicaoPendenciaPrazo, L extends LoteRecursoParaPendencia> {
+  /** Requisições da foto; só as glosadas sem recurso fora de lote de recurso contam. */
+  requisicoes: P[];
+  /** A regra GLOSA – RECURSO de cada convênio com vínculo. */
+  regraRecursoPorFonte: Map<number, RegraPrazo>;
+  lotes: L[];
+}
+
+export interface PendenciasDeGlosa<P extends RequisicaoPendenciaPrazo, L extends LoteRecursoParaPendencia> {
+  /** Valor: Σ glosa fixada; quantidade: requisições. Do prazo mais antigo ao mais recente. */
+  prazoVencido: { valor: number; quantidade: number; requisicoes: { requisicao: P; prazo: string }[] };
+  /** Valor: Σ recursado do lote; quantidade: lotes. */
+  retornoAtrasado: { valor: number; quantidade: number; lotes: { lote: L; dataRetornoPrevista: string }[] };
+  /** Valor: Σ recursado − recebido de glosa; quantidade: requisições, em `qtdLotes` lotes. */
+  pagamentoAtrasado: {
+    valor: number;
+    quantidade: number;
+    qtdLotes: number;
+    lotes: { lote: L; dataPagamentoPrevista: string; requisicoes: PrazosRequisicao<L['requisicoes'][number]>[] }[];
+  };
+}
+
+/** O prazo venceu (antes de hoje) e, com mês, dentro dele. */
+function vencidoNoRecorte(prazo: string | null, mes: string | null, hoje: string): prazo is string {
+  return prazo !== null && prazo < hoje && (mes === null || prazo.startsWith(mes));
+}
+
+/**
+ * Pendências de glosa (spec "Pendências de glosa"): glosas sem recurso com
+ * prazo para recorrer vencido, lotes de recurso com retorno atrasado (o selo
+ * "Atrasado" da lista de lotes) e requisições com pagamento atrasado (sem
+ * resultado final). Recurso sem data de envio não entra nos atrasos. `mes`
+ * 'YYYY-MM' conta o que venceu nele até hoje; null, tudo o que está vencido.
+ */
+export function pendenciasDeGlosa<P extends RequisicaoPendenciaPrazo, L extends LoteRecursoParaPendencia>(
+  entrada: EntradaPendencias<P, L>,
+  mes: string | null,
+  hoje: string,
+): PendenciasDeGlosa<P, L> {
+  const vencidas: PendenciasDeGlosa<P, L>['prazoVencido']['requisicoes'] = [];
+  for (const r of entrada.requisicoes) {
+    if (r.status !== STATUS_GLOSA.glosadoSemRecurso || r.emLoteRecurso) continue;
+    const regra = r.fontePagadora.id === null ? null : entrada.regraRecursoPorFonte.get(r.fontePagadora.id) ?? null;
+    const { prazo } = prazoParaRecorrer(r.dataRecebimento, regra, hoje);
+    if (vencidoNoRecorte(prazo, mes, hoje)) vencidas.push({ requisicao: r, prazo });
+  }
+  vencidas.sort((a, b) => a.prazo.localeCompare(b.prazo));
+
+  const retorno: PendenciasDeGlosa<P, L>['retornoAtrasado']['lotes'] = [];
+  const pagamento: PendenciasDeGlosa<P, L>['pagamentoAtrasado']['lotes'] = [];
+  let valorRetorno = 0;
+  for (const lote of entrada.lotes) {
+    if (lote.dataEnvio === null) continue;
+    const { dataRetornoPrevista, dataPagamentoPrevista, selo } = prazosDoLote(lote, lote.regras, hoje);
+    if (selo === 'atrasado' && vencidoNoRecorte(dataRetornoPrevista, mes, hoje)) {
+      retorno.push({ lote, dataRetornoPrevista });
+      for (const r of lote.requisicoes) valorRetorno = centavos(valorRetorno + recursadoEfetivo(r.foto, r.edicoes ?? {}));
+    }
+    if (!vencidoNoRecorte(dataPagamentoPrevista, mes, hoje)) continue;
+    const abertas = prazosDasRequisicoes(lote, lote.regras).filter((p) => !p.resultadoFinal);
+    if (abertas.length > 0) pagamento.push({ lote, dataPagamentoPrevista, requisicoes: abertas });
+  }
+  retorno.sort((a, b) => a.dataRetornoPrevista.localeCompare(b.dataRetornoPrevista));
+  pagamento.sort((a, b) => a.dataPagamentoPrevista.localeCompare(b.dataPagamentoPrevista));
+
+  const requisicoesPagamento = pagamento.flatMap((l) => l.requisicoes);
+  return {
+    prazoVencido: {
+      valor: vencidas.reduce((soma, v) => centavos(soma + (v.requisicao.glosaFixada ?? 0)), 0),
+      quantidade: vencidas.length,
+      requisicoes: vencidas,
+    },
+    retornoAtrasado: { valor: valorRetorno, quantidade: retorno.length, lotes: retorno },
+    pagamentoAtrasado: {
+      valor: requisicoesPagamento.reduce((soma, p) => centavos(soma + p.valorEmAberto), 0),
+      quantidade: requisicoesPagamento.length,
+      qtdLotes: pagamento.length,
+      lotes: pagamento,
+    },
+  };
+}
+
+/** Faixas do Aging da glosa em recurso: dias de hoje − data de pagamento prevista. */
+export type FaixaAging = 'a-vencer' | 'd1-30' | 'd31-60' | 'd61-90' | 'd90-mais';
+
+export const FAIXAS_AGING: FaixaAging[] = ['a-vencer', 'd1-30', 'd31-60', 'd61-90', 'd90-mais'];
+
+/** Operadoras com cor própria no aging; a cauda vira "Outras" (o padrão do Aging da carteira). */
+const TOPO_AGING = 7;
+
+/** Fonte pagadora da requisição na foto; os dois null: sem cadastro. */
+export interface FontePagadoraFoto {
+  id: number | null;
+  nome: string | null;
+}
+
+/** Requisição de lote de recurso com a fonte pagadora que o aging empilha. */
+export interface RequisicaoAging extends RequisicaoClassificavel {
+  fontePagadora: FontePagadoraFoto;
+}
+
+export type LoteParaAging = LoteRecursoParaPendencia<RequisicaoAging>;
+
+export interface AgingOperadora {
+  /** null: sem fonte pagadora, ou a linha "Outras". */
+  fonteId: number | null;
+  nome: string;
+  /** A cauda além das 7 maiores, somada. */
+  outras: boolean;
+  faixas: Record<FaixaAging, number>;
+  total: number;
+}
+
+export interface AgingGlosaRecurso {
+  faixas: Record<FaixaAging, number>;
+  /** As maiores pelo total nas faixas, a cauda somada em "Outras" (fonteId null). */
+  operadoras: AgingOperadora[];
+  /** Sem data de envio, ou convênio sem regra de Análise ou de Pagamento: a nota acima do gráfico. */
+  foraDasFaixas: { valor: number; quantidade: number; semEnvio: number; semRegra: number };
+}
+
+function faixasZeradas(): Record<FaixaAging, number> {
+  return Object.fromEntries(FAIXAS_AGING.map((f) => [f, 0])) as Record<FaixaAging, number>;
+}
+
+/** Dias corridos de `de` até `ate` ('YYYY-MM-DD'). */
+function diasEntre(de: string, ate: string): number {
+  return Math.round((paraData(ate).getTime() - paraData(de).getTime()) / 86_400_000);
+}
+
+/** Dia 0 (vence hoje) ainda é "A vencer", como no aging do Contas a Receber. */
+function faixaDoAtraso(dias: number): FaixaAging {
+  if (dias <= 0) return 'a-vencer';
+  if (dias <= 30) return 'd1-30';
+  if (dias <= 60) return 'd31-60';
+  if (dias <= 90) return 'd61-90';
+  return 'd90-mais';
+}
+
+/**
+ * Aging da glosa em recurso (spec "Aging da glosa em recurso"): o valor em
+ * aberto (recursado − recebido de glosa) das requisições de lote de recurso sem
+ * resultado final, por faixa de dias desde a data de pagamento prevista e por
+ * operadora. `hoje` é 'YYYY-MM-DD'.
+ */
+export function agingDaGlosaEmRecurso(lotes: LoteParaAging[], hoje: string): AgingGlosaRecurso {
+  const faixas = faixasZeradas();
+  const porFonte = new Map<number | null, AgingOperadora>();
+  const fora = { valor: 0, quantidade: 0, semEnvio: 0, semRegra: 0 };
+  for (const lote of lotes) {
+    // Decisão de 26/11/2026: sem regra de Análise o lote fica fora mesmo com
+    // data real de retorno, que daria a base do pagamento.
+    const semAnalise = lote.regras === null || lote.regras.glosaAnalise.tipo === 'sem_prazo';
+    for (const p of prazosDasRequisicoes(lote, lote.regras)) {
+      if (p.resultadoFinal || p.valorEmAberto <= 0) continue;
+      if (lote.dataEnvio === null || semAnalise || p.dataPagamentoPrevista === null) {
+        const motivo = lote.dataEnvio === null ? 'semEnvio' : 'semRegra';
+        fora[motivo] = centavos(fora[motivo] + p.valorEmAberto);
+        fora.valor = centavos(fora.valor + p.valorEmAberto);
+        fora.quantidade += 1;
+        continue;
+      }
+      const faixa = faixaDoAtraso(diasEntre(p.dataPagamentoPrevista, hoje));
+      const { id, nome } = p.requisicao.fontePagadora;
+      const operadora = porFonte.get(id) ?? { fonteId: id, nome: nome ?? 'Sem fonte pagadora', outras: false, faixas: faixasZeradas(), total: 0 };
+      operadora.faixas[faixa] = centavos(operadora.faixas[faixa] + p.valorEmAberto);
+      operadora.total = centavos(operadora.total + p.valorEmAberto);
+      porFonte.set(id, operadora);
+      faixas[faixa] = centavos(faixas[faixa] + p.valorEmAberto);
+    }
+  }
+  const ordenadas = [...porFonte.values()].sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome));
+  const resto = ordenadas.slice(TOPO_AGING);
+  const operadoras = ordenadas.slice(0, TOPO_AGING);
+  if (resto.length > 0) {
+    const outras: AgingOperadora = { fonteId: null, nome: 'Outras', outras: true, faixas: faixasZeradas(), total: 0 };
+    for (const o of resto) {
+      for (const f of FAIXAS_AGING) outras.faixas[f] = centavos(outras.faixas[f] + o.faixas[f]);
+      outras.total = centavos(outras.total + o.total);
+    }
+    operadoras.push(outras);
+  }
+  return { faixas, operadoras, foraDasFaixas: fora };
+}
+
+/** Requisição da foto como o Calendário de recursos a lê. */
+export interface RequisicaoCalendario {
+  /** Lote de faturamento original (`requisicao.Lote`). */
+  idLoteFaturamento: number;
+  /** `fatlote.Protocolo` do lote de faturamento original. */
+  protocoloLoteFaturamento: string | null;
+  fontePagadora: { id: number | null; nome: string | null };
+  status: number | null;
+  /** Último `DtaRecebido` dos procedimentos: base do prazo para recorrer. */
+  dataRecebimento: string | null;
+  glosaFixada: number | null;
+  /** 'código descrição' dos motivos de glosa. */
+  motivos: string[];
+  /** Está num lote de recurso com data de envio (editada ou do apLIS). */
+  loteRecursoEnviado: boolean;
+}
+
+/** Hoje, Amanhã (próximo dia útil), Atrasado (prazo real já passou) ou Futuro. */
+export type SeloCalendarioRecursos = 'hoje' | 'amanha' | 'atrasado' | 'futuro';
+
+/** O que todo item do calendário mostra: um lote de faturamento de um convênio. */
+export interface LoteCalendarioRecursos<R extends RequisicaoCalendario = RequisicaoCalendario> {
+  idLoteFaturamento: number;
+  protocolo: string | null;
+  fontePagadora: { id: number | null; nome: string | null };
+  quantidade: number;
+  /** Σ glosa fixada das requisições ainda não recorridas. */
+  valor: number;
+  /** Os motivos mais frequentes entre as requisições (até três). */
+  motivos: { motivo: string; quantidade: number }[];
+  /** Quantos motivos diferentes ficaram de fora de `motivos`. */
+  qtdOutrosMotivos: number;
+  requisicoes: R[];
+}
+
+/** Item do calendário: um lote de faturamento × um prazo para recorrer. */
+export interface ItemCalendarioRecursos<R extends RequisicaoCalendario = RequisicaoCalendario>
+  extends LoteCalendarioRecursos<R> {
+  /** Data real do prazo: é a que define o atraso. */
+  prazo: string;
+  /** Onde o item aparece: o prazo, ou a sexta anterior se ele cai no fim de semana. */
+  dataExibicao: string;
+  /** O prazo real cai no sábado ou no domingo: selo "vence sáb" / "vence dom". */
+  venceEm: 'sab' | 'dom' | null;
+  selo: SeloCalendarioRecursos;
+}
+
+/** Convênio sem vínculo com regra, regra GLOSA – RECURSO "sem prazo" ou requisição sem data de recebimento. */
+export type MotivoSemPrazo = 'sem-regra' | 'regra-sem-prazo' | 'sem-recebimento';
+
+export interface ItemSemPrazo<R extends RequisicaoCalendario = RequisicaoCalendario> extends LoteCalendarioRecursos<R> {
+  motivoSemPrazo: MotivoSemPrazo;
+}
+
+export interface CalendarioRecursos<R extends RequisicaoCalendario = RequisicaoCalendario> {
+  /** Amanhã é o próximo dia útil depois de hoje. */
+  datas: { hoje: string; amanha: string };
+  /** Itens com data de exibição no mês pedido, por data. */
+  mes: ItemCalendarioRecursos<R>[];
+  /** De qualquer mês. Atrasados do prazo mais antigo ao mais recente. */
+  paineis: {
+    hoje: ItemCalendarioRecursos<R>[];
+    amanha: ItemCalendarioRecursos<R>[];
+    atrasados: ItemCalendarioRecursos<R>[];
+  };
+  /** Lista "Sem prazo cadastrado", do maior valor ao menor. */
+  semPrazo: ItemSemPrazo<R>[];
+}
+
+const MAX_MOTIVOS_CALENDARIO = 3;
+
+/** Ainda falta recorrer: glosado sem recurso, com glosa e motivo, fora de lote de recurso enviado. */
+function entraNoCalendario(r: RequisicaoCalendario): boolean {
+  return r.status === STATUS_GLOSA.glosadoSemRecurso
+    && (r.glosaFixada ?? 0) > 0
+    && r.motivos.length > 0
+    && !r.loteRecursoEnviado;
+}
+
+/** Quantidade, valor e principais motivos das requisições de um item. */
+function resumoDoLote<R extends RequisicaoCalendario>(requisicoes: R[]): LoteCalendarioRecursos<R> {
+  const [primeira] = requisicoes;
+  const contagem = new Map<string, number>();
+  let valor = 0;
+  for (const r of requisicoes) {
+    valor = centavos(valor + (r.glosaFixada ?? 0));
+    for (const motivo of new Set(r.motivos)) contagem.set(motivo, (contagem.get(motivo) ?? 0) + 1);
+  }
+  const motivos = [...contagem]
+    .map(([motivo, quantidade]) => ({ motivo, quantidade }))
+    .sort((a, b) => b.quantidade - a.quantidade || a.motivo.localeCompare(b.motivo));
+  return {
+    idLoteFaturamento: primeira.idLoteFaturamento,
+    protocolo: primeira.protocoloLoteFaturamento,
+    fontePagadora: primeira.fontePagadora,
+    quantidade: requisicoes.length,
+    valor,
+    motivos: motivos.slice(0, MAX_MOTIVOS_CALENDARIO),
+    qtdOutrosMotivos: Math.max(0, motivos.length - MAX_MOTIVOS_CALENDARIO),
+    requisicoes,
+  };
+}
+
+/** Junta `r` ao grupo da chave; o primeiro da chave guarda `dados`. */
+function agrupar<R, D>(mapa: Map<string, { dados: D; requisicoes: R[] }>, chave: string, dados: D, r: R): void {
+  const grupo = mapa.get(chave);
+  if (grupo) grupo.requisicoes.push(r);
+  else mapa.set(chave, { dados, requisicoes: [r] });
+}
+
+/** Prazo no fim de semana vai para a sexta anterior: a grade e os painéis são de segunda a sexta. */
+function exibicaoDoPrazo(prazo: string): { dataExibicao: string; venceEm: 'sab' | 'dom' | null } {
+  const semana = paraData(prazo).getUTCDay();
+  if (semana === 6) return { dataExibicao: paraIso(somarDias(paraData(prazo), -1)), venceEm: 'sab' };
+  if (semana === 0) return { dataExibicao: paraIso(somarDias(paraData(prazo), -2)), venceEm: 'dom' };
+  return { dataExibicao: prazo, venceEm: null };
+}
+
+/**
+ * Atrasado pelo prazo real; Hoje e Amanhã pela data de exibição. No fim de
+ * semana, o prazo exibido na sexta que ainda não passou continua de hoje.
+ */
+function seloDoCalendario(
+  prazo: string,
+  dataExibicao: string,
+  datas: { hoje: string; amanha: string },
+): SeloCalendarioRecursos {
+  if (prazo < datas.hoje) return 'atrasado';
+  if (dataExibicao <= datas.hoje) return 'hoje';
+  if (dataExibicao === datas.amanha) return 'amanha';
+  return 'futuro';
+}
+
+/** Por data de exibição, depois pelo prazo real e pelo maior valor. */
+function porExibicao(a: ItemCalendarioRecursos, b: ItemCalendarioRecursos): number {
+  return a.dataExibicao.localeCompare(b.dataExibicao) || a.prazo.localeCompare(b.prazo) || b.valor - a.valor;
+}
+
+/**
+ * Calendário de recursos (spec "Calendário de recursos"): as requisições
+ * glosadas sem recurso agrupadas por lote de faturamento × prazo para
+ * recorrer. `regraRecursoPorFonte`: a regra GLOSA – RECURSO de cada convênio
+ * com vínculo. `mes` é 'YYYY-MM' e `hoje` 'YYYY-MM-DD'.
+ */
+export function calendarioDeRecursos<R extends RequisicaoCalendario>(
+  requisicoes: R[],
+  regraRecursoPorFonte: Map<number, RegraPrazo>,
+  mes: string,
+  hoje: string,
+): CalendarioRecursos<R> {
+  const datas = { hoje, amanha: paraIso(somarDiasUteis(paraData(hoje), 1)) };
+  const comPrazo = new Map<string, { dados: string; requisicoes: R[] }>();
+  const semPrazo = new Map<string, { dados: MotivoSemPrazo; requisicoes: R[] }>();
+
+  for (const r of requisicoes.filter(entraNoCalendario)) {
+    const regra = r.fontePagadora.id === null ? null : regraRecursoPorFonte.get(r.fontePagadora.id) ?? null;
+    const { prazo } = prazoParaRecorrer(r.dataRecebimento, regra, hoje);
+    const lote = `${r.idLoteFaturamento}|${r.fontePagadora.id}`;
+    if (prazo !== null) {
+      agrupar(comPrazo, `${lote}|${prazo}`, prazo, r);
+      continue;
+    }
+    const motivo: MotivoSemPrazo = regra === null ? 'sem-regra' : regra.tipo === 'sem_prazo' ? 'regra-sem-prazo' : 'sem-recebimento';
+    agrupar(semPrazo, `${lote}|${motivo}`, motivo, r);
+  }
+
+  const itens = [...comPrazo.values()].map(({ dados: prazo, requisicoes: grupo }): ItemCalendarioRecursos<R> => {
+    const exibicao = exibicaoDoPrazo(prazo);
+    return {
+      ...resumoDoLote(grupo),
+      prazo,
+      ...exibicao,
+      selo: seloDoCalendario(prazo, exibicao.dataExibicao, datas),
+    };
+  }).sort(porExibicao);
+
+  return {
+    datas,
+    mes: itens.filter((i) => i.dataExibicao.startsWith(mes)),
+    paineis: {
+      hoje: itens.filter((i) => i.selo === 'hoje'),
+      amanha: itens.filter((i) => i.selo === 'amanha'),
+      atrasados: itens.filter((i) => i.selo === 'atrasado'),
+    },
+    semPrazo: [...semPrazo.values()]
+      .map(({ dados: motivoSemPrazo, requisicoes: grupo }): ItemSemPrazo<R> => ({ ...resumoDoLote(grupo), motivoSemPrazo }))
+      .sort((a, b) => b.valor - a.valor),
+  };
+}
+
+/**
+ * Instância do recurso (spec, "Instância do recurso"): em que rodada a
+ * requisição está. O apLIS só conhece 1º (7) e 2º (16); o 3º só existe
+ * marcado à mão.
+ */
+export type InstanciaRecurso = 1 | 2 | 3;
+
+const INSTANCIA_DO_STATUS: Record<number, InstanciaRecurso> = {
+  [STATUS_GLOSA.primeiroRecurso]: 1,
+  [STATUS_GLOSA.segundoRecurso]: 2,
+};
+
+/**
+ * Instância observada no apLIS: a maior já vista. `anterior` é a que a foto
+ * guarda (null na primeira vez); nunca diminui, para continuar valendo depois
+ * que a requisição sai do recurso (paga, não acatada, acatada).
+ */
+export function instanciaObservada(anterior: InstanciaRecurso | null, status: number | null): InstanciaRecurso | null {
+  const agora = status === null ? null : INSTANCIA_DO_STATUS[status] ?? null;
+  if (anterior === null) return agora;
+  if (agora === null) return anterior;
+  return Math.max(anterior, agora) as InstanciaRecurso;
+}
+
+export interface InstanciaVigente {
+  /** A editada, se houver; senão a observada; senão null. */
+  vigente: InstanciaRecurso | null;
+  /** Há edição e ela difere da observada no apLIS: a responsável confere. */
+  divergente: boolean;
+}
+
+/** Instância que vale para a requisição: a marcada à mão prevalece sobre a do apLIS. */
+export function instanciaDoRecurso(foto: {
+  observada: InstanciaRecurso | null;
+  editada: InstanciaRecurso | null;
+}): InstanciaVigente {
+  return {
+    vigente: foto.editada ?? foto.observada,
+    divergente: foto.editada !== null && foto.editada !== foto.observada,
+  };
 }
 
 /** Rótulo do evento de faturamento no histórico; espelha rotuloStatusAplis da tela (src/…/recursoGlosaVisual.ts). */
@@ -911,30 +1397,41 @@ export function eventosDoLote(
   }];
 }
 
-/** Campos que o lápis corrige: os três do lote e os dois da requisição. */
+/** Campos que o lápis corrige: os três do lote e os três da requisição. */
 export type CampoEdicaoLote = 'dataEnvio' | 'dataRetornoReal' | 'dataPagamentoReal';
-export type CampoEdicaoRequisicao = 'valorRecursado' | 'valorRecebidoGlosa';
+export type CampoEdicaoRequisicao = 'valorRecursado' | 'valorRecebidoGlosa' | 'instancia';
 export type CampoEdicao = CampoEdicaoLote | CampoEdicaoRequisicao;
 
-const CAMPOS_EDICAO: Record<CampoEdicao, { nome: string; feminino: boolean; data: boolean }> = {
-  dataEnvio: { nome: 'data de envio', feminino: true, data: true },
-  dataRetornoReal: { nome: 'data real de retorno', feminino: true, data: true },
-  dataPagamentoReal: { nome: 'data real de pagamento', feminino: true, data: true },
-  valorRecursado: { nome: 'valor recursado', feminino: false, data: false },
-  valorRecebidoGlosa: { nome: 'valor recebido de glosa', feminino: false, data: false },
+type FormatoEdicao = 'data' | 'moeda' | 'instancia';
+
+const CAMPOS_EDICAO: Record<CampoEdicao, { nome: string; feminino: boolean; formato: FormatoEdicao }> = {
+  dataEnvio: { nome: 'data de envio', feminino: true, formato: 'data' },
+  dataRetornoReal: { nome: 'data real de retorno', feminino: true, formato: 'data' },
+  dataPagamentoReal: { nome: 'data real de pagamento', feminino: true, formato: 'data' },
+  valorRecursado: { nome: 'valor recursado', feminino: false, formato: 'moeda' },
+  valorRecebidoGlosa: { nome: 'valor recebido de glosa', feminino: false, formato: 'moeda' },
+  instancia: { nome: 'instância do recurso', feminino: true, formato: 'instancia' },
 };
 
-/** Data 'YYYY-MM-DD' ou valor em reais, como o histórico guarda. */
+/** Data 'YYYY-MM-DD', valor em reais ou instância (1, 2, 3), como o histórico guarda. */
 type ValorEdicao = string | number | null;
 
 function valorGuardado(campo: CampoEdicao, valor: ValorEdicao): string | null {
   if (valor === null) return null;
-  return CAMPOS_EDICAO[campo].data ? String(valor) : centavos(Number(valor)).toFixed(2);
+  switch (CAMPOS_EDICAO[campo].formato) {
+    case 'data': return String(valor);
+    case 'moeda': return centavos(Number(valor)).toFixed(2);
+    case 'instancia': return String(Number(valor));
+  }
 }
 
 function valorLegivel(campo: CampoEdicao, valor: ValorEdicao): string {
   if (valor === null) return '—';
-  return CAMPOS_EDICAO[campo].data ? dataBr(String(valor)) : reais(centavos(Number(valor)));
+  switch (CAMPOS_EDICAO[campo].formato) {
+    case 'data': return dataBr(String(valor));
+    case 'moeda': return reais(centavos(Number(valor)));
+    case 'instancia': return `${Number(valor)}º recurso`;
+  }
 }
 
 /**

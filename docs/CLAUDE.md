@@ -31,21 +31,15 @@ Flow LAB is a comprehensive enterprise inventory and request management system b
 
 ### Authentication & Authorization
 
-The system uses a **dual permission system** combining legacy roles with a dynamic custom role system:
+Permissions come only from the user's custom role (cargo), in the front end, the API and RLS alike:
 
-**Legacy Roles** (fallback):
-- `admin` - Full access to all features
-- `operator` - Most permissions except user management and IT
-- `requester` - Limited to viewing and creating requests
-
-**Custom Roles System**:
 - Tables: `custom_roles` and `user_profiles` (with `custom_role_id`)
-- Custom roles can have any combination of permissions from `ALL_PERMISSION_KEYS`
-- When a user has a custom role, it overrides legacy role permissions
-- Permission checking via `hasPermission(permissions: string[], permission: string)` in `src/utils/permissions.ts`
+- A cargo's `permissions` array holds keys from `ALL_PERMISSION_KEYS`; the "Administrador" cargo carries the whole catalog
+- A user with no cargo has no permissions. The `role` column on `user_profiles` grants nothing — never gate on it
+- Permission checking via `hasPermission(permissions: string[], permission: string)` in `src/utils/permissions.ts`; in SQL, `public.current_user_has_permission('<key>')`
 
 **Auth Flow**:
-1. `useAuth()` hook in `src/hooks/useAuth.ts` manages session state
+1. `AuthProvider` in `src/contexts/AuthContext.tsx` manages session state (`useAuth()` in `src/hooks/useAuth.ts` re-exports it)
 2. On auth change, loads user profile with custom role data from Supabase
 3. Routes protected by `<ProtectedRoute>` component in `App.tsx`
 4. Permissions checked before accessing protected routes
@@ -61,7 +55,7 @@ The application uses a **bounded context** approach with isolated modules:
 - `analises-clinicas/` - Clinical analysis scheduling, collections, cultures, reports
 - `qualidade/` - Quality module (Ocorrências, Cortesias, IHQ, Registro de Câncer) — ported from a separate project (flowlab-qualidade); `/api/qualidade/*` dispatcher/handlers and `cancerRegras.ts` are implemented (`api/qualidade/[action].ts`, `api/_lib/qualidade/`), but the LIS-side identification of Cortesias authorizations and IHQ requests relies on documented best-effort heuristics — see the caveats in `api/_lib/qualidade/bdLabQualidade.ts` and `.scratch/qualidade/issues/`
 - `gastos-ti/` - IT spend control (Gastos de TI): expenses with recurrence, month-by-month actuals and a FinOps dashboard under `/it/gastos`, gated by its own keys `canViewGastosTI`/`canManageGastosTI` (not `canManageIT`). Plan and decisions in `docs/plans/gastos-ti/PLANO_GASTOS_TI.md`; issues in `.scratch/gastos-ti/issues/`
-- `gerador-orcamento/` - Gerador de Orçamento (área Atendimento, `/atendimento/gerador-orcamento`): busca de exames da lista de preços Particular, carrinho e PDF do Orçamento do cliente, gated by `canUseGeradorOrcamento`. Prices come from `GET /api/atendimento/gerador-orcamento-precos` (session JWT); cost is queried and returned only with `canViewGeradorOrcamentoCustos`, which also unlocks the internal PDF (cost × price × margin). "Ler pedido médico": the browser uploads photos/PDFs (≤5, ≤10MB) to the private bucket `atendimento-pedidos-medicos` under `<user id>/`, and `POST /api/atendimento/gerador-orcamento-pedido-medico` reads them with Gemini (prompt versioned in `api/_lib/atendimento/promptPedidoMedico.ts`), matches the exams to the price list and deletes the files, on success or failure. Spec and issues in `.scratch/gerador-orcamento/`
+- `gerador-orcamento/` - Gerador de Orçamento (área Atendimento, `/atendimento/gerador-orcamento`): busca de exames da lista de preços Particular, carrinho e PDF do Orçamento do cliente, gated by `canUseGeradorOrcamento`. Prices come from `GET /api/atendimento/gerador-orcamento-precos` (session JWT); cost is queried and returned only with `canViewGeradorOrcamentoCustos`, which also unlocks the internal PDF (cost × price × margin). "Ler pedido médico": the browser uploads photos/PDFs (≤5, ≤10MB) to the private bucket `atendimento-pedidos-medicos` under `<user id>/`, and `POST /api/atendimento/gerador-orcamento-pedido-medico` reads them with Gemini (prompt versioned in `api/_lib/atendimento/promptPedidoMedico.ts`), matches the exams to the list of the mode sent in the body (`modo`: `particular`, the default, gated by `canUseGeradorOrcamento`; `colaborador`, gated by `canUseTabelaColaborador`, against the Tabela Colaborador list with each matched item's `precoColaborador`) and deletes the files, on success or failure. In the colaborador mode only exams with Valor colaborador go to the cart; "consultar a gestão" ones are listed apart with the reason. Modo **Tabela Colaborador** (`canUseTabelaColaborador`, independent of `canUseGeradorOrcamento`; with both keys the page toggles Particular/Colaborador): `GET /api/atendimento/tabela-colaborador-precos` returns every Controle de Custos exam with cost or Particular price (including uso interno) with the Valor colaborador computed server-side (`precoColaborador` in `domain/tabelaColaborador.ts`, parameters from `custo_tabela_colaborador_parametros` read on each call); no volume discount; cost only with `canViewGeradorOrcamentoCustos`. Spec and issues in `.scratch/gerador-orcamento/` and `.scratch/tabela-colaborador/`
 - `eva/` - EVA, the IT agent: the IT home `/it/inicio` (UI from the Claude Design handoff in `docs/flowlab_agent/`, data from `it_requests`/`it_projects`/`it_sprints` through pure rules in `eva/domain/`) and its admin area `/it/eva`. Approving what EVA proposes needs `canApproveAgenteTI`; the home itself uses `canManageIT`. Plan in `docs/plans/agente-ti/PLANO_AGENTE_TI.md`; issues in `.scratch/agente-ti/issues/`
 - Each module exports types, hooks, components, and services via `index.ts`
 
@@ -83,7 +77,7 @@ The application uses a **bounded context** approach with isolated modules:
 - `products` - Inventory items with categories (general/technical)
 - `stock_movements` - All stock transactions with reasons
 - `requests` - Purchase/material requests with approval workflow
-- `user_profiles` - User data with role and custom_role_id
+- `user_profiles` - User data with custom_role_id
 - `custom_roles` - Dynamic role definitions with permissions array
 - `suppliers` - Supplier management
 - `quotations` & `quotation_items` - Quotation workflow
@@ -226,15 +220,14 @@ const statusConfig = {
 - Applied in request components to block creation outside allowed periods
 
 ### Custom Role System
-- Allows fine-grained permission control beyond legacy roles
-- Users can be assigned custom roles via `UserManagement` component
-- Custom roles have `permissions` array with permission strings
-- Fallback to legacy role permissions if no custom role assigned
+- Users are assigned custom roles via the `UserManagement` component
+- Custom roles have a `permissions` array with permission strings
+- No cargo means no permissions — there is no fallback
 
 ## Important Files
 
 - `src/App.tsx` - Main routing and protected route logic
-- `src/hooks/useAuth.ts` - Authentication and user profile management
+- `src/contexts/AuthContext.tsx` - Authentication and user profile management (`src/hooks/useAuth.ts` re-exports it)
 - `src/utils/permissions.ts` - Permission system and role definitions
 - `src/lib/supabase.ts` - Supabase client configuration
 - `src/lib/database.types.ts` - TypeScript types from Supabase schema

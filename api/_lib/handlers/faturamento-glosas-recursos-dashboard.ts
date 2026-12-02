@@ -2,10 +2,14 @@
  * API Route: GET /api/faturamento/glosas-recursos-dashboard
  *
  * Aba Dashboard da tela Glosas e Recursos
- * (.scratch/glosas-recursos-dashboard/spec.md, issue 11): cards (Abertas, Em
- * recurso, Revertidas, Definitivas) com a variação sobre o mês de faturamento
- * anterior, evolução dos 6 meses até o período, distribuição por status,
- * procedimentos, convênios e motivos. Lê da foto do Supabase; a tradução de
+ * (.scratch/glosas-recursos-dashboard/spec.md, issue 11): evolução dos 6 meses
+ * até o período, distribuição por status, procedimentos, convênios e motivos.
+ * Os cards de valor (Valor glosado, Valor acatado, Glosa recuperada, Saldo
+ * pendente; .scratch/glosas-recursos-calendario-pendencias/issues/05) usam a
+ * classificação do funil de faturamento/glosaRecuperada.ts, com o faturado dos
+ * lotes de faturamento criados no mês (ver `faturadoDoMes`). O Saldo de glosa
+ * por operadora (issue 07) é a mesma classe "em disputa", do mês. Os Recursos
+ * por instância (issue 09) contam as requisições com instância vigente. Lê da foto do Supabase; a tradução de
  * status e as somas são de faturamento/recursoGlosa.ts, com as edições do
  * lápis valendo acima do apLIS.
  *
@@ -28,7 +32,9 @@ import {
   resumirDashboard,
   somarMeses,
 } from '../faturamento/recursoGlosa.js';
-import type { RequisicaoDashboard } from '../faturamento/recursoGlosa.js';
+import type { InstanciaRecurso, RequisicaoDashboard } from '../faturamento/recursoGlosa.js';
+import { cardsValorGlosa, recursosPorInstancia, saldoDeGlosaPorOperadora } from '../faturamento/glosaRecuperada.js';
+import type { RequisicaoInstancia, RequisicaoSaldoOperadora } from '../faturamento/glosaRecuperada.js';
 import { getSupabaseUserClient } from '../supabase.js';
 
 /** Linhas por página do PostgREST (o teto padrão é 1000). */
@@ -44,14 +50,20 @@ interface LinhaFoto {
   valor_recursado_editado: number | string | null;
   valor_recebido_glosa_editado: number | string | null;
   glosa_fixada: number | string | null;
+  id_fonte_pagadora: number | null;
   fonte_pagadora_nome: string | null;
   procedimentos: string[] | null;
   motivos: string[] | null;
   id_lote_recurso: number | null;
+  instancia_observada: number | null;
+  instancia_editada: number | null;
   glosa_recurso_lotes: { data_envio_aplis: string | null; data_envio_editada: string | null } | null;
 }
 
 class ErroLeitura extends Error {}
+
+/** Requisição da foto com o que o dashboard, o saldo por operadora e os recursos por instância usam. */
+type RequisicaoDoMes = RequisicaoDashboard & RequisicaoSaldoOperadora & RequisicaoInstancia;
 
 function primeiro(valor: string | string[] | undefined): string | undefined {
   if (Array.isArray(valor)) return valor[0];
@@ -67,12 +79,12 @@ async function requisicoesPorMes(
   supabase: SupabaseClient,
   meses: string[],
   fontePagadoraId: number | undefined,
-): Promise<Record<string, RequisicaoDashboard[]>> {
-  const porMes: Record<string, RequisicaoDashboard[]> = {};
+): Promise<Record<string, RequisicaoDoMes[]>> {
+  const porMes: Record<string, RequisicaoDoMes[]> = {};
   for (let de = 0; ; de += PAGINA) {
     let consulta = supabase
       .from('glosa_recurso_requisicoes')
-      .select('competencia, status_aplis, liquido, recebido, recebido_fixacao, valor_recursado, valor_recursado_editado, valor_recebido_glosa_editado, glosa_fixada, fonte_pagadora_nome, procedimentos, motivos, id_lote_recurso, glosa_recurso_lotes(data_envio_aplis, data_envio_editada)')
+      .select('competencia, status_aplis, liquido, recebido, recebido_fixacao, valor_recursado, valor_recursado_editado, valor_recebido_glosa_editado, glosa_fixada, id_fonte_pagadora, fonte_pagadora_nome, procedimentos, motivos, id_lote_recurso, instancia_observada, instancia_editada, glosa_recurso_lotes(data_envio_aplis, data_envio_editada)')
       .in('competencia', meses);
     if (fontePagadoraId !== undefined) consulta = consulta.eq('id_fonte_pagadora', fontePagadoraId);
     const { data, error } = await consulta.order('id_requisicao').range(de, de + PAGINA - 1);
@@ -97,11 +109,50 @@ async function requisicoesPorMes(
         }),
         glosaFixada: numeroOuNulo(l.glosa_fixada),
         convenio: l.fonte_pagadora_nome,
+        fontePagadora: { id: l.id_fonte_pagadora, nome: l.fonte_pagadora_nome },
         procedimentos: l.procedimentos ?? [],
         motivos: l.motivos ?? [],
+        instancia: {
+          observada: l.instancia_observada as InstanciaRecurso | null,
+          editada: l.instancia_editada as InstanciaRecurso | null,
+        },
       });
     }
     if (linhas.length < PAGINA) return porMes;
+  }
+}
+
+/**
+ * Faturado do mês do lote original: Σ `lotes.valor_total` dos lotes com
+ * `data_criacao` (DtaCriacao do apLIS, a mesma data da `competencia` da foto)
+ * no mês, da fonte pagadora do filtro (`operadoras.aplis_id`).
+ *
+ * O card do Contas a Receber soma `notas.valor_total` pela emissão do título; um
+ * título pode juntar lotes de meses diferentes, então aqui vale o valor do lote.
+ * Lote de faturamento sem título no FlowLab não está em `lotes` e fica fora.
+ */
+async function faturadoDoMes(
+  supabase: SupabaseClient,
+  competencia: string,
+  fontePagadoraId: number | undefined,
+): Promise<number> {
+  const inicio = `${competencia}-01`;
+  const fim = `${somarMeses(competencia, 1)}-01`;
+  let centavos = 0;
+  for (let de = 0; ; de += PAGINA) {
+    // A operadora só entra na consulta com o filtro de convênio.
+    let consulta = fontePagadoraId === undefined
+      ? supabase.from('lotes').select('id_lote, valor_total')
+      : supabase
+        .from('lotes')
+        .select('id_lote, valor_total, operadoras!inner(aplis_id)')
+        .eq('operadoras.aplis_id', String(fontePagadoraId));
+    consulta = consulta.gte('data_criacao', inicio).lt('data_criacao', fim);
+    const { data, error } = await consulta.order('id_lote').range(de, de + PAGINA - 1);
+    if (error) throw new ErroLeitura(error.message);
+    const linhas = (data ?? []) as { valor_total: number | string | null }[];
+    for (const l of linhas) centavos += Math.round(Number(l.valor_total ?? 0) * 100);
+    if (linhas.length < PAGINA) return centavos / 100;
   }
 }
 
@@ -136,12 +187,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    // Os 6 meses da evolução já incluem o anterior, base da variação dos cards.
+    // Os 6 meses da evolução já incluem o anterior, base da variação dos cards de valor.
     const meses = Array.from({ length: MESES_EVOLUCAO }, (_, i) => somarMeses(competencia, -i));
     const supabase = getSupabaseUserClient(token as string);
     let dashboard;
     try {
-      dashboard = resumirDashboard(competencia, await requisicoesPorMes(supabase, meses, fontePagadoraId));
+      const [porMes, faturado] = await Promise.all([
+        requisicoesPorMes(supabase, meses, fontePagadoraId),
+        faturadoDoMes(supabase, competencia, fontePagadoraId),
+      ]);
+      dashboard = {
+        ...resumirDashboard(competencia, porMes),
+        faturado,
+        valores: cardsValorGlosa(competencia, porMes, faturado),
+        // Do mês, como o card Glosa em disputa: as barras somam o card.
+        saldoPorOperadora: saldoDeGlosaPorOperadora(porMes[competencia] ?? []),
+        recursosPorInstancia: recursosPorInstancia(competencia, porMes),
+      };
     } catch (err) {
       if (!(err instanceof ErroLeitura)) throw err;
       console.error('[faturamento/glosas-recursos-dashboard] Supabase:', err.message);

@@ -15,13 +15,13 @@ import {
   BarChart3,
   CalendarClock,
   CheckCircle2,
+  ClipboardList,
   DollarSign,
   FileWarning,
   Gavel,
   GripVertical,
   History,
   Hourglass,
-  Info,
   Lightbulb,
   ListChecks,
   Lock,
@@ -50,6 +50,7 @@ import { useTheme } from '../../../hooks/useTheme';
 import { useContasReceberDashboard } from '../hooks/useContasReceberDashboard';
 import { useSaldoOperadorasAplis } from '../hooks/useSaldoOperadorasAplis';
 import { useCardsGlosaSaldo, type EstadoCardsGlosaSaldo } from '../hooks/useCardsGlosaSaldo';
+import { useTotalRequisicoes } from '../hooks/useTotalRequisicoes';
 import type { CardsGlosaSaldo } from '../utils/cardsGlosaSaldo';
 import { useMetaMensal } from '../hooks/useMetaMensal';
 import { usePendenciasNaoFaturadas } from '../hooks/usePendenciasNaoFaturadas';
@@ -65,6 +66,7 @@ import RecebimentosMesModal from './RecebimentosMesModal';
 import HistoricoMetasModal from './HistoricoMetasModal';
 import ObservacaoNaoFaturaveis from './ObservacaoNaoFaturaveis';
 import SaldoOperadorasWidget from './SaldoOperadorasWidget';
+import { Kpi, VIDRO } from './KpiVidro';
 import RecebidosSemBaixaFlutuante from './RecebidosSemBaixaFlutuante';
 import type { AgingBucket, AgingSelecao, DashboardReceberFiltros, OperadoraResumo, SubAbaPendencias } from '../types';
 
@@ -84,7 +86,9 @@ const GRID_ROW_HEIGHT = 50;
 // v9 (v6–v8): alturas dos widgets "meta-mensal" e "recebimentos-mes" (v6/v7) ajustadas ao conteúdo. Mesmo motivo do bump da v4/v5: sem
 // subir a versão, quem já tinha um layout salvo receberia a chave nova
 // autoposicionada num tamanho mínimo, em vez do tamanho pensado no DEFAULT_LAYOUTS.
-const LAYOUT_STORAGE_KEY = 'flowLab_contas_receber_layout_v10';
+// v11: card "Total das requisições" — os cards de valor passam de seis para sete (4 + 3 em
+// telas largas), e a altura do widget "kpis-valor" muda junto.
+const LAYOUT_STORAGE_KEY = 'flowLab_contas_receber_layout_v11';
 const LAYOUTS_ANTIGOS = [
   'flowLab_contas_receber_layout_v1',
   'flowLab_contas_receber_layout_v2',
@@ -95,6 +99,7 @@ const LAYOUTS_ANTIGOS = [
   'flowLab_contas_receber_layout_v7',
   'flowLab_contas_receber_layout_v8',
   'flowLab_contas_receber_layout_v9',
+  'flowLab_contas_receber_layout_v10',
 ];
 
 // Mês escolhido no card "Pendências de faturamento" — fica salvo para não
@@ -148,13 +153,13 @@ interface LinhaAgingFaixa {
 }
 
 // Altura de um bloco de KPI = quantas LINHAS de card o Tailwind forma naquela
-// largura (6 → 3 → 2 → 1 coluna nos cards de valor) × ~110px, mais o respiro do widget. Uma linha cabe
+// largura (4 → 2 → 1 coluna nos sete cards de valor) × ~110px, mais o respiro do widget. Uma linha cabe
 // em h3 (182px); reservar mais do que isso é o que deixava metade do card vazia.
 // Dentro do widget os cards esticam para preencher, então uma sobra pequena
 // vira card mais alto, e não faixa cinza.
 const DEFAULT_LAYOUTS: ResponsiveLayouts = {
   lg: [
-    { i: 'kpis-valor', x: 0, y: 0, w: 12, h: 3, minW: 4, minH: 2 },
+    { i: 'kpis-valor', x: 0, y: 0, w: 12, h: 5, minW: 4, minH: 2 },
     { i: 'kpis-prazo', x: 0, y: 3, w: 12, h: 3, minW: 4, minH: 2 },
     { i: 'kpis-pendencias', x: 0, y: 6, w: 12, h: 4, minW: 4, minH: 3 },
     { i: 'meta-mensal', x: 0, y: 10, w: 12, h: 3, minW: 4, minH: 3 },
@@ -166,7 +171,7 @@ const DEFAULT_LAYOUTS: ResponsiveLayouts = {
     { i: 'motivos-glosa', x: 0, y: 44, w: 12, h: 8, minW: 3, minH: 4 },
   ],
   md: [
-    // 3 colunas: os seis cards de valor viram duas linhas.
+    // 4 colunas: os sete cards de valor viram duas linhas.
     { i: 'kpis-valor', x: 0, y: 0, w: 10, h: 5 },
     { i: 'kpis-prazo', x: 0, y: 5, w: 10, h: 3 },
     { i: 'kpis-pendencias', x: 0, y: 8, w: 10, h: 4 },
@@ -179,8 +184,8 @@ const DEFAULT_LAYOUTS: ResponsiveLayouts = {
     { i: 'motivos-glosa', x: 0, y: 46, w: 10, h: 8 },
   ],
   sm: [
-    // 2 colunas: os seis cards de valor viram três linhas.
-    { i: 'kpis-valor', x: 0, y: 0, w: 6, h: 7 },
+    // 2 colunas: os sete cards de valor viram quatro linhas.
+    { i: 'kpis-valor', x: 0, y: 0, w: 6, h: 9 },
     { i: 'kpis-prazo', x: 0, y: 7, w: 6, h: 3 },
     { i: 'kpis-pendencias', x: 0, y: 10, w: 6, h: 4 },
     { i: 'meta-mensal', x: 0, y: 14, w: 6, h: 6 },
@@ -192,8 +197,8 @@ const DEFAULT_LAYOUTS: ResponsiveLayouts = {
     { i: 'motivos-glosa', x: 0, y: 60, w: 6, h: 8 },
   ],
   xs: [
-    // Empilhado: seis linhas de card, três, e duas, respectivamente.
-    { i: 'kpis-valor', x: 0, y: 0, w: 2, h: 12 },
+    // Empilhado: sete linhas de card, três, e duas, respectivamente.
+    { i: 'kpis-valor', x: 0, y: 0, w: 2, h: 14 },
     { i: 'kpis-prazo', x: 0, y: 12, w: 2, h: 6 },
     { i: 'kpis-pendencias', x: 0, y: 18, w: 2, h: 5 },
     { i: 'meta-mensal', x: 0, y: 23, w: 2, h: 9 },
@@ -205,10 +210,6 @@ const DEFAULT_LAYOUTS: ResponsiveLayouts = {
     { i: 'motivos-glosa', x: 0, y: 73, w: 2, h: 8 },
   ],
 };
-
-/** Vidro do Dashboard principal: fundo translúcido, desfoque e borda clara. */
-const VIDRO =
-  'bg-white/60 dark:bg-slate-900/60 backdrop-blur-2xl border border-white/50 dark:border-slate-700/50 shadow-sm';
 
 /** Alça de arraste, visível só ao passar o mouse pelo widget. */
 const Alca: React.FC = () => (
@@ -231,66 +232,6 @@ const TentarNovamente: React.FC<{ onRetry: () => void }> = ({ onRetry }) => (
     Tentar novamente
   </button>
 );
-
-const Kpi: React.FC<{
-  icon: React.ReactNode;
-  label: string;
-  valor: React.ReactNode;
-  sub?: string;
-  /** Linha extra sob o `sub` (ex.: observação das requisições não faturáveis). */
-  extra?: React.ReactNode;
-  /** Explicação do número, num ícone ao lado do rótulo (tooltip nativo). */
-  dica?: string;
-  cor: string;
-  atraso?: number;
-  /** Quando presente, o card vira um atalho de navegação (ex.: widget-resumo →
-   *  aba Pendências) em vez de só exibir o número. */
-  onClick?: () => void;
-}> = ({ icon, label, valor, sub, extra, dica, cor, atraso = 0, onClick }) => {
-  const clicavel = Boolean(onClick);
-  return (
-    // h-full: o card preenche a fatia que o widget lhe dá, então redimensionar o
-    // widget redimensiona os cards em vez de criar faixa vazia em volta.
-    <div
-      role={clicavel ? 'button' : undefined}
-      tabIndex={clicavel ? 0 : undefined}
-      onClick={onClick}
-      onKeyDown={
-        clicavel
-          ? (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onClick?.();
-              }
-            }
-          : undefined
-      }
-      className={`relative overflow-hidden h-full flex items-center ${VIDRO} rounded-2xl sm:rounded-3xl px-3 py-3 sm:px-4 hover:shadow-xl hover:border-blue-200/60 dark:hover:border-blue-700/60 transition-all duration-300 hover-lift card-interactive animate-fade-in-up ${clicavel ? 'cursor-pointer' : ''}`}
-      style={{ animationDelay: `${atraso * 0.05}s` }}
-    >
-      <div className="w-full flex items-center justify-between gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-            <span className="truncate">{label}</span>
-            {dica && (
-              <span title={dica} aria-label={dica} role="img" className="shrink-0 cursor-help normal-case">
-                <Info className="w-3.5 h-3.5" />
-              </span>
-            )}
-          </p>
-          <p className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-slate-100 mt-1 tabular-nums">
-            {valor}
-          </p>
-          {sub && <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 truncate">{sub}</p>}
-          {extra}
-        </div>
-        <div className={`p-2 sm:p-3 rounded-xl sm:rounded-2xl shadow-lg flex-shrink-0 bg-gradient-to-br ${cor}`}>
-          <span className="text-white">{icon}</span>
-        </div>
-      </div>
-    </div>
-  );
-};
 
 /** Widget: o vidro, a alça e o cabeçalho. O conteúdo ocupa a altura restante. */
 const Widget: React.FC<{
@@ -374,6 +315,9 @@ interface Props {
   onNavegarPendencias: (subAba: SubAbaPendencias) => void;
   /** Widget "Meta mensal" → aba Títulos, filtrada no mês/ano da meta (issue 43). */
   onNavegarMeta: () => void;
+  /** Trocada quando títulos mudam fora do painel (ex.: "Atualizar do apLIS"):
+   *  o card de meta mensal relê o faturado do mês. */
+  versaoTitulos: number;
 }
 
 const ContasReceberDashboard: React.FC<Props> = ({
@@ -385,6 +329,7 @@ const ContasReceberDashboard: React.FC<Props> = ({
   podeEditar,
   onNavegarPendencias,
   onNavegarMeta,
+  versaoTitulos,
 }) => {
   // "Carteira total" reproduz o saldo de sempre; "Só emitidas no período" recorta
   // pela emissão dentro do período filtrado. Fica fora dos filtros salvos: é um
@@ -396,7 +341,8 @@ const ContasReceberDashboard: React.FC<Props> = ({
   const tentarCardsGlosaSaldo = cardsGlosaSaldo.erro
     ? <TentarNovamente onRetry={cardsGlosaSaldo.recarregar} />
     : undefined;
-  const { meta, loading: loadingMeta, error: errorMeta, salvarMeta } = useMetaMensal();
+  const totalRequisicoes = useTotalRequisicoes(filtros);
+  const { meta, loading: loadingMeta, error: errorMeta, salvarMeta } = useMetaMensal(versaoTitulos);
   const [metaModalAberto, setMetaModalAberto] = useState(false);
   const [historicoMetasAberto, setHistoricoMetasAberto] = useState(false);
 
@@ -684,7 +630,9 @@ const ContasReceberDashboard: React.FC<Props> = ({
             Acatado, Recuperada e Saldo pendente vêm da foto de recursos do apLIS
             (useCardsGlosaSaldo, issue 10 de faturamento-comparativos) e só seguem o
             período e a operadora. Sem filtro de lote ou nota, os seis fecham:
-            Saldo pendente = Faturado − Recebido − Acatado. */}
+            Saldo pendente = Faturado − Recebido − Acatado. O "Total das
+            requisições" é outra base (ValorLiquido do apLIS por data de
+            solicitação, com ou sem lote/NF) e não entra nessa conta. */}
         <div key="kpis-valor" className="group">
           {/* overflow-y-auto e não hidden: se o usuário encolher o widget além
               do que os cards ocupam, rolar é melhor do que cortar um número. */}
@@ -693,14 +641,38 @@ const ContasReceberDashboard: React.FC<Props> = ({
             {/* grid-auto-rows:1fr divide a altura igualmente entre as linhas de
                 card, mas nunca abaixo do conteúdo — o widget rola em vez de
                 cortar um número. */}
-            <div className="min-h-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 [grid-auto-rows:1fr]">
+            <div className="min-h-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 [grid-auto-rows:1fr]">
+              <Kpi
+                icon={<ClipboardList className="w-4 h-4 sm:w-5 sm:h-5" />}
+                label="Total das requisições"
+                sub={
+                  totalRequisicoes.total
+                    ? `${totalRequisicoes.total.qtdRequisicoes} requisiç${totalRequisicoes.total.qtdRequisicoes === 1 ? 'ão' : 'ões'}, `
+                      + `${percentual(totalRequisicoes.total.valorEmLote, totalRequisicoes.total.valor)}% em lote`
+                    : undefined
+                }
+                extra={totalRequisicoes.erro ? <TentarNovamente onRetry={totalRequisicoes.recarregar} /> : undefined}
+                dica={
+                  'Soma do valor líquido dos procedimentos (apLIS) de todas as requisições solicitadas no período, '
+                  + 'com ou sem lote e com ou sem nota fiscal, de todas as fontes pagadoras; ficam fora só as canceladas, '
+                  + 'devolvidas ou aguardando retirada. A data é a da solicitação, não a da emissão do título, então não '
+                  + 'fecha com o Valor faturado. ' + DICA_ESCOPO_APLIS
+                }
+                valor={
+                  totalRequisicoes.loading
+                    ? '…'
+                    : totalRequisicoes.total ? formatCurrency(totalRequisicoes.total.valor) : '—'
+                }
+                cor="from-slate-500 to-slate-600"
+                atraso={0}
+              />
               <Kpi
                 icon={<Receipt className="w-4 h-4 sm:w-5 sm:h-5" />}
                 label="Valor faturado"
                 sub={`${kpis.qtdTitulos} título${kpis.qtdTitulos === 1 ? '' : 's'}`}
                 valor={formatCurrency(kpis.faturado)}
                 cor="from-indigo-500 to-indigo-600"
-                atraso={0}
+                atraso={1}
               />
               <Kpi
                 icon={<DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />}
@@ -708,7 +680,7 @@ const ContasReceberDashboard: React.FC<Props> = ({
                 sub={`${percentual(kpis.recebido, kpis.faturado)}% do faturado`}
                 valor={formatCurrency(kpis.recebido)}
                 cor="from-emerald-500 to-emerald-600"
-                atraso={1}
+                atraso={2}
               />
               <Kpi
                 icon={<Scissors className="w-4 h-4 sm:w-5 sm:h-5" />}
@@ -721,7 +693,7 @@ const ContasReceberDashboard: React.FC<Props> = ({
                 }
                 valor={valorCardGlosaSaldo(cardsGlosaSaldo, (c) => c.glosaTotal)}
                 cor="from-rose-500 to-rose-600"
-                atraso={2}
+                atraso={3}
               />
               <Kpi
                 icon={<Gavel className="w-4 h-4 sm:w-5 sm:h-5" />}
@@ -735,7 +707,7 @@ const ContasReceberDashboard: React.FC<Props> = ({
                 }
                 valor={valorCardGlosaSaldo(cardsGlosaSaldo, (c) => c.acatado)}
                 cor="from-amber-500 to-amber-600"
-                atraso={3}
+                atraso={4}
               />
               <Kpi
                 icon={<Undo2 className="w-4 h-4 sm:w-5 sm:h-5" />}
@@ -749,7 +721,7 @@ const ContasReceberDashboard: React.FC<Props> = ({
                 }
                 valor={valorCardGlosaSaldo(cardsGlosaSaldo, (c) => c.recuperada)}
                 cor="from-cyan-500 to-cyan-600"
-                atraso={4}
+                atraso={5}
               />
               <RecebidosSemBaixaFlutuante desde={filtros.desde} ate={filtros.ate} operadoras={nomesOperadorasMeta}>
               <Kpi
@@ -763,7 +735,7 @@ const ContasReceberDashboard: React.FC<Props> = ({
                 }
                 valor={valorCardGlosaSaldo(cardsGlosaSaldo, (c) => c.saldoPendente)}
                 cor="from-blue-500 to-blue-600"
-                atraso={5}
+                atraso={6}
               />
               </RecebidosSemBaixaFlutuante>
             </div>

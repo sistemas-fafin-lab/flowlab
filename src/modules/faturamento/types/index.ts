@@ -647,9 +647,12 @@ export type TituloStatus =
   | 'glosada'
   | 'cancelada';
 
-/** Os dois status que representam "falta receber" — preset do atalho "Somente
- *  pendentes" da aba Títulos (issue 38). */
-export const STATUS_TITULOS_PENDENTES: readonly TituloStatus[] = ['aberta', 'parcialmente_recebida'];
+/** O status que representa "falta receber" — preset do atalho "Somente
+ *  pendentes" da aba Títulos (issue 38). Título parcialmente recebido não é
+ *  pendente: depois da primeira baixa, o que faltou é glosa e se trata na tela
+ *  de Glosas (pedido do setor em 2026-11-26; mesma regra do aging em
+ *  20261123120000_fat_aging_sem_parcial.sql). */
+export const STATUS_TITULOS_PENDENTES: readonly TituloStatus[] = ['aberta'];
 
 /** Glosas ainda em disputa — o recorte `aberta` do filtro "Glosa" da aba Títulos. */
 export const STATUS_GLOSA_EM_DISPUTA: readonly GlosaStatus[] = ['aberta', 'em_recurso'];
@@ -1111,9 +1114,73 @@ export interface RecursoForaDeLote {
   selo: SeloAtrasoLote;
 }
 
+// ─── Calendário de recursos (.scratch/glosas-recursos-calendario-pendencias) ──
+
+/** Requisição de um item do Calendário de recursos. */
+export interface RequisicaoCalendarioRecursos {
+  idRequisicao: number;
+  codRequisicao: string | null;
+  numGuia: string | null;
+  paciente: string | null;
+  /** YYYY-MM do lote de faturamento original. */
+  competencia: string;
+  /** Data de recebimento: base do prazo para recorrer. */
+  dataGlosa: string | null;
+  procedimentos: string[];
+  motivos: string[];
+  valorGlosado: number | null;
+  valorInicialEstimado: boolean;
+}
+
+/** Um lote de faturamento de um convênio com glosas ainda não recorridas. */
+export interface LoteCalendarioRecursos {
+  idLoteFaturamento: number;
+  protocolo: string | null;
+  fontePagadora: { id: number | null; nome: string | null };
+  quantidade: number;
+  /** Glosa ainda não recorrida. */
+  valor: number;
+  /** Os mais frequentes, até três. */
+  motivos: { motivo: string; quantidade: number }[];
+  qtdOutrosMotivos: number;
+  requisicoes: RequisicaoCalendarioRecursos[];
+}
+
+export type SeloCalendarioRecursos = 'hoje' | 'amanha' | 'atrasado' | 'futuro';
+
+/** Lote × prazo para recorrer. */
+export interface ItemCalendarioRecursos extends LoteCalendarioRecursos {
+  /** Prazo real: define o atraso. */
+  prazo: string;
+  /** O prazo, ou a sexta anterior quando ele cai no fim de semana. */
+  dataExibicao: string;
+  venceEm: 'sab' | 'dom' | null;
+  selo: SeloCalendarioRecursos;
+}
+
+export type MotivoSemPrazoRecurso = 'sem-regra' | 'regra-sem-prazo' | 'sem-recebimento';
+
+export interface ItemSemPrazoRecurso extends LoteCalendarioRecursos {
+  motivoSemPrazo: MotivoSemPrazoRecurso;
+}
+
+export interface CalendarioRecursos {
+  mes: string;
+  hoje: string;
+  /** Próximo dia útil. */
+  amanha: string;
+  /** Itens do mês pedido, pela data de exibição. */
+  itens: ItemCalendarioRecursos[];
+  /** De qualquer mês. */
+  paineis: { hoje: ItemCalendarioRecursos[]; amanha: ItemCalendarioRecursos[]; atrasados: ItemCalendarioRecursos[] };
+  semPrazo: ItemSemPrazoRecurso[];
+}
+
 /** Filtros das listas de requisições (Recursos fora de lote, Glosas recentes). */
 export interface ListaRequisicoesGlosasFiltros extends RecorteGlosas {
   busca?: string;
+  /** Só Recursos fora de lote. */
+  pendencia?: FiltroPendenciaGlosa | null;
   pagina: number;
   tamanho: number;
 }
@@ -1161,19 +1228,29 @@ export interface RequisicaoRecursoFoto {
   valorRecursado: number | null;
   /** ΔRec: o que entrou de recebido desde a fixação; null sem base. */
   valorRecebidoGlosa: number | null;
+  /** Instância do recurso que vale: a marcada à mão ou a observada no apLIS; null sem instância. */
+  instancia: InstanciaRecurso | null;
+  /** A maior instância já vista no apLIS (7 → 1º, 16 → 2º). */
+  instanciaAplis: InstanciaRecurso | null;
+  /** A marcada à mão difere da do apLIS: o card avisa. */
+  instanciaDivergente: boolean;
   /** Valores corrigidos pelo lápis (valem acima do apLIS). */
-  editados: { valorRecursado: boolean; valorRecebidoGlosa: boolean };
+  editados: { valorRecursado: boolean; valorRecebidoGlosa: boolean; instancia: boolean };
   valorInicialEstimado: boolean;
 }
 
+/** Instância do recurso: 1º, 2º ou 3º (o 3º só existe marcado à mão). */
+export type InstanciaRecurso = 1 | 2 | 3;
+
 /** Campos que o lápis corrige — contrato de POST /api/faturamento/glosas-recursos-editar. */
 export type CampoEdicaoLoteRecurso = 'dataEnvio' | 'dataRetornoReal' | 'dataPagamentoReal';
-export type CampoEdicaoRequisicaoRecurso = 'valorRecursado' | 'valorRecebidoGlosa';
+export type CampoEdicaoRequisicaoRecurso = 'valorRecursado' | 'valorRecebidoGlosa' | 'instancia';
 
 /** Uma edição manual; `valor` null remove a edição e volta a valer o apLIS. */
 export type EdicaoRecurso =
   | { idLoteRecurso: number; campo: CampoEdicaoLoteRecurso; valor: string | null }
-  | { idRequisicao: number; campo: CampoEdicaoRequisicaoRecurso; valor: number | null };
+  | { idRequisicao: number; campo: Exclude<CampoEdicaoRequisicaoRecurso, 'instancia'>; valor: number | null }
+  | { idRequisicao: number; campo: 'instancia'; valor: InstanciaRecurso | null };
 
 /** Procedimento da requisição no lote de recurso, com o que foi argumentado. */
 export interface JustificativaRecurso {
@@ -1265,9 +1342,51 @@ export interface RecorteGlosas {
   fontePagadoraId: number | null;
 }
 
+/** Filtro de pendência das listas, aberto por um card das Pendências de glosa. */
+export type TipoPendenciaGlosa = 'vencidos' | 'retorno-atrasado' | 'pagamento-atrasado';
+
+/**
+ * Com filtro de pendência, a lista cobre todos os meses de faturamento (o
+ * período do cabeçalho não filtra), como o card.
+ */
+export interface FiltroPendenciaGlosa {
+  tipo: TipoPendenciaGlosa;
+  /** YYYY-MM em que o prazo venceu; null = todo o período. */
+  mes: string | null;
+}
+
+/** Bloco "Pendências de glosa" do Dashboard (GET glosas-recursos-pendencias). */
+export interface PendenciasGlosa {
+  prazoVencido: { valor: number; quantidade: number };
+  retornoAtrasado: { valor: number; quantidade: number };
+  /** `quantidade` em requisições, em `qtdLotes` lotes. */
+  pagamentoAtrasado: { valor: number; quantidade: number; qtdLotes: number };
+}
+
+/** Faixa do Aging da glosa em recurso: dias desde a data de pagamento prevista. */
+export type FaixaAgingGlosa = 'a-vencer' | 'd1-30' | 'd31-60' | 'd61-90' | 'd90-mais';
+
+/** Aging da glosa em recurso (GET glosas-recursos-aging), do período e convênio. */
+export interface AgingGlosa {
+  faixas: Record<FaixaAgingGlosa, number>;
+  /** As 7 maiores pelo total nas faixas e, se houver cauda, "Outras" (`outras`) no fim. */
+  operadoras: { fonteId: number | null; nome: string; outras: boolean; faixas: Record<FaixaAgingGlosa, number>; total: number }[];
+  /** Sem envio ou convênio sem regra de Análise ou de Pagamento. */
+  foraDasFaixas: { valor: number; quantidade: number; semEnvio: number; semRegra: number };
+}
+
+/** Linha do Saldo de glosa por operadora: a glosa em disputa do período. */
+export interface SaldoGlosaOperadora {
+  fonteId: number | null;
+  nome: string;
+  valor: number;
+  quantidade: number;
+}
+
 export interface LotesRecursoFiltros extends RecorteGlosas {
   status?: StatusLoteRecurso;
   busca?: string;
+  pendencia?: FiltroPendenciaGlosa | null;
   pagina: number;
   tamanho: number;
 }
@@ -1298,12 +1417,21 @@ export interface ResumoAcompanhamentoRecursos {
   acatada: { quantidade: number; valor: number };
 }
 
-/** Card do Dashboard: variação do valor sobre o mês de faturamento anterior (null sem valor nele). */
-export interface CardDashboardGlosas {
-  quantidade: number;
+/**
+ * Card de valor do Dashboard de glosa (classificação do funil, a dos cards de glosa do
+ * Contas a Receber). Variação do valor sobre o mês de faturamento anterior (null sem valor nele).
+ */
+export interface CardValorGlosa {
   valor: number;
+  /** Requisições na classe do card. */
+  quantidade: number;
+  /** Glosado: % do faturado; acatado e recuperado: % do glosado. null sem base e no saldo pendente. */
+  percentual: number | null;
   variacao: number | null;
 }
+
+/** Glosado = recuperado + acatado + saldo pendente (em disputa). */
+export type CardsValorGlosa = Record<'glosado' | 'acatado' | 'recuperado' | 'saldoPendente', CardValorGlosa>;
 
 /** Linha de ranking do Dashboard (procedimento, convênio, motivo). */
 export interface ItemRankingGlosa {
@@ -1315,10 +1443,30 @@ export interface ItemRankingGlosa {
   percentual: number;
 }
 
+/** Card do bloco Recursos por instância: requisições com essa instância vigente no período. */
+export interface CardInstanciaRecurso {
+  instancia: InstanciaRecurso;
+  quantidade: number;
+  valorRecorrido: number;
+  valorRecuperado: number;
+}
+
+/** Recursos por instância do Dashboard de glosa (issue 09). */
+export interface RecursosPorInstancia {
+  /** 1º, 2º e 3º recurso, sempre os três. */
+  cards: CardInstanciaRecurso[];
+  /** Valor recorrido por instância nos 6 meses até o período, do mais antigo ao filtrado. */
+  evolucao: { competencia: string; primeiro: number; segundo: number; terceiro: number }[];
+}
+
 /** Aba Dashboard de Glosas e Recursos — contrato de GET /api/faturamento/glosas-recursos-dashboard. */
 export interface DashboardGlosas {
-  /** Revertidas: valor deferido; os outros: glosa fixada. */
-  cards: Record<StatusGlosaDashboard, CardDashboardGlosas>;
+  /** Σ valor dos lotes de faturamento criados no mês: base do "% do faturado". */
+  faturado: number;
+  valores: CardsValorGlosa;
+  /** As 10 maiores fontes pagadoras pela glosa em disputa do período (a do card). */
+  saldoPorOperadora: SaldoGlosaOperadora[];
+  recursosPorInstancia: RecursosPorInstancia;
   /** Os 6 meses até o período, do mais antigo ao filtrado. */
   evolucao: { competencia: string; aberta: number; emRecurso: number; revertida: number }[];
   /** Total = requisições nos quatro status; percentual da quantidade. */

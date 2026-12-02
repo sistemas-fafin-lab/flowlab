@@ -7,6 +7,11 @@ import type { VercelRequest } from '@vercel/node';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isBearerApiKeyValid } from './bearerAuth.js';
 import { buscarTodasPaginado } from './supabasePaginado.js';
+import {
+  precoColaborador,
+  type ParametrosTabelaColaborador,
+  type PrecoColaborador,
+} from '../../src/modules/gerador-orcamento/domain/tabelaColaborador.js';
 
 const FONTE_PARTICULAR = 'Particular';
 // Só a tabela associada cadastrada como "Particular" da fonte Particular
@@ -59,10 +64,38 @@ export type OrcamentoParticularItemCustoOpcional = Omit<OrcamentoParticularItem,
 
 export interface OpcoesOrcamentoParticular {
   /**
-   * false = custo_exames é lido sem as colunas de custo e os itens saem sem a
-   * chave `custo` (quem não pode ver custo nem chega a buscá-lo).
+   * false = os itens saem sem a chave `custo`. No modo particular, custo_exames
+   * nem é lido com as colunas de custo (quem não pode ver custo nem chega a
+   * buscá-lo); no modo colaborador o custo é lido porque a regra precisa dele,
+   * mas não sai do servidor.
    */
   incluirCusto: boolean;
+  /**
+   * 'colaborador' = lista da Tabela Colaborador: um item por exame do Controle
+   * de Custos com custo ou com preço Particular, incluindo os de uso interno,
+   * com o Valor colaborador. Padrão: 'particular'.
+   */
+  modo?: 'particular' | 'colaborador';
+}
+
+/**
+ * Um exame da lista do modo colaborador (Tabela Colaborador). Sem convênios
+ * nem elegibilidade ao desconto: o desconto por volume não se aplica.
+ */
+export interface ItemTabelaColaborador {
+  tuss: string;
+  nome: string;
+  /** null sem linha Particular, e sempre null para exame de uso interno. */
+  precoParticular: number | null;
+  /** custo_direto + custo_indireto; só com `incluirCusto`. */
+  custo?: number;
+  precoColaborador: PrecoColaborador;
+}
+
+interface ParametrosRow {
+  parcela_a: number | string;
+  parcela_b: number | string;
+  limite_pouca_vantagem: number | string;
 }
 
 interface FonteRow {
@@ -84,6 +117,8 @@ interface ExameRow {
   id: string;
   tuss: string;
   nome: string;
+  /** Exame de uso interno (só Tabela Colaborador): nunca entra nesta lista. */
+  uso_interno: boolean;
   /** Ausentes quando a montagem é sem custo (não entram no select). */
   custo_direto?: number;
   custo_indireto?: number;
@@ -126,20 +161,29 @@ export function isTabelaParticularApiKeyValid(req: VercelRequest): boolean {
  * tem precedência sobre a linha geral do TUSS (`exame_id` null), que vale
  * pros demais exames do TUSS. Só entram linhas da tabela associada
  * "Particular" da fonte "Particular", pelo cadastro (ver TABELA_PARTICULAR).
+ *
+ * Exame de uso interno (custo_exames.uso_interno, só Tabela Colaborador) não
+ * gera item, nem pela linha geral do TUSS nem pela própria, e um TUSS cujo
+ * único exame é interno não vira item avulso sem nome. A view integracao.vw_precos_particulares segue a mesma regra.
  */
 export async function buildOrcamentoParticular(
   supabase: SupabaseClient,
-  opcoes: { incluirCusto: true },
+  opcoes: { incluirCusto: boolean; modo: 'colaborador' },
+): Promise<ItemTabelaColaborador[]>;
+export async function buildOrcamentoParticular(
+  supabase: SupabaseClient,
+  opcoes: { incluirCusto: true; modo?: 'particular' },
 ): Promise<OrcamentoParticularItem[]>;
 export async function buildOrcamentoParticular(
   supabase: SupabaseClient,
-  opcoes: OpcoesOrcamentoParticular,
+  opcoes: { incluirCusto: boolean; modo?: 'particular' },
 ): Promise<OrcamentoParticularItemCustoOpcional[]>;
 export async function buildOrcamentoParticular(
   supabase: SupabaseClient,
-  { incluirCusto }: OpcoesOrcamentoParticular,
-): Promise<OrcamentoParticularItemCustoOpcional[]> {
-  const [todasFontes, exames, exclusoes, valoresPersonalizados, tabelas] = await Promise.all([
+  { incluirCusto, modo = 'particular' }: OpcoesOrcamentoParticular,
+): Promise<OrcamentoParticularItemCustoOpcional[] | ItemTabelaColaborador[]> {
+  const colaborador = modo === 'colaborador';
+  const [todasFontes, exames, exclusoes, valoresPersonalizados, tabelas, parametros] = await Promise.all([
     buscarTodasPaginado<FonteRow>(
       supabase,
       'custo_fontes_pagadoras',
@@ -148,7 +192,9 @@ export async function buildOrcamentoParticular(
     buscarTodasPaginado<ExameRow>(
       supabase,
       'custo_exames',
-      incluirCusto ? 'id, tuss, nome, custo_direto, custo_indireto' : 'id, tuss, nome',
+      incluirCusto || colaborador
+        ? 'id, tuss, nome, uso_interno, custo_direto, custo_indireto'
+        : 'id, tuss, nome, uso_interno',
     ),
     buscarTodasPaginado<ExclusaoRow>(supabase, 'custo_fontes_pagadoras_exclusoes', 'payor_id, exame_id'),
     buscarTodasPaginado<ValorPersonalizadoRow>(
@@ -157,6 +203,8 @@ export async function buildOrcamentoParticular(
       'payor_id, exame_id, valor',
     ),
     buscarTodasPaginado<TabelaAssociadaRow>(supabase, 'custo_tabelas_associadas', 'id, fonte_pagadora, nome'),
+    // Lidos a cada montagem: mudou na aba do Controle de Custos, vale na próxima consulta.
+    colaborador ? lerParametrosTabelaColaborador(supabase) : null,
   ]);
 
   // Linha não levantada (importação sem exame parecido) não é linha geral do
@@ -186,11 +234,19 @@ export async function buildOrcamentoParticular(
   // escolher arbitrariamente só um. Exame sem TUSS não entra em grupo
   // nenhum: TUSS vazio não é um código compartilhado, e esses exames só
   // aparecem via linha de exame (exame_id).
+  //
+  // Exame de uso interno fica fora do grupo (senão, com o mesmo nome de um
+  // exame comum, poderia vencer a duplicata e tirá-lo da lista), mas o TUSS
+  // dele conta como "tem exame": um TUSS só de exames internos não vira item
+  // avulso sem nome.
   const examesPorTuss = new Map<string, ExameRow[]>();
+  const tussComExame = new Set<string>();
   const examesPorId = new Map<string, ExameRow>();
   for (const exame of exames) {
     examesPorId.set(exame.id, exame);
     if (!exame.tuss) continue;
+    tussComExame.add(exame.tuss);
+    if (exame.uso_interno) continue;
     const grupo = examesPorTuss.get(exame.tuss);
     if (!grupo) {
       examesPorTuss.set(exame.tuss, [exame]);
@@ -265,14 +321,18 @@ export async function buildOrcamentoParticular(
   // Sem custo, a chave nem existe no item (não é `undefined` nem `null`).
   const comCusto = (custo: () => number | null) => (incluirCusto ? { custo: custo() } : {});
 
+  // Preço Particular (e TUSS) de cada exame que virou item: o modo colaborador usa.
+  const particularPorExame = new Map<string, PrecoParticularDoExame>();
   const itemDoExame = (fonte: FonteRow, exame: ExameRow): OrcamentoParticularItemCustoOpcional => {
     const tuss = exame.tuss || fonte.tuss;
+    // Exame pode ter um valor próprio, diferente do preço padrão da linha
+    // (ver custo_fontes_pagadoras_valores_exame).
+    const preco = valoresPersonalizadosPorChave.get(`${fonte.id}:${exame.id}`) ?? Number(fonte.valor);
+    particularPorExame.set(exame.id, { tuss, preco });
     return {
       tuss,
       nome: exame.nome,
-      // Exame pode ter um valor próprio, diferente do preço padrão da linha
-      // (ver custo_fontes_pagadoras_valores_exame).
-      preco: valoresPersonalizadosPorChave.get(`${fonte.id}:${exame.id}`) ?? Number(fonte.valor),
+      preco,
       ...comCusto(() => Number(exame.custo_direto) + Number(exame.custo_indireto)),
       elegivelDescontoParticular: fonte.elegivel_desconto_particular,
       ...coberturaDoItem(tuss, exame.id),
@@ -287,7 +347,13 @@ export async function buildOrcamentoParticular(
   for (const fonte of particulares) {
     if (fonte.exame_id) {
       const exame = examesPorId.get(fonte.exame_id);
-      if (!exame || examesJaVistos.has(exame.id) || exclusoesPorChave.has(`${fonte.id}:${exame.id}`)) continue;
+      if (
+        !exame ||
+        exame.uso_interno ||
+        examesJaVistos.has(exame.id) ||
+        exclusoesPorChave.has(`${fonte.id}:${exame.id}`)
+      )
+        continue;
       examesJaVistos.add(exame.id);
       itens.push(itemDoExame(fonte, exame));
       continue;
@@ -300,6 +366,7 @@ export async function buildOrcamentoParticular(
     // com linha Particular própria saem — se todos saírem, esse tuss não
     // gera item nenhum aqui.
     if (!grupo) {
+      if (tussComExame.has(fonte.tuss)) continue; // só exames de uso interno
       itens.push({
         tuss: fonte.tuss,
         nome: null,
@@ -315,5 +382,60 @@ export async function buildOrcamentoParticular(
       itens.push(itemDoExame(fonte, exame));
     }
   }
-  return itens;
+  if (!colaborador) return itens;
+  return itensTabelaColaborador(exames, particularPorExame, parametros!, incluirCusto);
+}
+
+/** O exame como saiu no modo particular: TUSS (o da linha, se o exame não tem) e preço. */
+interface PrecoParticularDoExame {
+  tuss: string;
+  preco: number;
+}
+
+async function lerParametrosTabelaColaborador(supabase: SupabaseClient): Promise<ParametrosTabelaColaborador> {
+  const [linha] = await buscarTodasPaginado<ParametrosRow>(
+    supabase,
+    'custo_tabela_colaborador_parametros',
+    'parcela_a, parcela_b, limite_pouca_vantagem',
+  );
+  if (!linha) throw new Error('Parâmetros da Tabela Colaborador não cadastrados.');
+  return {
+    parcelaA: Number(linha.parcela_a),
+    parcelaB: Number(linha.parcela_b),
+    limitePoucaVantagem: Number(linha.limite_pouca_vantagem),
+  };
+}
+
+/**
+ * Um item por exame do Controle de Custos com custo ou com preço Particular,
+ * incluindo os de uso interno. O preço Particular é o mesmo que o exame tem no
+ * modo particular; exame de uso interno sai sempre sem ele (mesmo que o TUSS
+ * tenha linha Particular), e por isso não passa pelas checagens com o
+ * particular. Duplicata literal (mesmo TUSS e nome): a última vence, como no
+ * modo particular, porque tuss + nome é a identidade do exame no carrinho.
+ */
+function itensTabelaColaborador(
+  exames: ExameRow[],
+  particularPorExame: Map<string, PrecoParticularDoExame>,
+  parametros: ParametrosTabelaColaborador,
+  incluirCusto: boolean,
+): ItemTabelaColaborador[] {
+  const porChave = new Map<string, ItemTabelaColaborador>();
+  for (const exame of exames) {
+    const custo = Number(exame.custo_direto) + Number(exame.custo_indireto);
+    const particular = exame.uso_interno ? undefined : particularPorExame.get(exame.id);
+    const precoParticular = particular?.preco ?? null;
+    if (!(custo > 0) && precoParticular === null) continue;
+    const tuss = particular?.tuss ?? exame.tuss ?? '';
+    const chave = `${tuss}\u0000${exame.nome}`;
+    porChave.delete(chave); // a última vence, na posição dela
+    porChave.set(chave, {
+      tuss,
+      nome: exame.nome,
+      precoParticular,
+      ...(incluirCusto ? { custo } : {}),
+      precoColaborador: precoColaborador({ custo, precoParticular }, parametros),
+    });
+  }
+  return Array.from(porChave.values());
 }

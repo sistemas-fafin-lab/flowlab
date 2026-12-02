@@ -30,10 +30,11 @@ describe('paraJsonSchema', () => {
     expect(json).toMatchObject({ type: 'object', required: ['n', 't', 'd'], properties: { n: { type: 'array', items: { type: 'integer' } }, t: { type: 'string' } } });
   });
 
+  // Importar o roteador inteiro (comandos.js) passa dos 5 s quando a suíte toda roda junta.
   it('os schemas da EVA vão sem esses limites', async () => {
     const { SchemaMensagem } = await import('../comandos.js');
     expect(JSON.stringify(paraJsonSchema(SchemaMensagem))).not.toMatch(/"(minimum|maximum|minLength|maxLength)"/);
-  });
+  }, 30_000);
 
   it('poucos campos "ou nulo": o Claude recusa a partir de uns 20 ("too many parameters with union types")', async () => {
     const { SchemaMensagem } = await import('../comandos.js');
@@ -48,7 +49,7 @@ describe('paraJsonSchema', () => {
     };
     // A análise de reunião (11) roda em produção; a resposta do WhatsApp com 20 foi recusada (14/Out).
     for (const s of [SchemaMensagem, SchemaChat, SchemaSugestoes]) expect(unioes(paraJsonSchema(s))).toBeLessThanOrEqual(12);
-  });
+  }, 30_000);
 });
 
 describe('gerarEstruturado — reserva (D17)', () => {
@@ -107,6 +108,26 @@ describe('gerarEstruturado — reserva (D17)', () => {
       { claude: falso('claude', { texto: VALIDO }), gemini: falso('gemini', {}), registrar: async () => { throw new Error('banco fora'); } },
     );
     expect(r.ok).toBe(true);
+  });
+
+  it('D43: com provedores = só Gemini, o Claude nem é tentado; o anexo vai junto do pedido', async () => {
+    const claude = falso('claude', { texto: VALIDO });
+    const gemini = falso('gemini', { texto: VALIDO });
+    const linhas: LinhaChamadaIA[] = [];
+    const r = await gerarEstruturado(
+      {
+        finalidade: 'transcricao_audio', instrucoes: 'transcreva', conteudo: 'o áudio', schema: Schema, esforco: 'low',
+        anexos: [{ mimetype: 'audio/ogg', base64: 'AQID' }], provedores: ['gemini'],
+      },
+      { claude, gemini, registrar: async (l) => { linhas.push(l); } },
+    );
+    expect(r.ok && r.provedor).toBe('gemini');
+    expect(claude.chamar).not.toHaveBeenCalled();
+    expect(gemini.chamar).toHaveBeenCalledWith(expect.objectContaining({ anexos: [{ mimetype: 'audio/ogg', base64: 'AQID' }] }));
+    expect(linhas.map((l) => [l.finalidade, l.provedor])).toEqual([['transcricao_audio', 'gemini']]);
+    // Sem anexos, o pedido segue com o mesmo formato de antes.
+    await rodar(claude, gemini);
+    expect(claude.chamar.mock.calls[0][0]).not.toHaveProperty('anexos');
   });
 
   it('o JSON Schema enviado aos provedores não leva "$schema" e fecha os objetos', () => {

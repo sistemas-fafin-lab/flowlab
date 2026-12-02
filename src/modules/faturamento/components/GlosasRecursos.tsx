@@ -3,6 +3,7 @@ import {
   AlertCircle,
   AlertTriangle,
   BarChart3,
+  CalendarClock,
   CheckCircle,
   Clock,
   ListChecks,
@@ -12,8 +13,9 @@ import Select from '../../../components/Select';
 import { useAuth } from '../../../hooks/useAuth';
 import { hasPermission } from '../../../utils/permissions';
 import { sincronizarGlosasRecursos, useConveniosGlosas, useUltimaSincronizacaoGlosas } from '../hooks/useGlosasRecursos';
-import type { RecorteGlosas } from '../types';
+import type { FiltroPendenciaGlosa, RecorteGlosas } from '../types';
 import { formatData, formatDataHora, hojeIso } from '../utils/formato';
+import CalendarioRecursos from './CalendarioRecursos';
 import GlosasDashboard from './GlosasDashboard';
 import GlosasRecentesLista from './GlosasRecentesLista';
 import LotesRecursoLista from './LotesRecursoLista';
@@ -24,17 +26,18 @@ import ResumoRecursosCards from './ResumoRecursosCards';
 // ============================================================================
 // COMPONENTE: GlosasRecursos
 // Controle de glosas e recursos (.scratch/glosas-recursos-dashboard/spec.md):
-// três abas com um cabeçalho comum — período (mês do lote de faturamento
+// quatro abas com um cabeçalho comum — período (mês do lote de faturamento
 // original), convênio e "Atualizar", que sincroniza a foto do apLIS no recorte.
 // ============================================================================
 
-type Aba = 'dashboard' | 'recentes' | 'acompanhamento';
+type Aba = 'dashboard' | 'recentes' | 'acompanhamento' | 'calendario';
 type SubAbaAcompanhamento = 'lotes' | 'fora-de-lote' | 'regras';
 
 const ABAS: { id: Aba; label: string; icone: React.ReactNode }[] = [
   { id: 'dashboard', label: 'Dashboard', icone: <BarChart3 size={16} /> },
   { id: 'recentes', label: 'Glosas recentes', icone: <Clock size={16} /> },
   { id: 'acompanhamento', label: 'Acompanhamento dos recursos', icone: <ListChecks size={16} /> },
+  { id: 'calendario', label: 'Calendário de recursos', icone: <CalendarClock size={16} /> },
 ];
 
 const SUB_ABAS: { id: SubAbaAcompanhamento; label: string }[] = [
@@ -58,6 +61,19 @@ const GlosasRecursos: React.FC = () => {
   }));
   const [aba, setAba] = useState<Aba>('dashboard');
   const [subAba, setSubAba] = useState<SubAbaAcompanhamento>('lotes');
+  // Filtro de pendência de cada lista, posto por um card das Pendências de glosa ou pela própria lista.
+  const [pendenciaForaDeLote, setPendenciaForaDeLote] = useState<FiltroPendenciaGlosa | null>(null);
+  const [pendenciaLotes, setPendenciaLotes] = useState<FiltroPendenciaGlosa | null>(null);
+  const abrirPendencia = useCallback((filtro: FiltroPendenciaGlosa) => {
+    setAba('acompanhamento');
+    if (filtro.tipo === 'vencidos') {
+      setSubAba('fora-de-lote');
+      setPendenciaForaDeLote(filtro);
+    } else {
+      setSubAba('lotes');
+      setPendenciaLotes(filtro);
+    }
+  }, []);
 
   const [sincronizando, setSincronizando] = useState(false);
   const [erroSync, setErroSync] = useState<string | null>(null);
@@ -90,7 +106,7 @@ const GlosasRecursos: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho comum às três abas */}
+      {/* Cabeçalho comum às abas */}
       <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
@@ -186,7 +202,7 @@ const GlosasRecursos: React.FC = () => {
         ))}
       </div>
 
-      {aba === 'dashboard' && <GlosasDashboard recorte={recorte} versao={versao} />}
+      {aba === 'dashboard' && <GlosasDashboard recorte={recorte} versao={versao} onAbrirPendencia={abrirPendencia} />}
       {aba === 'recentes' && (
         <GlosasRecentesLista recorte={recorte} versao={versao} podeEditar={podeEditar} onEditado={aposEdicao} />
       )}
@@ -211,13 +227,36 @@ const GlosasRecursos: React.FC = () => {
           </div>
 
           {subAba === 'lotes' && (
-            <LotesRecursoLista recorte={recorte} versao={versao} podeEditar={podeEditar} onEditado={aposEdicao} />
+            <LotesRecursoLista
+              recorte={recorte}
+              pendencia={pendenciaLotes}
+              onPendencia={setPendenciaLotes}
+              versao={versao}
+              podeEditar={podeEditar}
+              onEditado={aposEdicao}
+            />
           )}
           {subAba === 'fora-de-lote' && (
-            <RecursosForaDeLoteLista recorte={recorte} versao={versao} podeEditar={podeEditar} onEditado={aposEdicao} />
+            <RecursosForaDeLoteLista
+              recorte={recorte}
+              pendencia={pendenciaForaDeLote}
+              onPendencia={setPendenciaForaDeLote}
+              versao={versao}
+              podeEditar={podeEditar}
+              onEditado={aposEdicao}
+            />
           )}
           {subAba === 'regras' && <RegrasPrazoConvenios versao={versao} podeEditar={podeEditar} />}
         </div>
+      )}
+      {aba === 'calendario' && (
+        <CalendarioRecursos
+          fontePagadoraId={recorte.fontePagadoraId}
+          versao={versao}
+          podeEditar={podeEditar}
+          onEditado={aposEdicao}
+          onAbrirRegras={() => { setAba('acompanhamento'); setSubAba('regras'); }}
+        />
       )}
     </div>
   );

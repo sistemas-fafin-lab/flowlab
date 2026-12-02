@@ -3,7 +3,7 @@
 // para quem tem canViewGeradorOrcamentoCustos; sem ela, o servidor nem o consulta.
 
 import { supabase } from '../../lib/supabase';
-import type { ItemGeradorOrcamento } from './types';
+import type { ItemGeradorOrcamento, ItemTabelaColaborador } from './types';
 import type { ExameLidoNoPedido } from './domain/pedidoMedico';
 
 /** Item como sai do servidor: `nome` é null quando o TUSS não tem exame cadastrado. */
@@ -53,6 +53,36 @@ export async function buscarListaPrecos(): Promise<ListaPrecos> {
     exames: body.itens.filter((i): i is ItemGeradorOrcamento => !!i.nome),
     podeVerCustos: body.podeVerCustos === true,
   };
+}
+
+// ── Tabela Colaborador ──────────────────────────────────────────────────────────
+// GET /api/atendimento/tabela-colaborador-precos: a rota valida o JWT +
+// canUseTabelaColaborador. O Valor colaborador vem pronto do servidor; o custo, só para
+// quem tem canViewGeradorOrcamentoCustos.
+
+interface RespostaTabelaColaborador {
+  success?: boolean;
+  error?: string;
+  itens?: ItemTabelaColaborador[];
+}
+
+/** Busca a lista do modo Tabela Colaborador. Lança com uma mensagem pronta para a tela. */
+export async function buscarTabelaColaborador(): Promise<ItemTabelaColaborador[]> {
+  const { token } = await sessaoAtual();
+
+  let res: Response;
+  try {
+    res = await fetch('/api/atendimento/tabela-colaborador-precos', {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    throw new Error(`${FALHA_PADRAO} Verifique a conexão.`);
+  }
+  const body = (await res.json().catch(() => ({}))) as RespostaTabelaColaborador;
+  if (!res.ok || !body.success || !Array.isArray(body.itens)) {
+    throw new Error(body.error || FALHA_PADRAO);
+  }
+  return body.itens;
 }
 
 // ── Leitura do pedido médico por IA ─────────────────────────────────────────────
@@ -110,8 +140,15 @@ async function subirArquivosDoPedido(arquivos: File[], userId: string): Promise<
   }
 }
 
-/** Envia o pedido médico à IA e devolve os exames e o paciente lidos. Lança com uma mensagem pronta para a tela. */
-export async function analisarPedidoMedico(arquivos: File[]): Promise<AnaliseDoPedido> {
+/**
+ * Envia o pedido médico à IA e devolve os exames e o paciente lidos. Lança com uma mensagem
+ * pronta para a tela. O modo escolhe a lista contra a qual o servidor casa os exames (e a
+ * permissão que ele exige): a do Gerador particular ou a da Tabela Colaborador.
+ */
+export async function analisarPedidoMedico(
+  arquivos: File[],
+  modo: 'particular' | 'colaborador' = 'particular',
+): Promise<AnaliseDoPedido> {
   const { token, userId } = await sessaoAtual();
   const paths = await subirArquivosDoPedido(arquivos, userId);
 
@@ -120,7 +157,7 @@ export async function analisarPedidoMedico(arquivos: File[]): Promise<AnaliseDoP
     res = await fetch('/api/atendimento/gerador-orcamento-pedido-medico', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ paths }),
+      body: JSON.stringify({ paths, modo }),
       signal: AbortSignal.timeout(TEMPO_LIMITE_ANALISE_MS),
     });
   } catch (err) {
