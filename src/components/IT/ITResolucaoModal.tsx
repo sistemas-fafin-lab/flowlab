@@ -13,7 +13,9 @@ import {
   blocoResolucaoEmail,
   validarResolucao,
 } from '../../utils/itResolucao';
+import { juntarNoTexto } from '../../utils/itModelosResposta';
 import { AnexosPendentes, ZonaAnexos } from './ITAnexos';
+import ModelosResposta from './ModelosResposta';
 
 // Modal "Resolver chamado": o único caminho das telas para levar um chamado a
 // "Resolvido" (tela de Solicitações, drawer e Kanban). Pede o texto de resolução,
@@ -29,6 +31,9 @@ export interface ChamadoParaResolver {
   requested_by: string;
   requester_name?: string | null;
   last_status_email_at?: string | null;
+  /** Os dois, se vierem, alimentam os campos automáticos dos modelos de resposta. */
+  description?: string | null;
+  request_type?: string | null;
 }
 
 export interface ResultadoResolucao {
@@ -234,17 +239,24 @@ const ConteudoResolucao: React.FC<Omit<ITResolucaoModalProps, 'chamado'> & { cha
         {/* Corpo */}
         <div className="relative flex-1 overflow-y-auto custom-scrollbar px-6 pb-2 space-y-5">
           <div>
-            <div className="flex items-baseline justify-between mb-1.5">
+            <div className="flex items-center justify-between gap-3 mb-1.5">
               <label htmlFor="resolucao-texto" className="text-sm font-medium text-slate-700 dark:text-slate-300">
                 O que foi feito? <span className="text-red-500">*</span>
               </label>
-              <span
-                className={`text-[11px] tabular-nums ${
-                  texto.trim().length > RESOLUCAO_MAX_CARACTERES ? 'text-red-500' : 'text-slate-400'
-                }`}
-              >
-                {texto.trim().length}/{RESOLUCAO_MAX_CARACTERES}
-              </span>
+              <div className="flex items-center gap-3">
+                <ModelosResposta
+                  chamado={chamado}
+                  disabled={salvando}
+                  onUsar={(modelo) => setTexto((atual) => juntarNoTexto(atual, modelo))}
+                />
+                <span
+                  className={`text-[11px] tabular-nums ${
+                    texto.trim().length > RESOLUCAO_MAX_CARACTERES ? 'text-red-500' : 'text-slate-400'
+                  }`}
+                >
+                  {texto.trim().length}/{RESOLUCAO_MAX_CARACTERES}
+                </span>
+              </div>
             </div>
             <textarea
               id="resolucao-texto"

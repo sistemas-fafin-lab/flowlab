@@ -63,6 +63,30 @@ function rotuloSetor(form: NovoColaboradorForm): string {
   return form.setor ? DepartmentLabels[form.setor] : '';
 }
 
+export interface DadosNovoColaborador {
+  nomeCompleto: string;
+  emailContato: string;
+  setor: string;
+  cargo: string;
+}
+
+/**
+ * Lê de volta o que `montarDescricaoNovoColaborador` escreveu: nome, e-mail de contato, setor e
+ * cargo. O CPF não é lido de propósito: nada fora do chamado precisa dele. Linha ausente = ''.
+ */
+export function lerNovoColaborador(descricao: string | null | undefined): DadosNovoColaborador {
+  const valor = (rotulo: string): string => {
+    const linha = (descricao ?? '').split('\n').find((l) => l.startsWith(`${rotulo}:`));
+    return linha ? linha.slice(rotulo.length + 1).trim() : '';
+  };
+  return {
+    nomeCompleto: valor('Nome completo'),
+    emailContato: valor('E-mail de contato'),
+    setor: valor('Setor'),
+    cargo: valor('Cargo/função'),
+  };
+}
+
 export function montarDescricaoNovoColaborador(form: NovoColaboradorForm): string {
   return [
     '**Novo colaborador**',

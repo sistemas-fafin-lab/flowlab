@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   NOVO_COLABORADOR_VAZIO,
+  lerNovoColaborador,
   montarDescricaoNovoColaborador,
   montarTituloNovoColaborador,
   validarNovoColaborador,
@@ -94,5 +95,24 @@ describe('montarDescricaoNovoColaborador', () => {
     });
     expect(texto).toContain('Setor: Logística\n');
     expect(texto).toContain('Caixa de e-mail própria: Sim\n');
+  });
+});
+
+describe('lerNovoColaborador', () => {
+  it('lê de volta o que a descrição montada guarda, sem o CPF', () => {
+    const lido = lerNovoColaborador(montarDescricaoNovoColaborador(preenchido));
+    expect(lido).toEqual({
+      nomeCompleto: 'Fulano da Silva',
+      emailContato: 'fulano@gmail.com',
+      setor: 'Faturamento',
+      cargo: 'Assistente de faturamento',
+    });
+    expect(JSON.stringify(lido)).not.toContain('529');
+  });
+
+  it('descrição vazia ou de outro formato devolve campos em branco', () => {
+    const vazio = { nomeCompleto: '', emailContato: '', setor: '', cargo: '' };
+    expect(lerNovoColaborador(null)).toEqual(vazio);
+    expect(lerNovoColaborador('Minha impressora não funciona')).toEqual(vazio);
   });
 });

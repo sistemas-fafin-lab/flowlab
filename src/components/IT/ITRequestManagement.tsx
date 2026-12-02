@@ -35,6 +35,7 @@ import Notification from '../Notification';
 import Select from '../Select';
 import MultiSelect from '../MultiSelect';
 import KanbanPromoteModal from './KanbanPromoteModal';
+import ModelosResposta from './ModelosResposta';
 import SLABadge from './SLABadge';
 import OrigemChamadoBadge from './OrigemChamadoBadge';
 import ITRequestsDashboard from './ITRequestsDashboard';
@@ -46,6 +47,7 @@ import type { ITRequestNavState, ITRequestTab } from '../../utils/itRequestLink'
 import { juntarAnexos, lerAnexos, nomearCapturasColadas, type AnexoIT } from '../../utils/itAnexos';
 import { formatCPF, normalizeCPF } from '../../utils/cpf';
 import { calcularAtribuicao, opcoesResponsavel, type PessoaTI } from '../../utils/itAtribuicao';
+import { juntarNoTexto } from '../../utils/itModelosResposta';
 import { DepartmentLabels } from '../../types';
 import {
   NOVO_COLABORADOR_TYPE,
@@ -1780,6 +1782,14 @@ const ITRequestManagement: React.FC = () => {
                           />
                           <div className="flex items-end gap-1 bg-slate-100 dark:bg-slate-800 rounded-2xl pl-1.5 pr-2 py-1.5 border border-transparent focus-within:border-violet-300 dark:focus-within:border-violet-700 focus-within:ring-4 focus-within:ring-violet-500/10 transition-all">
                             <BotaoAnexar onArquivos={adicionarAnexosMensagem} disabled={isSubmittingComment} />
+                            {isITManager && (
+                              <ModelosResposta
+                                variante="icone"
+                                chamado={selectedRequest}
+                                disabled={isSubmittingComment}
+                                onUsar={(texto) => setCommentText((atual) => juntarNoTexto(atual, texto))}
+                              />
+                            )}
                             <textarea
                               value={commentText}
                               onChange={(e) => setCommentText(e.target.value)}
