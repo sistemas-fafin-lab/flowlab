@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   NOVO_COLABORADOR_VAZIO,
+  lerNovoColaborador,
   montarDescricaoNovoColaborador,
   montarTituloNovoColaborador,
   validarNovoColaborador,
@@ -14,7 +15,8 @@ const preenchido: NovoColaboradorForm = {
   setor: 'FATURAMENTO',
   setorOutro: '',
   cargo: 'Assistente de faturamento',
-  atribuicoesAplis: 'Lançar guias\nConferir lotes',
+  modeloAplis: ' Maria Souza ',
+  ressalvasAplis: '',
   caixaEmailPropria: false,
 };
 
@@ -23,11 +25,16 @@ describe('validarNovoColaborador', () => {
     expect(validarNovoColaborador(preenchido)).toEqual({});
   });
 
-  it('exige todos os campos de texto', () => {
+  it('exige todos os campos de texto, menos as ressalvas do apLIS', () => {
     const erros = validarNovoColaborador(NOVO_COLABORADOR_VAZIO);
     expect(Object.keys(erros).sort()).toEqual(
-      ['atribuicoesAplis', 'cargo', 'cpf', 'emailContato', 'nomeCompleto', 'setor'].sort(),
+      ['cargo', 'cpf', 'emailContato', 'modeloAplis', 'nomeCompleto', 'setor'].sort(),
     );
+  });
+
+  it('exige o colaborador de quem copiar as permissões, mas não as ressalvas', () => {
+    expect(validarNovoColaborador({ ...preenchido, modeloAplis: '   ' }).modeloAplis).toBeDefined();
+    expect(validarNovoColaborador({ ...preenchido, ressalvasAplis: '' })).toEqual({});
   });
 
   it('recusa CPF com dígito verificador errado', () => {
@@ -62,10 +69,21 @@ describe('montarDescricaoNovoColaborador', () => {
         'Cargo/função: Assistente de faturamento',
         'Caixa de e-mail própria: Não (alias do setor)',
         '',
-        'Atribuições no apLIS:',
-        'Lançar guias\nConferir lotes',
+        'Acesso no apLIS:',
+        'Copiar as permissões de: Maria Souza',
+        'Ressalvas: Nenhuma',
       ].join('\n'),
     );
+  });
+
+  it('leva as ressalvas ao texto quando informadas', () => {
+    const texto = montarDescricaoNovoColaborador({
+      ...preenchido,
+      ressalvasAplis: ' Não dar liberar laudo; dar também Faturamento ',
+    });
+    expect(texto).toContain('Copiar as permissões de: Maria Souza\n');
+    expect(texto).toContain('Ressalvas: Não dar liberar laudo; dar também Faturamento');
+    expect(texto).not.toContain('Ressalvas: Nenhuma');
   });
 
   it('usa o setor digitado quando "Outro" e indica caixa própria', () => {
@@ -77,5 +95,24 @@ describe('montarDescricaoNovoColaborador', () => {
     });
     expect(texto).toContain('Setor: Logística\n');
     expect(texto).toContain('Caixa de e-mail própria: Sim\n');
+  });
+});
+
+describe('lerNovoColaborador', () => {
+  it('lê de volta o que a descrição montada guarda, sem o CPF', () => {
+    const lido = lerNovoColaborador(montarDescricaoNovoColaborador(preenchido));
+    expect(lido).toEqual({
+      nomeCompleto: 'Fulano da Silva',
+      emailContato: 'fulano@gmail.com',
+      setor: 'Faturamento',
+      cargo: 'Assistente de faturamento',
+    });
+    expect(JSON.stringify(lido)).not.toContain('529');
+  });
+
+  it('descrição vazia ou de outro formato devolve campos em branco', () => {
+    const vazio = { nomeCompleto: '', emailContato: '', setor: '', cargo: '' };
+    expect(lerNovoColaborador(null)).toEqual(vazio);
+    expect(lerNovoColaborador('Minha impressora não funciona')).toEqual(vazio);
   });
 });

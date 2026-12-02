@@ -302,7 +302,7 @@ function conexaoCaiu(err: unknown): boolean {
  * túnel/consulta volta como `{ erro }`, mesmo contrato do cliente antigo. Conexão
  * que caiu é destruída (não volta ao pool) e a consulta roda de novo uma vez.
  */
-async function comConexao<T>(
+export async function comConexao<T>(
   rotulo: string,
   consulta: (conn: mysql.Connection) => Promise<T>,
 ): Promise<T | { erro: { status: number; mensagem: string } }> {

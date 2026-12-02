@@ -28,6 +28,17 @@ interface MultiSelectProps {
   tone?: 'padrao' | 'vidro';
   searchPlaceholder?: string;
   emptyText?: string;
+  /**
+   * Controle em forma de botão: mostra só este texto, sem os chips das escolhas (quem já
+   * foi escolhido se vê marcado no painel). Para ações numa linha apertada, como "Atribuir".
+   */
+  rotulo?: string;
+  /**
+   * Lado do controle em que o painel se ancora. 'direita' abre para a esquerda (controle na ponta
+   * direita da linha) a partir de `sm`; abaixo disso a linha quebra, o controle fica à esquerda e o
+   * painel abre para a direita.
+   */
+  alinhar?: 'esquerda' | 'direita';
 }
 
 const MultiSelect: React.FC<MultiSelectProps> = ({
@@ -43,6 +54,8 @@ const MultiSelect: React.FC<MultiSelectProps> = ({
   tone = 'padrao',
   searchPlaceholder = 'Buscar…',
   emptyText = 'Nada encontrado.',
+  rotulo,
+  alinhar = 'esquerda',
 }) => {
   const t = TONS[tone];
   const [open, setOpen] = useState(false);
@@ -121,7 +134,8 @@ const MultiSelect: React.FC<MultiSelectProps> = ({
         if (activeIndex >= 0 && visiveis[activeIndex]) alternar(visiveis[activeIndex].value);
         break;
       case 'Backspace':
-        if (busca === '' && value.length) {
+        // Como botão (rotulo) não há chips à vista: apagar a busca não pode tirar ninguém.
+        if (busca === '' && value.length && !rotulo) {
           e.preventDefault();
           onChange(value.slice(0, -1));
         }
@@ -140,7 +154,7 @@ const MultiSelect: React.FC<MultiSelectProps> = ({
     } else if (ehTeclaDeTexto(e)) {
       e.preventDefault();
       abrir(e.key);
-    } else if (e.key === 'Backspace' && value.length) {
+    } else if (e.key === 'Backspace' && value.length && !rotulo) {
       e.preventDefault();
       onChange(value.slice(0, -1));
     }
@@ -165,31 +179,35 @@ const MultiSelect: React.FC<MultiSelectProps> = ({
         onKeyDown={teclaNoControle}
         className={`${controlClass} flex items-center justify-between gap-2 text-left cursor-pointer ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
       >
-        <span className="flex flex-wrap items-center gap-1 min-w-0">
-          {chips.length === 0 && <span className={`truncate ${t.vazio}`}>{placeholder}</span>}
-          {chips.map(c => (
-            <span key={c.value} className={`inline-flex items-center gap-1 max-w-full pl-2 pr-1 py-0.5 rounded-md text-xs font-medium ${t.chip}`}>
-              <span className="truncate">{c.label}</span>
-              {!disabled && (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label={`Tirar ${c.label}`}
-                  onClick={e => { e.stopPropagation(); alternar(c.value); }}
-                  className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </span>
-          ))}
-        </span>
+        {rotulo ? (
+          <span className="truncate">{rotulo}</span>
+        ) : (
+          <span className="flex flex-wrap items-center gap-1 min-w-0">
+            {chips.length === 0 && <span className={`truncate ${t.vazio}`}>{placeholder}</span>}
+            {chips.map(c => (
+              <span key={c.value} className={`inline-flex items-center gap-1 max-w-full pl-2 pr-1 py-0.5 rounded-md text-xs font-medium ${t.chip}`}>
+                <span className="truncate">{c.label}</span>
+                {!disabled && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={`Tirar ${c.label}`}
+                    onClick={e => { e.stopPropagation(); alternar(c.value); }}
+                    className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </span>
+            ))}
+          </span>
+        )}
         <ChevronDown className={`w-4 h-4 flex-shrink-0 ${t.seta} transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
       </div>
 
       {open && (
         <div
-          className={`absolute left-0 z-50 min-w-[max(100%,18rem)] w-max max-w-[min(24rem,90vw)] flex flex-col ${t.painel} ${
+          className={`absolute ${alinhar === 'direita' ? 'left-0 sm:left-auto sm:right-0' : 'left-0'} z-50 min-w-[max(100%,18rem)] w-max max-w-[min(24rem,90vw)] flex flex-col ${t.painel} ${
             dropUp ? `bottom-full mb-1${tone === 'vidro' ? ' origin-bottom' : ''}` : `top-full mt-1${tone === 'vidro' ? ' origin-top' : ''}`
           }`}
         >
