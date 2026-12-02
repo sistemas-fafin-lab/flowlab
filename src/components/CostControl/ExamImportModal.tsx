@@ -2,22 +2,20 @@ import React, { useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { lerPlanilhaImportada } from '../../utils/leituraPlanilha';
 import { Upload, X, FileSpreadsheet, AlertTriangle, CheckCircle2, Download } from 'lucide-react';
-import { Exam } from '../../hooks/useCostControl';
+import { Exam, ResultadoImportacaoExames } from '../../hooks/useCostControl';
+import AreaSoltarArquivo from './AreaSoltarArquivo';
+import { planejarImportacaoExames, type PlanoImportacaoExames } from './domain/importacaoExames';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
 
-interface ParsedRow {
-  row: number;
-  data: Omit<Exam, 'id'> | null;
-  error?: string;
-}
-
 interface ExamImportModalProps {
   open: boolean;
+  /** Exames do sistema: a linha com mesmo CODIGO + TUSS atualiza o existente. */
+  exams: Exam[];
   onClose: () => void;
-  onImport: (rows: Omit<Exam, 'id'>[]) => Promise<number>;
+  onImport: (plano: PlanoImportacaoExames) => Promise<ResultadoImportacaoExames>;
 }
 
 // Mesmas colunas do export (handleExport em ExamsScreen), menos CUSTO TOTAL —
@@ -31,32 +29,16 @@ const normalizeHeader = (h: string): string =>
     .trim()
     .toUpperCase();
 
-// Planilhas em pt-BR costumam vir com "1.234,56"; aceitamos também o formato
-// já numérico que o próprio xlsx entrega para células de número puro.
-const parseNumber = (v: unknown): number => {
-  if (v === null || v === undefined || v === '') return 0;
-  if (typeof v === 'number') return v;
-  let s = String(v).trim().replace(/R\$\s?/i, '');
-  if (!s) return 0;
-  if (s.includes(',') && s.includes('.')) {
-    s = s.replace(/\./g, '').replace(',', '.');
-  } else if (s.includes(',')) {
-    s = s.replace(',', '.');
-  }
-  const n = parseFloat(s);
-  return Number.isFinite(n) ? n : 0;
-};
-
 // ═══════════════════════════════════════════════════════════════════════════════
 // COMPONENT
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, onClose, onImport }) => {
+const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, exams, onClose, onImport }) => {
   const [fileName, setFileName] = useState('');
-  const [rows, setRows] = useState<ParsedRow[]>([]);
+  const [plano, setPlano] = useState<PlanoImportacaoExames | null>(null);
   const [columnError, setColumnError] = useState('');
   const [importing, setImporting] = useState(false);
-  const [done, setDone] = useState<number | null>(null);
+  const [done, setDone] = useState<ResultadoImportacaoExames | null>(null);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -64,7 +46,7 @@ const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, onClose, onImpo
 
   const reset = () => {
     setFileName('');
-    setRows([]);
+    setPlano(null);
     setColumnError('');
     setDone(null);
     setError('');
@@ -103,30 +85,20 @@ const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, onClose, onImpo
           return;
         }
 
-        const parsed: ParsedRow[] = json.map((raw, idx) => {
-          const get = (col: string) => raw[headerMap.get(col)!];
-          const name = String(get('NOME DO EXAME') ?? '').trim();
-          if (!name) {
-            return { row: idx + 2, data: null, error: 'Nome do exame vazio' };
-          }
-          return {
-            row: idx + 2,
-            data: {
-              code: String(get('CODIGO') ?? '').trim(),
-              tuss: String(get('TUSS') ?? '').trim(),
-              name,
-              location: String(get('LOCAL') ?? '').trim(),
-              direct: parseNumber(get('CUSTO DIRETO')),
-              indirect: parseNumber(get('CUSTO INDIRETO')),
-              indirectItems: [],
-              aplisIdExameTipo: null,
-              aplisIdTeste: null,
-              usoInterno: false,
-            },
-          };
-        });
-
-        setRows(parsed);
+        const get = (raw: Record<string, unknown>, col: string) => raw[headerMap.get(col)!];
+        setPlano(
+          planejarImportacaoExames(
+            json.map(raw => ({
+              codigo: get(raw, 'CODIGO'),
+              tuss: get(raw, 'TUSS'),
+              nome: get(raw, 'NOME DO EXAME'),
+              local: get(raw, 'LOCAL'),
+              custoDireto: get(raw, 'CUSTO DIRETO'),
+              custoIndireto: get(raw, 'CUSTO INDIRETO'),
+            })),
+            exams
+          )
+        );
       } catch {
         setColumnError('Não foi possível ler o arquivo. Confira se é um .xlsx ou .csv válido.');
       }
@@ -156,22 +128,22 @@ const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, onClose, onImpo
     XLSX.writeFile(workbook, 'modelo_importacao_exames.xlsx');
   };
 
-  const validRows = rows.filter((r): r is ParsedRow & { data: Omit<Exam, 'id'> } => r.data !== null);
-  const invalidRows = rows.filter(r => r.data === null);
+  const aGravar = plano ? plano.novos.length + plano.atualizados.length : 0;
 
   const handleImport = async () => {
-    if (validRows.length === 0) return;
+    if (!plano || aGravar === 0) return;
     setImporting(true);
     setError('');
     try {
-      const count = await onImport(validRows.map(r => r.data));
-      setDone(count);
+      setDone(await onImport(plano));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao importar exames.');
     } finally {
       setImporting(false);
     }
   };
+
+  const plural = (n: number, singular: string, pluralForm: string) => `${n} ${n === 1 ? singular : pluralForm}`;
 
   return (
     <div
@@ -208,16 +180,20 @@ const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, onClose, onImpo
             <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 p-4 flex items-start gap-3">
               <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               <div className="text-sm text-emerald-800 dark:text-emerald-300">
-                {done} exame{done !== 1 ? 's' : ''} importado{done !== 1 ? 's' : ''} com sucesso!
+                Importação concluída: {plural(done.criados, 'exame criado', 'exames criados')} e{' '}
+                {plural(done.atualizados, 'exame atualizado', 'exames atualizados')}.
               </div>
             </div>
           ) : (
             <>
-              <div className="rounded-xl border border-dashed border-gray-300 dark:border-gray-600 p-6 text-center">
+              <AreaSoltarArquivo onArquivo={handleFile} onArquivoInvalido={msg => { reset(); setColumnError(msg); }}>
                 <FileSpreadsheet className="w-8 h-8 text-gray-400 mx-auto mb-2" />
-                <p className="text-sm text-gray-600 dark:text-gray-300 mb-3">
-                  Selecione uma planilha com as colunas: CODIGO, TUSS, NOME DO EXAME, LOCAL, CUSTO DIRETO,
-                  CUSTO INDIRETO.
+                <p className="text-sm text-gray-600 dark:text-gray-300 mb-1">
+                  Arraste uma planilha para cá ou selecione um arquivo com as colunas: CODIGO, TUSS, NOME DO EXAME,
+                  LOCAL, CUSTO DIRETO, CUSTO INDIRETO.
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+                  Exame com mesmo CODIGO e TUSS de um já cadastrado é atualizado; célula vazia mantém o valor atual.
                 </p>
                 <input
                   ref={inputRef}
@@ -234,7 +210,7 @@ const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, onClose, onImpo
                   <Upload className="w-4 h-4" /> Escolher arquivo
                 </button>
                 {fileName && <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">{fileName}</p>}
-              </div>
+              </AreaSoltarArquivo>
 
               <button
                 type="button"
@@ -251,27 +227,27 @@ const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, onClose, onImpo
                 </div>
               )}
 
-              {rows.length > 0 && !columnError && (
+              {plano && !columnError && (
                 <div className="space-y-2">
                   <div className="rounded-xl border border-gray-200 dark:border-gray-700 bg-slate-50/60 dark:bg-gray-900/30 p-4 text-sm text-gray-700 dark:text-gray-200">
-                    <strong className="text-gray-900 dark:text-gray-100">{validRows.length}</strong> exame
-                    {validRows.length !== 1 ? 's' : ''} pronto{validRows.length !== 1 ? 's' : ''} para importar
-                    {invalidRows.length > 0 && (
-                      <>
-                        {' · '}
-                        <span className="text-amber-600 dark:text-amber-400">
-                          {invalidRows.length} linha{invalidRows.length !== 1 ? 's' : ''} ignorada
-                          {invalidRows.length !== 1 ? 's' : ''}
-                        </span>
-                      </>
-                    )}
+                    <strong className="text-gray-900 dark:text-gray-100">{plano.novos.length}</strong>{' '}
+                    {plano.novos.length === 1 ? 'novo' : 'novos'}
+                    {' · '}
+                    <strong className="text-gray-900 dark:text-gray-100">{plano.atualizados.length}</strong>{' '}
+                    {plano.atualizados.length === 1 ? 'atualizado' : 'atualizados'}
+                    {' · '}
+                    <strong className="text-gray-900 dark:text-gray-100">{plano.semMudanca.length}</strong> sem mudança
+                    {' · '}
+                    <span className={plano.ignorados.length > 0 ? 'text-amber-600 dark:text-amber-400' : ''}>
+                      <strong>{plano.ignorados.length}</strong> {plano.ignorados.length === 1 ? 'ignorado' : 'ignorados'}
+                    </span>
                   </div>
-                  {invalidRows.length > 0 && (
+                  {plano.ignorados.length > 0 && (
                     <ul className="text-xs text-amber-700 dark:text-amber-400 space-y-1 max-h-24 overflow-y-auto">
-                      {invalidRows.slice(0, 10).map(r => (
-                        <li key={r.row}>Linha {r.row}: {r.error}</li>
+                      {plano.ignorados.slice(0, 10).map(r => (
+                        <li key={r.row}>Linha {r.row}: {r.motivo}</li>
                       ))}
-                      {invalidRows.length > 10 && <li>e mais {invalidRows.length - 10}…</li>}
+                      {plano.ignorados.length > 10 && <li>e mais {plano.ignorados.length - 10}…</li>}
                     </ul>
                   )}
                 </div>
@@ -299,12 +275,12 @@ const ExamImportModal: React.FC<ExamImportModalProps> = ({ open, onClose, onImpo
           {done === null && (
             <button
               type="button"
-              disabled={validRows.length === 0 || importing}
+              disabled={aGravar === 0 || importing}
               onClick={handleImport}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-gradient-to-r from-blue-500 to-blue-600 hover:from-blue-600 hover:to-blue-700 shadow-md shadow-blue-500/25 active:scale-[.98] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Upload className="w-4 h-4" />
-              {importing ? 'Importando…' : `Importar ${validRows.length} exame${validRows.length !== 1 ? 's' : ''}`}
+              {importing ? 'Importando…' : `Importar ${plural(aGravar, 'exame', 'exames')}`}
             </button>
           )}
         </div>

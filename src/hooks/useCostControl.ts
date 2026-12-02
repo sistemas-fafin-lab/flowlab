@@ -4,6 +4,7 @@ import type {
   LinhaPlanoImportacao,
   PlanoImportacao,
 } from '../components/CostControl/domain/importacaoFontesPagadoras';
+import type { PlanoImportacaoExames } from '../components/CostControl/domain/importacaoExames';
 import { chaveExclusaoExame } from '../components/CostControl/domain/busca';
 import { exameComMesmoVinculoAplis } from '../components/CostControl/domain/vinculoAplis';
 
@@ -34,6 +35,11 @@ export interface Exam {
   // Exame de uso interno (migration 20261127120000): só aparece na Tabela
   // Colaborador; fica fora do Gerador particular e da Tabela Particular.
   usoInterno: boolean;
+}
+
+export interface ResultadoImportacaoExames {
+  criados: number;
+  atualizados: number;
 }
 
 export interface Payor {
@@ -112,7 +118,7 @@ export interface UseCostControlReturn {
   addExam: (data: Omit<Exam, 'id'>) => Promise<void>;
   updateExam: (id: string, data: Partial<Omit<Exam, 'id'>>) => Promise<void>;
   deleteExam: (id: string) => Promise<void>;
-  importExams: (rows: Omit<Exam, 'id'>[]) => Promise<number>;
+  importExams: (plano: PlanoImportacaoExames) => Promise<ResultadoImportacaoExames>;
   updatePayorAtendido: (id: string, atendido: boolean) => Promise<void>;
   updatePayorElegivelDescontoParticular: (id: string, elegivel: boolean) => Promise<void>;
   updatePayor: (id: string, data: PayorEditData) => Promise<void>;
@@ -381,17 +387,57 @@ export const useCostControl = (): UseCostControlReturn => {
     setExams(prev => prev.filter(e => e.id !== id));
   }, []);
 
-  const importExams = useCallback(async (rows: Omit<Exam, 'id'>[]) => {
-    if (rows.length === 0) return 0;
-    const { data: inserted, error } = await supabase
-      .from('custo_exames')
-      .insert(rows.map(toExamPayload))
-      .select();
+  // Grava o plano de planejarImportacaoExames (o mesmo da prévia): insere os
+  // exames novos e atualiza, nos existentes (mesmo código + TUSS), só os
+  // campos que mudaram. O estado local acompanha cada passo gravado, pra uma
+  // falha no meio não deixar a tela diferente do banco.
+  const importExams = useCallback(async (plano: PlanoImportacaoExames) => {
+    let criados = 0;
+    if (plano.novos.length > 0) {
+      const { data: inserted, error } = await supabase
+        .from('custo_exames')
+        .insert(plano.novos.map(n => toExamPayload(n.data)))
+        .select();
 
-    if (error) throw error;
-    const mapped = (inserted || []).map(mapExamRow);
-    setExams(prev => [...mapped, ...prev]);
-    return mapped.length;
+      if (error) throw error;
+      const mapped = (inserted || []).map(mapExamRow);
+      setExams(prev => [...mapped, ...prev]);
+      criados = mapped.length;
+    }
+
+    let atualizados = 0;
+    const LOTE = 20;
+    for (let i = 0; i < plano.atualizados.length; i += LOTE) {
+      const lote = plano.atualizados.slice(i, i + LOTE);
+      // allSettled: uma falha no lote não pode esconder da tela os updates
+      // do mesmo lote que já foram gravados.
+      const resultados = await Promise.allSettled(
+        lote.map(async ({ id, mudancas }) => {
+          const { data: updated, error } = await supabase
+            .from('custo_exames')
+            .update(toExamPayload(mudancas))
+            .eq('id', id)
+            .select()
+            .single();
+          if (error) throw error;
+          return mapExamRow(updated);
+        })
+      );
+      const gravados = resultados.flatMap(r => (r.status === 'fulfilled' ? [r.value] : []));
+      const porId = new Map(gravados.map(e => [e.id, e]));
+      setExams(prev => prev.map(e => porId.get(e.id) ?? e));
+      atualizados += gravados.length;
+
+      const falha = resultados.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (falha) {
+        const motivo = falha.reason instanceof Error ? falha.reason.message : String(falha.reason?.message ?? falha.reason);
+        throw new Error(
+          `Importação interrompida: ${criados} criado(s) e ${atualizados} atualizado(s) foram gravados antes do erro. ${motivo}`
+        );
+      }
+    }
+
+    return { criados, atualizados };
   }, []);
 
   const updatePayorAtendido = useCallback(async (id: string, atendido: boolean) => {

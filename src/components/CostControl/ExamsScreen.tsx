@@ -12,7 +12,8 @@ import {
   BarChart3,
   Link2,
 } from 'lucide-react';
-import { Exam, formatBRL } from '../../hooks/useCostControl';
+import { Exam, formatBRL, type ResultadoImportacaoExames } from '../../hooks/useCostControl';
+import type { PlanoImportacaoExames } from './domain/importacaoExames';
 import { useCobrancasTestesAplis } from '../../hooks/useCobrancasTestesAplis';
 import { useNotification } from '../../hooks/useNotification';
 import { useDialog } from '../../hooks/useDialog';
@@ -36,7 +37,7 @@ interface ExamsScreenProps {
   addExam: (data: Omit<Exam, 'id'>) => Promise<void>;
   updateExam: (id: string, data: Partial<Omit<Exam, 'id'>>) => Promise<void>;
   deleteExam: (id: string) => Promise<void>;
-  importExams: (rows: Omit<Exam, 'id'>[]) => Promise<number>;
+  importExams: (plano: PlanoImportacaoExames) => Promise<ResultadoImportacaoExames>;
 }
 
 // O catálogo passa de 500 exames — sem paginação a tabela renderizava tudo de
@@ -419,6 +420,7 @@ const ExamsScreen: React.FC<ExamsScreenProps> = ({ exams, addExam, updateExam, d
       />
       <ExamImportModal
         open={importModalOpen}
+        exams={exams}
         onClose={() => setImportModalOpen(false)}
         onImport={importExams}
       />
