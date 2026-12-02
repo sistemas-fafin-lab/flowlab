@@ -276,16 +276,36 @@ const NovoColaboradorFields: React.FC<{
         </div>
       </div>
 
-      <div>
-        <label className={labelClass}>Atribuições no apLIS *</label>
-        <textarea
-          value={value.atribuicoesAplis}
-          onChange={(e) => onChange('atribuicoesAplis', e.target.value)}
-          rows={4}
-          className={`${FIELD_CLASS} resize-none min-h-[120px]`}
-          placeholder="Uma breve descrição das tarefas do novo colaborador ou as permissões necessárias"
-        />
-        <FieldError message={erros.atribuicoesAplis} />
+      <div className="space-y-4">
+        <div>
+          <label htmlFor="novo-colaborador-modelo-aplis" className={labelClass}>Copiar as permissões do apLIS de *</label>
+          <input
+            id="novo-colaborador-modelo-aplis"
+            type="text"
+            value={value.modeloAplis}
+            onChange={(e) => onChange('modeloAplis', e.target.value)}
+            className={FIELD_CLASS}
+            placeholder="Nome de quem já tem o acesso que ele vai precisar"
+          />
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            A TI copia para o novo colaborador o acesso dessa pessoa no apLIS.
+          </p>
+          <FieldError message={erros.modeloAplis} />
+        </div>
+
+        <div>
+          <label htmlFor="novo-colaborador-ressalvas-aplis" className={labelClass}>
+            Ressalvas no apLIS <span className="font-normal text-slate-400 dark:text-slate-500">(opcional)</span>
+          </label>
+          <textarea
+            id="novo-colaborador-ressalvas-aplis"
+            value={value.ressalvasAplis}
+            onChange={(e) => onChange('ressalvasAplis', e.target.value)}
+            rows={2}
+            className={`${FIELD_CLASS} resize-none`}
+            placeholder="Ex.: não dar a permissão de liberar laudo; dar também acesso ao Faturamento"
+          />
+        </div>
       </div>
 
       <label className="flex items-start gap-3 cursor-pointer">

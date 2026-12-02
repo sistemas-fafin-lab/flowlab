@@ -17,7 +17,10 @@ export interface NovoColaboradorForm {
   setor: Department | 'OUTRO' | '';
   setorOutro: string;
   cargo: string;
-  atribuicoesAplis: string;
+  /** Colaborador cujas permissões no apLIS a TI copia para o novo (nome ou login). */
+  modeloAplis: string;
+  /** Opcional: o que NÃO dar do modelo, ou o que dar a mais. */
+  ressalvasAplis: string;
   caixaEmailPropria: boolean;
 }
 
@@ -30,7 +33,8 @@ export const NOVO_COLABORADOR_VAZIO: NovoColaboradorForm = {
   setor: '',
   setorOutro: '',
   cargo: '',
-  atribuicoesAplis: '',
+  modeloAplis: '',
+  ressalvasAplis: '',
   caixaEmailPropria: false,
 };
 
@@ -46,7 +50,7 @@ export function validarNovoColaborador(form: NovoColaboradorForm): NovoColaborad
   if (!form.setor) erros.setor = 'Selecione o setor.';
   else if (form.setor === 'OUTRO' && !form.setorOutro.trim()) erros.setorOutro = 'Informe o setor.';
   if (!form.cargo.trim()) erros.cargo = 'Informe o cargo/função.';
-  if (!form.atribuicoesAplis.trim()) erros.atribuicoesAplis = 'Descreva as atribuições no apLIS.';
+  if (!form.modeloAplis.trim()) erros.modeloAplis = 'Informe o colaborador de quem copiar as permissões no apLIS.';
   return erros;
 }
 
@@ -69,7 +73,8 @@ export function montarDescricaoNovoColaborador(form: NovoColaboradorForm): strin
     `Cargo/função: ${form.cargo.trim()}`,
     `Caixa de e-mail própria: ${form.caixaEmailPropria ? 'Sim' : 'Não (alias do setor)'}`,
     '',
-    'Atribuições no apLIS:',
-    form.atribuicoesAplis.trim(),
+    'Acesso no apLIS:',
+    `Copiar as permissões de: ${form.modeloAplis.trim()}`,
+    `Ressalvas: ${form.ressalvasAplis.trim() || 'Nenhuma'}`,
   ].join('\n');
 }
