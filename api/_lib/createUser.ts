@@ -332,6 +332,37 @@ export async function createUserFlow(
     return { status: 400, payload: { success: false, error: 'CPF inválido.' } };
   }
 
+  // ── 2b. O cargo cabe em quem cadastra? ──────────────────────────────────────
+  // A conta é gravada com a chave de serviço, então a trava do banco
+  // (perm_protege_perfil: trocar cargo exige canManageRoles) não vale aqui. Sem
+  // canManageRoles, o cargo do usuário novo só pode ter permissões que quem
+  // cadastra já tem; senão canManageUsers bastava para criar um Administrador.
+  if (customRoleId !== SOLICITANTE_ROLE_ID) {
+    const { data: cargo, error: cargoErr } = await supabase
+      .from('custom_roles')
+      .select('permissions')
+      .eq('id', customRoleId)
+      .maybeSingle();
+    if (cargoErr) {
+      console.error('[createUser] Erro ao ler o cargo:', cargoErr.message);
+      return { status: 500, payload: { success: false, error: 'Erro ao conferir o cargo escolhido.' } };
+    }
+    if (!cargo) {
+      return { status: 400, payload: { success: false, error: 'Cargo inexistente.' } };
+    }
+    const permissoesDoCargo: string[] = Array.isArray(cargo.permissions) ? cargo.permissions : [];
+    const acimaDoChamador = permissoesDoCargo.filter((p) => !callerPermissions.includes(p));
+    if (acimaDoChamador.length > 0 && !callerPermissions.includes('canManageRoles')) {
+      return {
+        status: 403,
+        payload: {
+          success: false,
+          error: 'Este cargo tem permissões que você não tem. Escolha outro cargo ou peça a quem gerencia cargos.',
+        },
+      };
+    }
+  }
+
   // ── 3. CPF já vinculado a outro perfil? ─────────────────────────────────────
   // user_profiles.cpf é UNIQUE (20250525130000_user_whitelist.sql). Sem esta
   // checagem a conta no Auth é criada primeiro e só depois o perfil leva 23505 —
