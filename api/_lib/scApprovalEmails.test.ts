@@ -108,3 +108,19 @@ describe('buildScRejectedEmail', () => {
     expect(buildScRejectedEmail(rejeitada, requester, paulo, BASE_URL)).toBeNull();
   });
 });
+
+// Auditoria de segurança de 02/12/2026, S-19: a quantidade vem do jsonb `items`, gravado
+// pelo cliente, e ia crua para o e-mail do aprovador.
+describe('e-mails de SC: quantidade sem HTML injetado', () => {
+  it('escapa a quantidade vinda do jsonb de itens', () => {
+    const injetada: ScEmailRow = {
+      ...sc,
+      items: [{ productId: null, productName: 'Luva', quantity: '<img src=x onerror=alert(1)>' as unknown as number }],
+    };
+
+    const email = buildScAwaitingApprovalEmail(injetada, paulo, BASE_URL);
+
+    expect(email?.variables.items_list_html).not.toContain('<img');
+    expect(email?.variables.items_list_html).toContain('Quantidade: &lt;img');
+  });
+});

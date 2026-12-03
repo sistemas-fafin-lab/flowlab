@@ -145,3 +145,19 @@ describe('parseRecipientList', () => {
     expect(parseRecipientList('  ')).toEqual([]);
   });
 });
+
+// Auditoria de segurança de 02/12/2026, S-19: `items` é jsonb gravado pelo cliente, então
+// a quantidade pode chegar como texto com HTML e ia crua para o e-mail do estoque.
+describe('buildRequestCreatedEmailVariables: quantidade sem HTML injetado', () => {
+  it('escapa a quantidade vinda do jsonb de itens', () => {
+    const injetada = {
+      ...smSemFornecedor,
+      items: [{ productId: 'p-luva', productName: 'Luva', quantity: '<a href="https://mal.example">Clique</a>' as unknown as number }],
+    };
+
+    const v = buildRequestCreatedEmailVariables(injetada, estoque, ACTION_URL);
+
+    expect(v.items_list_html).not.toContain('<a href');
+    expect(v.items_list_html).toContain('Quantidade: &lt;a href=');
+  });
+});
