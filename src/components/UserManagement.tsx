@@ -82,6 +82,12 @@ const UserManagement: React.FC = () => {
 
   // ─── Custom roles state ─────────────────────────────────────────────────────
   const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
+  // Cadastro: sem Gerenciar cargos, só cargos sem permissão acima das de quem cadastra
+  // (a rota /api/users/create aplica a mesma regra).
+  const minhasPermissoes = userProfile?.permissions || [];
+  const cargosQuePodeDar = hasPermission(minhasPermissoes, 'canManageRoles')
+    ? customRoles
+    : customRoles.filter((cargo) => (cargo.permissions || []).every((p) => minhasPermissoes.includes(p)));
   const [loadingRoles, setLoadingRoles] = useState(true);
   const [showRoleForm, setShowRoleForm] = useState(false);
   const [editingRole, setEditingRole] = useState<CustomRole | null>(null);
@@ -757,7 +763,7 @@ const UserManagement: React.FC = () => {
 
       {showNewUserForm && (
         <NewUserForm
-          customRoles={customRoles}
+          customRoles={cargosQuePodeDar}
           onClose={() => setShowNewUserForm(false)}
           onCreated={handleUserCreated}
         />

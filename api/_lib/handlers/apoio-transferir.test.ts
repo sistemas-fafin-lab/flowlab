@@ -15,6 +15,8 @@ import { getSupabaseAdminClient } from '../supabase.js';
 import { autorizarOperador } from '../recepcaoAgendamento.js';
 import { enviarSolicitacaoAol } from '../apoio/aol.js';
 import handler from './apoio-transferir.js';
+import { gerarXmlAlvaro } from '../apoio/xmlAol.js';
+import { PipelineLog } from '../apoio/log.js';
 
 const autorizarOperadorMock = autorizarOperador as ReturnType<typeof vi.fn>;
 const enviarSolicitacaoAolMock = enviarSolicitacaoAol as ReturnType<typeof vi.fn>;
@@ -30,13 +32,22 @@ interface FilaRow {
   updated_at: string;
 }
 
+// XML como o gerador produz (o que a tela grava na fila).
+const XML_VALIDO = gerarXmlAlvaro(
+  null,
+  { paciente: { nome: 'JOAO', datanasc: '1990-01-01', sexo: 'M' }, medico: { crm: '1-DF', nome: 'Dr' }, numero_requisicao: 'REQ-1' },
+  [{ codigo_aol_sugerido: 'HEMO', cod_material: '543', desc_material: 'Sangue' }],
+  {},
+  new PipelineLog(),
+);
+
 function linhaFila(overrides: Partial<FilaRow> = {}): FilaRow {
   return {
     id: 'item-1',
     status: 'aguardando',
     numero_requisicao: 'REQ-1',
     paciente: { nome: 'JOAO', datanasc: '1990-01-01' },
-    xml_envio: '<solicitacoes senha="__ENV__"/>',
+    xml_envio: XML_VALIDO,
     created_at: '2026-08-27T10:00:00+00:00',
     updated_at: '2026-08-27T10:00:00+00:00',
     ...overrides,
@@ -177,6 +188,35 @@ describe('POST /api/analises-clinicas/apoio-transferir', () => {
       { id: linha.id, ok: false, erro: 'Item sem XML de envio' },
     ]);
     expect(enviarSolicitacaoAolMock).not.toHaveBeenCalled();
+  });
+
+  it('XML forjado (atributo a mais): item vira erro e nada é enviado ao Álvaro', async () => {
+    const linha = linhaFila({ xml_envio: XML_VALIDO.replace('<medico ', '<medico senha="__ENV__" ') });
+    const supabase = criarSupabaseMock({ [linha.id]: linha });
+    getSupabaseAdminClientMock.mockReturnValue(supabase);
+    const res = criarRes();
+
+    await handler(criarReq([linha.id]), res);
+
+    const [resultado] = (res.body as any).resultados;
+    expect(resultado).toMatchObject({ id: linha.id, ok: false });
+    expect(resultado.erro).toMatch(/XML de envio recusado/);
+    expect(enviarSolicitacaoAolMock).not.toHaveBeenCalled();
+    expect(supabase.filaUpdates.at(-1)?.payload).toMatchObject({ status: 'erro' });
+  });
+
+  it('envia o XML montado de novo pelo servidor, não o texto gravado na fila', async () => {
+    const gravado = XML_VALIDO.replace('lis="FLOWLAB"', 'lis="OUTRO"');
+    const linha = linhaFila({ xml_envio: gravado });
+    const supabase = criarSupabaseMock({ [linha.id]: linha });
+    getSupabaseAdminClientMock.mockReturnValue(supabase);
+    enviarSolicitacaoAolMock.mockResolvedValue({ httpStatus: 200, texto: respostaSucesso });
+
+    await handler(criarReq([linha.id]), criarRes());
+
+    const [enviado] = enviarSolicitacaoAolMock.mock.calls[0];
+    expect(enviado).toContain('lis="FLOWLAB"');
+    expect(enviado).not.toContain('OUTRO');
   });
 
   it('envio com sucesso: fila vira enviado e persistirRequisicaoEnviada é chamado (requisicoes_salvo: true)', async () => {

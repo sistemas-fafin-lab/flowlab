@@ -7,7 +7,9 @@
  * serve para mandar e-mail arbitrário.
  *
  * Autorização: `Authorization: Bearer <access_token>` da SESSÃO do usuário. Não
- * exige permissão específica — qualquer usuário logado pode criar solicitação.
+ * exige permissão específica — qualquer usuário logado pode criar solicitação —,
+ * mas só quem criou (`requested_by_user_id`) dispara, e só nos primeiros minutos
+ * depois da criação (auditoria de segurança de 02/12/2026, S-19).
  *
  * Variáveis de ambiente:
  *   REQUESTS_STOCK_ALERT_TO → e-mail(s) do estoque, separados por vírgula
@@ -29,6 +31,9 @@ import {
 
 const TEMPLATE_SLUG = 'purchase_request_created';
 const ACTION_URL = buildRequestsUrl(APP_BASE_URL, 'pending');
+
+/** O SPA chama a rota logo depois do insert; a folga cobre relógio e rede lentos. */
+const JANELA_AVISO_MS = 10 * 60_000;
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'POST') {
@@ -68,12 +73,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     const { data: request, error: requestErr } = await supabase
       .from('requests')
-      .select('type, items, reason, priority, requested_by, request_date, department, supplier_name')
+      .select('type, items, reason, priority, requested_by, request_date, department, supplier_name, requested_by_user_id, created_at')
       .eq('id', id)
       .maybeSingle();
     if (requestErr) throw requestErr;
     if (!request) {
       res.status(404).json({ success: false, error: 'Solicitação não encontrada.' });
+      return;
+    }
+
+    // Só quem criou, logo depois de criar (S-19): sem isso, qualquer usuário logado
+    // reenviava o e-mail de qualquer solicitação ao estoque, quantas vezes quisesse.
+    const dono = request as { requested_by_user_id: string | null; created_at: string | null };
+    if (dono.requested_by_user_id !== caller.user.id) {
+      res.status(403).json({ success: false, error: 'Só quem criou a solicitação avisa o estoque.' });
+      return;
+    }
+    const criadaEm = dono.created_at ? Date.parse(dono.created_at) : NaN;
+    if (!Number.isFinite(criadaEm) || Date.now() - criadaEm > JANELA_AVISO_MS) {
+      res.status(409).json({ success: false, error: 'O aviso ao estoque só sai logo depois da criação.' });
       return;
     }
 

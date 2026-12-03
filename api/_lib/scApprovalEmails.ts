@@ -49,7 +49,7 @@ const commonVariables = (row: ScEmailRow): Record<string, string> => {
       .map(
         (item) =>
           `<li style="margin:0 0 8px 0;"><strong style="color:#1a1a2e;">${escapeHtml(item.productName)}</strong>`
-          + `<br /><span style="font-size:13px;color:#6b7280;">Quantidade: ${item.quantity}</span></li>`,
+          + `<br /><span style="font-size:13px;color:#6b7280;">Quantidade: ${escapeHtml(String(item.quantity ?? ''))}</span></li>`,
       )
       .join(''),
   };

@@ -3,7 +3,9 @@
 // recalculadas do LIS a cada chamada (nunca persistidas — design.md D3 da
 // Etapa 5, ver cabeçalho de src/modules/qualidade/ihq.ts). Candidatas: outras
 // requisições do MESMO paciente numa janela ao redor de `dtaAdmissao`, que já
-// têm peça (bloco) disponível (`buscarCandidatasVinculoIhqLis`).
+// têm peça (bloco) disponível (`buscarCandidatasVinculoIhqLis`). O código e a
+// data vêm da linha de `qa_ihq_solicitacoes` indicada por `id`, lida com a sessão
+// do usuário; `codRequisicaoIhq`/`dtaAdmissao` do corpo são ignorados (S-15).
 
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
@@ -14,7 +16,7 @@ import {
   buscarNomesPacientesPorRequisicoesLis,
   ehErroConsulta,
 } from '../qualidade/bdLabQualidade.js';
-import { getSupabaseAdminClient } from '../supabase.js';
+import { getSupabaseAdminClient, getSupabaseUserClient } from '../supabase.js';
 
 const JANELA_VINCULO_DIAS_PADRAO = 30;
 
@@ -43,21 +45,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
-  const erroAuth = await autorizarQualidade(tokenDoHeader(req.headers.authorization), 'canViewQualidade');
+  const token = tokenDoHeader(req.headers.authorization);
+  const erroAuth = await autorizarQualidade(token, 'canViewQualidade');
   if (erroAuth) {
     res.status(erroAuth.status).json(erroAuth.payload);
     return;
   }
 
   const corpo = req.body as CorpoBuscarDetalhe;
-  const dtaAdmissao = typeof corpo?.dtaAdmissao === 'string' ? corpo.dtaAdmissao : null;
-  const codRequisicaoIhq = typeof corpo?.codRequisicaoIhq === 'string' ? corpo.codRequisicaoIhq : null;
-  if (!dtaAdmissao || !codRequisicaoIhq) {
-    res.status(400).json({ success: false, error: 'Informe "dtaAdmissao" e "codRequisicaoIhq".' });
+  const id = typeof corpo?.id === 'string' && corpo.id ? corpo.id : null;
+  if (!id) {
+    res.status(400).json({ success: false, error: 'Informe "id" da solicitação de IHQ.' });
     return;
   }
 
   try {
+    // Código e data saem da própria solicitação, não do corpo (S-15): sem isso, qualquer
+    // código do LIS devolvia o nome do paciente e as requisições dele.
+    const { data: solicitacao, error: erroSolicitacao } = await getSupabaseUserClient(token as string)
+      .from('qa_ihq_solicitacoes')
+      .select('cod_requisicao_ihq, dta_admissao')
+      .eq('id', id)
+      .maybeSingle();
+    if (erroSolicitacao) {
+      console.error('[qualidade/buscar-detalhe-ihq] erro ao ler qa_ihq_solicitacoes:', erroSolicitacao.message);
+      res.status(502).json({ success: false, error: 'Falha ao ler a solicitação de IHQ.' });
+      return;
+    }
+    const linha = solicitacao as { cod_requisicao_ihq: string | null; dta_admissao: string | null } | null;
+    if (!linha) {
+      res.status(404).json({ success: false, error: 'Solicitação de IHQ não encontrada.' });
+      return;
+    }
+    const codRequisicaoIhq = linha.cod_requisicao_ihq;
+    const dtaAdmissao = linha.dta_admissao;
+    if (!codRequisicaoIhq || !dtaAdmissao) {
+      res.status(400).json({ success: false, error: 'A solicitação de IHQ não tem código ou data de admissão.' });
+      return;
+    }
+
     const supabase = getSupabaseAdminClient();
 
     const [resultadoNome, resultadoPaciente, janelaDias] = await Promise.all([

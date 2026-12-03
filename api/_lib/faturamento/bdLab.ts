@@ -325,7 +325,7 @@ export async function comConexao<T>(
       if (caiu && tentativa === 1) continue;
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[faturamento/bdLab] ${rotulo}: ${msg}`);
-      return { erro: { status: 502, mensagem: `Não foi possível consultar o banco do laboratório: ${msg}` } };
+      return { erro: { status: 502, mensagem: 'Não foi possível consultar o banco do laboratório.' } };
     }
   }
 }
@@ -4287,6 +4287,8 @@ export interface ArquivoImagemRequisicaoLegado {
   bytes: Buffer | null;
   extensao: string | null;
   nomeArquivo: string;
+  /** Requisição dona da imagem: a rota confere se ela está na foto de glosas (S-12). */
+  idRequisicao: number;
 }
 
 export type BuscarImagemRequisicaoLegadoResultado =
@@ -4294,7 +4296,7 @@ export type BuscarImagemRequisicaoLegadoResultado =
   | { erro: { status: number; mensagem: string } };
 
 const SQL_ARQUIVO_IMAGEM_REQUISICAO = `
-  SELECT Img, ExtArquivo, NomArquivo
+  SELECT Img, ExtArquivo, NomArquivo, IdRequisicao
     FROM requisicaoimagem
    WHERE IdRequisicaoImagem = ? AND Inativo = 0`;
 
@@ -4314,6 +4316,7 @@ export async function buscarImagemRequisicaoLegado(
         bytes: (linha.Img as Buffer | null) ?? null,
         extensao: texto(linha.ExtArquivo),
         nomeArquivo: texto(linha.NomArquivo) ?? `imagem-${idRequisicaoImagem}`,
+        idRequisicao: numero(linha.IdRequisicao),
       },
     };
   });
