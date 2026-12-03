@@ -2857,18 +2857,21 @@ function chaveParticularesPendentes(params: ListarParticularesPendentesParams): 
   return `particularesPendentes|${params.desde ?? ''}|${params.ate ?? ''}|${params.pagina ?? ''}|${params.tamanho ?? ''}|${(params.idsClinicasSemNf ?? []).join('.')}|${params.incluirSemNf ? 1 : 0}`;
 }
 
-// `r.Lote IS NULL OR (l.IdRPS IS NULL AND l.Status IN STATUS_PENDENCIA)` cobre os
-// dois formatos de "sem NF" do particular: nunca entrou em lote, ou entrou mas o
-// lote não tem RPS/NF ainda E ainda está num status que pode virar NF. O filtro de
-// status é o MESMO `STATUS_PENDENCIA` de `listarLotesPendentes` acima, pelo mesmo
-// motivo: verificado no banco que 344 dos 756 particulares que entram em lote têm
-// lote Status=4 (Recebido) sem IdRPS — é o achado do design doc de
-// `listarLotesPendentes` (NF emitida fora do apLIS, nunca religada), não uma
-// pendência real. Sem esse filtro, lote Recebido/Cancelado/Prejuízo entraria
-// como falso positivo.
+// O particular recebe NF por REQUISIÇÃO (`fatrpsrequisicao`), nunca pelo lote:
+// `fatlote.IdRPS` vem nulo em todos os lotes de particular (conferido em
+// 03/12/2026). Por isso quem decide "já tem NF" é o `NOT EXISTS` abaixo, e o
+// status do lote não entra na regra, com uma exceção: lote Cancelado (5), que
+// não vira cobrança.
 //
-// O `NOT EXISTS` cobre o caso raro (ver design doc de `listarLotesPendentes`) de
-// a requisição já ter um RPS/NFe individual lançado fora do fluxo de lote —
+// Até 03/12/2026 a regra exigia lote em `STATUS_PENDENCIA`, o que tirava os
+// lotes 4 Recebido: a premissa (agosto) era "lote Recebido sem IdRPS = NF
+// emitida fora do apLIS". Mas os lotes de particular passam normalmente para
+// Recebido, e ~95% das requisições deles têm RPS individual; as que não têm
+// são pendência real (caso confirmado pelo faturamento: lotes 7111 e 7331,
+// out/2026). O histórico antigo (2020–2025) sem RPS também volta, por decisão
+// do usuário.
+//
+// O `NOT EXISTS` procura o RPS/NFe da própria requisição —
 // `rps.DataCancelamento IS NULL` porque um RPS cancelado não é "já cobrado".
 //
 // Não há exigência de laudo liberado (issue 19), só o corte dos status
@@ -2876,9 +2879,12 @@ function chaveParticularesPendentes(params: ListarParticularesPendentesParams): 
 //
 // Dividida em base + corte de status para o resumo `naoFaturaveis` contar as
 // requisições não faturáveis com o MESMO recorte da lista.
+/** STLOT 5 — Cancelado. */
+const STATUS_LOTE_CANCELADO = 5;
+
 const SQL_PARTICULARES_BASE_WHERE = `
   r.IdFontePagadora = ${ID_FONTE_PAGADORA_PARTICULAR}
-  AND (r.Lote IS NULL OR (l.IdRPS IS NULL AND l.Status IN (${STATUS_PENDENCIA.join(', ')})))
+  AND (r.Lote IS NULL OR l.IdLote IS NULL OR (l.IdRPS IS NULL AND l.Status <> ${STATUS_LOTE_CANCELADO}))
   AND EXISTS (SELECT 1 FROM fatrequisicaoprocedimento f WHERE f.IdRequisicao = r.IdRequisicao)
   AND NOT EXISTS (
     SELECT 1 FROM fatrpsrequisicao frr JOIN fatrps rps ON rps.IdRPS = frr.IdRps
@@ -4334,8 +4340,6 @@ export async function buscarImagemRequisicaoLegado(
 export type LinhasFaturadasResultado =
   | { linhas: LinhaFaturada[]; dadoAte: string | null }
   | { erro: { status: number; mensagem: string } };
-
-const STATUS_LOTE_CANCELADO = 5;
 
 const cacheLinhasFaturadas = new Map<string, EntradaCache<LinhasFaturadasResultado>>();
 
