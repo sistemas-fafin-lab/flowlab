@@ -2,7 +2,8 @@
  * API Route: POST /api/analises-clinicas/apoio-transferir
  *
  * ENVIA as requisições da fila (ac_apoio_fila) ao Álvaro — port do /transferir do
- * envio_alvaro. Para cada id: marca 'enviando', injeta as credenciais AOL no XML
+ * envio_alvaro. Para cada id: confere o XML gravado e o monta de novo no servidor
+ * (S-14: o navegador grava a fila), marca 'enviando', injeta as credenciais AOL
  * (server-side), faz o PUT, avalia HTTP + regras de negócio da resposta e grava o
  * desfecho ('enviado' ou 'erro'). Em sucesso, upserta ac_apoio_requisicoes
  * (codigo_lis → idAlvaro) — o elo para buscar o laudo depois.
@@ -23,7 +24,7 @@ import { getSupabaseAdminClient } from '../supabase.js';
 import { autorizarOperador } from '../recepcaoAgendamento.js';
 import { describeError } from '../errors.js';
 import { enviarSolicitacaoAol } from '../apoio/aol.js';
-import { avaliarRespostaAol, extrairIdAlvaro, extrairDadosXmlEnvio } from '../apoio/xmlAol.js';
+import { avaliarRespostaAol, extrairIdAlvaro, extrairDadosXmlEnvio, reconstruirXmlEnvio } from '../apoio/xmlAol.js';
 
 interface ItemFila {
   id: string;
@@ -100,9 +101,20 @@ async function enviarItem(supabase: SupabaseClient, itemId: string): Promise<Res
     return { id: itemId, ok: false, erro: 'Item sem XML de envio' };
   }
 
-  await supabase.from('ac_apoio_fila').update({ status: 'enviando' }).eq('id', itemId);
+  // xml_envio é gravado pelo navegador: nunca vai ao Álvaro como está. O servidor
+  // confere a forma e monta o XML de novo (S-14); fora do formato, o item vira erro.
+  const conferido = reconstruirXmlEnvio(item.xml_envio);
+  if ('erro' in conferido) {
+    await supabase.from('ac_apoio_fila').update({ status: 'erro', erro_mensagem: conferido.erro }).eq('id', itemId);
+    return { id: itemId, ok: false, erro: conferido.erro };
+  }
+  const xmlEnvio = conferido.xml;
+  item.xml_envio = xmlEnvio; // o que vai, e o que persistirRequisicaoEnviada lê
 
-  const { httpStatus, texto } = await enviarSolicitacaoAol(item.xml_envio);
+  // Grava o XML que de fato vai (com senha/chave ainda em placeholder).
+  await supabase.from('ac_apoio_fila').update({ status: 'enviando', xml_envio: xmlEnvio }).eq('id', itemId);
+
+  const { httpStatus, texto } = await enviarSolicitacaoAol(xmlEnvio);
   const { ok: okRegra, erro: erroRegra } = avaliarRespostaAol(texto, httpStatus);
   const okFinal = httpStatus >= 200 && httpStatus < 300 && okRegra;
 
