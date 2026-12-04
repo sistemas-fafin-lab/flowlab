@@ -20,7 +20,13 @@ import {
   type RespostaSalvar,
   type ResumoModelo,
 } from './usuario.js';
-import { consultarModeloELogin, type ErroBanco } from './usuarioModelo.js';
+import {
+  consultarContatos,
+  consultarModeloELogin,
+  type BuscaContato,
+  type ErroBanco,
+  type UsuarioAplisEncontrado,
+} from './usuarioModelo.js';
 import {
   AuditoriaIndisponivel,
   TentativaAnterior,
@@ -44,6 +50,11 @@ export interface DependenciasAplis {
   ): Promise<void>;
   comSessao<T>(fn: (s: SessaoAplisSite) => Promise<T>): Promise<T>;
   salvar(s: SessaoAplisSite, corpo: [string, string][]): Promise<RespostaSalvar>;
+  /**
+   * Quem do backup casa com login, CPF, e-mail ou nome (só leitura). Opcional: sem ela a busca de duplicados
+   * simplesmente não acontece, nunca vira recusa.
+   */
+  buscarContatos?(busca: BuscaContato): Promise<UsuarioAplisEncontrado[] | ErroBanco>;
 }
 
 // Usa a conta do apLIS do Flow (APLIS_USUARIO/APLIS_SENHA). Ela precisa ter as permissões apl_cad_usuario e
@@ -56,6 +67,7 @@ export const dependenciasPadrao: DependenciasAplis = {
   registrarDesfecho: (id, resultado, extras) => registrarDesfecho(id, resultado, extras),
   comSessao: (fn) => SessaoAplisSite.com(fn),
   salvar: salvarUsuarioAplis,
+  buscarContatos: consultarContatos,
 };
 
 export interface PedidoAplis {

@@ -4,7 +4,7 @@ Quem tem `canManageUsers` cadastra o colaborador em **Usuários > Novo Usuário*
 
 O LabPoints não tem mais tela de auto-cadastro, e esta passa a ser a única forma de nascer uma conta lá **depois que o cadastro público for desligado no painel do Supabase do LabPoints** (passo manual, não versionado: até lá a API de cadastro do Supabase continua aberta). O contrato do outro lado e as pendências conhecidas estão em `labpoints/docs/INTEGRACAO_FLOWLAB.md`.
 
-Código: `api/_lib/createUser.ts` (orquestração), `api/_lib/labpoints/cliente.ts` (HTTP), `api/_lib/labpoints/blocoEmail.ts` (bloco do e-mail), `api/_lib/tempPassword.ts` (senha), `src/components/NewUserForm.tsx` e `NewUserLabpointsSection.tsx` (tela).
+Código: `api/_lib/createUser.ts` (orquestração), `api/_lib/consultaAcessos.ts` (busca "já existe?"), `api/_lib/labpoints/cliente.ts` (HTTP), `api/_lib/labpoints/blocoEmail.ts` (bloco do e-mail), `api/_lib/tempPassword.ts` (senha), `src/components/NewUserForm.tsx` com `NewUserFlowSection`, `NewUserLabpointsSection` e `NewUserAplisSection` (tela), `src/utils/acessosUsuario.ts` (o que a tela diz de cada sistema).
 
 ## Variáveis de ambiente (servidor)
 
@@ -26,9 +26,41 @@ Sem `LABPOINTS_API_URL` ou `LABPOINTS_API_KEY`, o modal desmarca e desabilita a 
 
 O **setor do LabPoints é escolhido à parte**, num select alimentado pelo próprio LabPoints (modo `setores_labpoints`). O Flow só envia um valor que existe lá, e o setor do Flow não é traduzido. A tela sugere o setor quando o nome casa (`Área técnica` → `area_tecnica`); Comercial, Marketing, Diretoria, Biologia Molecular e Equipe Médica não existem no LabPoints e ficam para a pessoa escolher.
 
+## Onde criar: Flow, apLIS e LabPoints, em qualquer combinação
+
+O modal tem três cartões: **Criar conta no Flow**, **Criar também no LabPoints** e **Criar também no apLIS**. Cada um pode ser marcado ou não, sozinho ou junto com os outros (pelo menos um). Padrão: Flow e LabPoints marcados, apLIS desmarcado.
+
+| Marcado | Modo | O que acontece |
+| --- | --- | --- |
+| Flow (com ou sem os outros) | `criar` | Fluxo de sempre (seção "Ordem do cadastro"). |
+| Só LabPoints e/ou apLIS | `acessos` | **Não cria conta no Flow.** Serve para quem já tem conta no Flow e para quem não tem nenhuma. |
+
+No modo `acessos`:
+
+- **Quem é a pessoa.** Se já há conta no Flow com o e-mail, o CPF dela **precisa ser informado e conferir** (evita um e-mail digitado errado cair em outra pessoa) e o nome vem da conta do Flow. Se não há, o CPF é opcional e vale o nome digitado. CPF que já é de outra conta do Flow, ou conta do Flow removida: `409`, nada é criado.
+- **Tudo que dá para conferir sem gravar vem antes** (formato, modelo do apLIS, setor e e-mail no LabPoints, duplicados). Qualquer recusa deixa **tudo como estava**.
+- Depois cria o LabPoints (senha temporária **nova**, e-mail `labpoints_access`) e, por último, o apLIS (irreversível). Cada um é independente: se um falha o outro segue, e a resposta traz o desfecho de cada. `201` se algo foi criado; sem nada criado, o status e a mensagem são os da primeira falha.
+- Não sai o e-mail `welcome_new_user` (não há conta nova no Flow). A senha inicial do apLIS segue como sempre: a digitada na tela.
+
+## A busca "esta pessoa já existe?" (modo `consultar`)
+
+Só leitura, sem criar nada. A tela chama sozinha, um instante depois de parar de digitar, quando há e-mail válido (e CPF válido ou vazio). Mostra um selo em cada cartão e trava o "criar" de quem já existe.
+
+| Sistema | Busca por | O que volta | Limite |
+| --- | --- | --- | --- |
+| Flow | e-mail e CPF (`user_profiles`) | nome e e-mail da conta, se está desativada ou removida, e conflito entre CPF e e-mail | — |
+| apLIS | login, CPF, e-mail e nome (`autusuario`, no backup) | login, nome, se está inativo e **por que casou**. Nunca e-mail nem CPF | O backup atrasa cerca de 1 dia: quem foi criado hoje ainda não aparece |
+| LabPoints | e-mail (lá não há CPF) | se existe e o setor | Exige a função `create-account` do LabPoints publicada com a ação `lookup` |
+
+No apLIS, **forte** é o mesmo login ou o mesmo CPF de um usuário **ativo**: trava o "criar" e o servidor recusa (`409`). **Fraco** é só e-mail, nome ou CPF de inativo: a tela avisa "Possível duplicado" e deixa criar, porque e-mail compartilhado (recepção, por exemplo) e homônimos existem.
+
+Um sistema que não responde aparece como "Não conferido" e **não trava nada**: a consulta ajuda a decidir, mas quem manda é o servidor, que confere tudo de novo ao cadastrar. Isso vale também para o modo `criar`, que agora recusa antes de criar a conta do Flow se o e-mail já tem conta no LabPoints ou se o CPF já é de usuário ativo do apLIS.
+
+Publicar o FlowLab **antes** da função nova do LabPoints não quebra o cadastro: a consulta falha com "Publique de novo a função create-account", nada é criado por engano (a função antiga recusa o pedido por falta de nome) e a criação continua protegida pelo `409` dela.
+
 ## Se o LabPoints falhar depois da conta do Flow
 
-A conta do Flow **fica** (resposta `201` com `labpoints.status` diferente de `criado` e um aviso), e o e-mail sai **sem** o bloco do LabPoints. O modal mostra o motivo e **Tentar o LabPoints de novo** (`modo: 'somente_labpoints'`):
+A conta do Flow **fica** (resposta `201` com `labpoints.status` diferente de `criado` e um aviso), e o e-mail sai **sem** o bloco do LabPoints. O modal mostra o motivo e **Tentar o LabPoints de novo** (`modo: 'somente_labpoints'`; quando o cadastro foi sem conta nova no Flow, repete pelo modo `acessos`, que não exige conta lá):
 
 - exige conta do Flow com o mesmo e-mail e CPF;
 - gera uma **nova** senha temporária (a do Flow só existe no e-mail original) e manda o template `labpoints_access`;

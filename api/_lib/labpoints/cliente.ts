@@ -45,9 +45,16 @@ export type ResultadoSetores =
   | { ok: true; setores: SetorLabpoints[] }
   | { ok: false; status: 'indisponivel' | 'nao_configurado'; mensagem: string };
 
+/** Resposta da consulta por e-mail. `setor` é o slug gravado lá (pode vir nulo). */
+export type ResultadoConsultaLabpoints =
+  | { ok: true; existe: boolean; setor: string | null }
+  | { ok: false; status: 'indisponivel' | 'nao_configurado'; mensagem: string };
+
 export interface DependenciasLabpoints {
   listarSetores: () => Promise<ResultadoSetores>;
   criarConta: (pedido: PedidoContaLabpoints) => Promise<ResultadoLabpoints>;
+  /** Só leitura: a conta com este e-mail existe no LabPoints? Nunca cria nem altera nada. */
+  consultarEmail: (email: string) => Promise<ResultadoConsultaLabpoints>;
 }
 
 const TIMEOUT_MS = 10_000;
@@ -185,7 +192,32 @@ async function criarConta(pedido: PedidoContaLabpoints): Promise<ResultadoLabpoi
   };
 }
 
-export const dependenciasLabpoints: DependenciasLabpoints = { listarSetores, criarConta };
+async function consultarEmail(email: string): Promise<ResultadoConsultaLabpoints> {
+  const config = lerConfig();
+  if ('erro' in config) return { ok: false, status: 'nao_configurado', mensagem: config.erro };
+
+  // POST (e não GET ?email=): o e-mail não vai na URL, que aparece nos logs da plataforma.
+  const r = await chamar(config, 'POST', { action: 'lookup', email });
+  if (r.transporte === 'falhou') {
+    return { ok: false, status: 'indisponivel', mensagem: 'O LabPoints não respondeu. Tente novamente em instantes.' };
+  }
+  if (r.status === 401 || r.status === 403) return { ok: false, status: 'indisponivel', mensagem: MSG_CHAVE_RECUSADA };
+
+  if (r.status === 200 && r.corpo.success === true && typeof r.corpo.exists === 'boolean') {
+    return { ok: true, existe: r.corpo.exists, setor: typeof r.corpo.department === 'string' ? r.corpo.department : null };
+  }
+  // A função publicada antes da consulta trata o pedido como criação e recusa com 400 (falta o nome): nada é criado.
+  if (r.status === 400) {
+    return {
+      ok: false,
+      status: 'indisponivel',
+      mensagem: 'O LabPoints não reconheceu a consulta por e-mail. Publique de novo a função create-account do LabPoints.',
+    };
+  }
+  return { ok: false, status: 'indisponivel', mensagem: texto(r.corpo.error, 'O LabPoints não conseguiu consultar o e-mail.') };
+}
+
+export const dependenciasLabpoints: DependenciasLabpoints = { listarSetores, criarConta, consultarEmail };
 
 /**
  * Confere, sem criar nada, se o setor escolhido existe no LabPoints.
@@ -200,6 +232,23 @@ export async function validarSetorLabpoints(
   if (!('setores' in r)) return { status: r.status === 'nao_configurado' ? 503 : 502, mensagem: r.mensagem };
   if (!r.setores.some((s) => s.slug === department)) {
     return { status: 422, mensagem: 'O setor escolhido não existe (ou está inativo) no LabPoints.' };
+  }
+  return null;
+}
+
+/**
+ * Antes de criar qualquer coisa: o e-mail já tem conta no LabPoints? Devolve o problema (409) só quando a conta
+ * existe. Se a consulta falhar NÃO recusa: a própria criação já devolve 409 sem mexer na conta existente, então
+ * a consulta é uma checagem a mais (e permite publicar o FlowLab antes de a função nova estar no ar).
+ */
+export async function contaExistenteLabpoints(
+  deps: DependenciasLabpoints,
+  email: string,
+): Promise<{ status: number; mensagem: string } | null> {
+  const r = await deps.consultarEmail(email);
+  // `in` e não `r.ok`: com `strict: false` o TS não estreita união por discriminante booleano.
+  if ('existe' in r && r.existe) {
+    return { status: 409, mensagem: 'Já existe uma conta no LabPoints com este e-mail. Nada foi alterado lá.' };
   }
   return null;
 }

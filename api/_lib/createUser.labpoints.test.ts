@@ -72,6 +72,8 @@ function depsLabpoints(ajuste: Partial<DependenciasLabpoints> = {}): Dependencia
       ordem.push('lp:criar');
       return CRIADO;
     }),
+    // Por padrão o e-mail ainda não tem conta no LabPoints.
+    consultarEmail: vi.fn(async () => ({ ok: true as const, existe: false, setor: null })),
     ...ajuste,
   };
 }

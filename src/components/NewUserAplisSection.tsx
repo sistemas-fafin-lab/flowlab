@@ -1,6 +1,8 @@
 import React from 'react';
 import { Loader2, ShieldCheck, AlertTriangle } from 'lucide-react';
 import type { PreviaAplis } from '../utils/aplisUsuario';
+import type { EstadoDestino } from '../utils/acessosUsuario';
+import { DetalheSistema, SeloSistema } from './NewUserSeloSistema';
 
 // Seção "Criar também no apLIS" do modal Novo Usuário (NewUserForm). Só apresentação: o estado e as chamadas
 // à API ficam no formulário, que é quem sabe nome, e-mail e CPF. Compacta de propósito: o modal já é alto, e o que
@@ -32,6 +34,8 @@ interface Props {
   onConferir: () => void;
   /** Cadastro em andamento: trava os campos. */
   travado: boolean;
+  /** Resultado da busca "já existe no apLIS?"; `bloqueado` trava e desmarca. */
+  estado?: EstadoDestino | null;
 }
 
 const plural = (n: number, um: string, varios: string): string => `${n} ${n === 1 ? um : varios}`;
@@ -39,22 +43,27 @@ const nomes = (itens: { nome: string }[]): string => (itens.length ? itens.map((
 
 const NewUserAplisSection: React.FC<Props> = ({
   ativo, onAtivo, login, onLogin, modelo, onModelo, senha, onSenha,
-  previa, statusPrevia, problemas, confirmo, onConfirmo, podeConferir, onConferir, travado,
+  previa, statusPrevia, problemas, confirmo, onConfirmo, podeConferir, onConferir, travado, estado,
 }) => {
   const m = previa?.modelo;
+  const bloqueado = Boolean(estado?.bloqueado);
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-gray-700 px-4 py-3">
-      <label className="flex items-center gap-2.5 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={ativo}
-          disabled={travado}
-          onChange={(e) => onAtivo(e.target.checked)}
-          className="h-4 w-4 rounded border-slate-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500"
-        />
-        <span className="text-sm font-medium text-slate-800 dark:text-gray-100">Criar também no apLIS</span>
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label className={`flex items-center gap-2.5 ${bloqueado ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
+          <input
+            type="checkbox"
+            checked={ativo}
+            disabled={travado || bloqueado}
+            onChange={(e) => onAtivo(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500"
+          />
+          <span className="text-sm font-medium text-slate-800 dark:text-gray-100">Criar também no apLIS</span>
+        </label>
+        <SeloSistema estado={estado} />
+      </div>
+      <DetalheSistema estado={estado} />
 
       {ativo && (
         <div className="mt-3 space-y-3">

@@ -21,7 +21,18 @@ import {
   type ResultadoLabpoints,
   type SetorLabpoints,
 } from '../utils/labpointsUsuario';
+import {
+  chaveConsulta,
+  estadoAplis,
+  estadoFlow,
+  estadoLabpoints,
+  nadaFoiCriado,
+  semAvisosPendentes,
+  type ConsultaAcessos,
+  type StatusConsulta,
+} from '../utils/acessosUsuario';
 import NewUserAplisSection, { type StatusPrevia } from './NewUserAplisSection';
+import NewUserFlowSection from './NewUserFlowSection';
 import NewUserLabpointsSection, { type StatusSetoresLabpoints } from './NewUserLabpointsSection';
 
 interface NewUserFormProps {
@@ -29,9 +40,10 @@ interface NewUserFormProps {
   onClose: () => void;
   /**
    * Chamado ao terminar o cadastro; recebe avisos não-fatais (e-mail, Slack) e, se o usuário do apLIS e/ou
-   * a conta do LabPoints foram criados junto, a frase de sucesso deles (já unidas numa string).
+   * a conta do LabPoints foram criados junto, a frase de sucesso deles (já unidas numa string). `semFlow`: foram criados
+   * só os acessos do apLIS e/ou do LabPoints, sem conta nova no Flow (nem e-mail de boas-vindas).
    */
-  onCreated: (warnings: string[], criadosJunto?: string | null) => void;
+  onCreated: (warnings: string[], criadosJunto?: string | null, semFlow?: boolean) => void;
 }
 
 interface RespostaApi {
@@ -42,10 +54,14 @@ interface RespostaApi {
   aplis?: ResultadoAplis | PreviaAplis;
   labpoints?: ResultadoLabpoints;
   setores?: SetorLabpoints[];
+  consulta?: ConsultaAcessos;
 }
 
 /** Aviso que o servidor põe quando o Flow foi criado e o apLIS não; some quando o apLIS é refeito com sucesso. */
 const AVISO_APLIS_PENDENTE = 'A conta do Flow foi criada, mas o usuário do apLIS não';
+/** Os avisos de "pendente" de cada sistema: com e sem conta nova no Flow (modo `acessos`). */
+const AVISOS_APLIS_PENDENTES = [AVISO_APLIS_PENDENTE, 'O usuário do apLIS não foi criado'];
+const AVISOS_LABPOINTS_PENDENTES = [AVISO_LABPOINTS_PENDENTE, 'A conta do LabPoints não foi criada'];
 
 /**
  * Cadastro que terminou com a conta do Flow criada mas com algo pendente num sistema externo (apLIS e/ou LabPoints).
@@ -57,6 +73,8 @@ interface Parcial {
   labpoints?: ResultadoLabpoints;
   warnings: string[];
   extras: string[];
+  /** Sem conta nova no Flow (modo `acessos`): o texto não fala de conta do Flow, e repetir usa o mesmo modo. */
+  semFlow?: boolean;
 }
 
 type ResultadoChamada = { ok: boolean; status: number; data: RespostaApi } | 'sem-sessao';
@@ -80,7 +98,7 @@ const FIELD_BASE =
 const FIELD_DEFAULT_BORDER =
   'border-slate-300 dark:border-gray-600 hover:border-slate-400 dark:hover:border-gray-500 focus:ring-blue-500/30 focus:border-blue-500';
 const inputClass = `${FIELD_BASE} ${FIELD_DEFAULT_BORDER}`;
-const labelClass = 'block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1.5';
+const labelClass = 'block text-sm font-medium text-slate-700 dark:text-gray-300 mb-1';
 
 const isValidEmail = (value: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 
@@ -237,10 +255,39 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
   const [parcial, setParcial] = useState<Parcial | null>(null);
   const [repetindo, setRepetindo] = useState(false);
 
+  // "Criar conta no Flow" (marcado por padrão). Desmarcado, ou travado porque a pessoa já tem conta, o modal cria só o
+  // apLIS e/ou o LabPoints (modo `acessos`). `flowOn`, `aplisOn` e `labpointsOn` são a ESCOLHA da pessoa; o que vale
+  // (`flowAtivo` etc.) também respeita o travamento da busca "já existe?", sem apagar a escolha: se o e-mail muda e o
+  // travamento some, a escolha volta.
+  const [flowOn, setFlowOn] = useState(true);
+
+  // Busca "esta pessoa já existe no Flow, no apLIS, no LabPoints?" (modo `consultar`, só leitura). Cada resultado
+  // guarda a chave (e-mail + CPF) de quem foi consultado: mudou um dos dois, o resultado antigo deixa de valer.
+  const [consulta, setConsulta] = useState<{ chave: string; dados: ConsultaAcessos } | null>(null);
+  const [statusConsulta, setStatusConsulta] = useState<StatusConsulta>('idle');
+
   const emailValid = isValidEmail(email);
   const cpfValid = validateCPF(cpf);
   const deptValid = department !== '';
   const roleValid = customRoleId !== '';
+
+  const podeConsultar = emailValid && (cpf === '' || cpfValid);
+  const chaveAtual = chaveConsulta(email, cpf);
+  const consultaAtual = consulta && consulta.chave === chaveAtual ? consulta.dados : null;
+  const statusEfetivo: StatusConsulta = !podeConsultar ? 'idle' : consultaAtual ? 'ok' : statusConsulta === 'erro' ? 'erro' : 'carregando';
+  const estadoDoFlow = estadoFlow(consultaAtual?.flow, statusEfetivo);
+  const estadoDoAplis = estadoAplis(consultaAtual?.aplis, statusEfetivo);
+  const estadoDoLabpoints = estadoLabpoints(consultaAtual?.labpoints, statusEfetivo);
+  const flowAtivo = flowOn && !estadoDoFlow?.bloqueado;
+  const aplisAtivo = aplisOn && !estadoDoAplis?.bloqueado;
+  const labpointsAtivo = labpointsOn && !estadoDoLabpoints?.bloqueado;
+  const nenhumDestino = !flowAtivo && !aplisAtivo && !labpointsAtivo;
+  // Nada marcado porque a pessoa já existe em todos (e não porque desmarcaram): a mensagem muda.
+  const existeEmTodos = [estadoDoFlow, estadoDoAplis, estadoDoLabpoints].every((e) => e?.bloqueado);
+  // Já há conta do Flow com este e-mail/CPF: o servidor exige o CPF para conferir que é a mesma pessoa.
+  const flowExiste = Boolean(consultaAtual?.flow.existe);
+  const cpfObrigatorio = flowAtivo || flowExiste;
+  const cpfOk = cpf === '' ? !cpfObrigatorio : cpfValid;
 
   const emailError = emailTouched && email.length > 0 && !emailValid;
   const cpfError = cpfTouched && cpf.length > 0 && !cpfValid;
@@ -259,14 +306,43 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
   }, [name, email, cpf, aplisOn, aplisLogin, aplisModelo, aplisSenha]);
 
   const podeConferir =
-    name.trim().length > 0 && emailValid && cpfValid && aplisLogin.trim().length > 0 && aplisModelo.trim().length > 0 && aplisSenha.length >= 8;
+    name.trim().length > 0 && emailValid && cpfOk && aplisLogin.trim().length > 0 && aplisModelo.trim().length > 0 && aplisSenha.length >= 8;
   const faltaConferirAplis =
-    aplisOn && (!previa || (previa.modelo.qtdAtencao > 0 && !confirmoAtencao));
+    aplisAtivo && (!previa || (previa.modelo.qtdAtencao > 0 && !confirmoAtencao));
 
   const handleName = (valor: string) => {
     setName(valor);
     if (!aplisLoginEditado) setAplisLogin(sugerirLoginAplis(valor));
   };
+
+  // Consulta sozinha, um instante depois de parar de digitar, quando há e-mail válido (e CPF válido ou vazio). O nome
+  // entra só para o apLIS achar homônimos. Resposta que chega depois de o e-mail/CPF mudar é descartada.
+  const versaoConsulta = useRef(0);
+  useEffect(() => {
+    const versao = (versaoConsulta.current += 1);
+    if (!podeConsultar) {
+      setStatusConsulta('idle');
+      return;
+    }
+    setStatusConsulta('carregando');
+    const chave = chaveConsulta(email, cpf);
+    const timer = setTimeout(async () => {
+      try {
+        const r = await chamarApi({ modo: 'consultar', name, email, cpf });
+        if (versao !== versaoConsulta.current) return;
+        if (r !== 'sem-sessao' && r.ok && r.data.success && r.data.consulta) {
+          setConsulta({ chave, dados: r.data.consulta });
+          setStatusConsulta('ok');
+        } else {
+          setStatusConsulta('erro');
+        }
+      } catch {
+        if (versao === versaoConsulta.current) setStatusConsulta('erro');
+      }
+    }, 700);
+    return () => clearTimeout(timer);
+    // `name` entra para refinar o apLIS; mexer nele não apaga o resultado já mostrado (a chave é só e-mail + CPF).
+  }, [email, cpf, name, podeConsultar]);
 
   // Lê os setores do LabPoints (o segredo da integração fica no servidor: a tela passa por /api/users/create).
   // `tentativaSetores` sobe quando a pessoa clica em "Tentar de novo".
@@ -350,13 +426,20 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
 
   // Fecha o modal quando não sobrou nada pendente; senão mantém o painel com o que falta.
   const concluirOuManter = (novo: Parcial) => {
-    if (!novo.aplis && !novo.labpoints) onCreated(novo.warnings, novo.extras.join(' ') || null);
+    if (!novo.aplis && !novo.labpoints) onCreated(novo.warnings, novo.extras.join(' ') || null, novo.semFlow);
     else setParcial(novo);
   };
 
   // "Fechar" no painel parcial: entrega os avisos e as frases de sucesso do que já deu certo.
   const fecharParcial = () => {
-    if (parcial) onCreated(parcial.warnings, parcial.extras.join(' ') || null);
+    if (!parcial) return;
+    // Nada foi criado (só apLIS/LabPoints escolhidos e todos falharam): o painel já mostrou o motivo, e um aviso
+    // verde de "acessos criados" faria parecer que existe acesso.
+    if (nadaFoiCriado(parcial)) {
+      onClose();
+      return;
+    }
+    onCreated(parcial.warnings, parcial.extras.join(' ') || null, parcial.semFlow);
   };
 
   const tentarAplisDeNovo = async () => {
@@ -364,7 +447,8 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
     setRepetindo(true);
     setError(null);
     try {
-      const r = await chamarApi({ modo: 'somente_aplis', name, email, cpf, aplis: blocoAplis() });
+      // Sem conta nova no Flow a pessoa pode nem ter conta lá: o modo `acessos` não exige (o `somente_aplis` exige).
+      const r = await chamarApi({ modo: parcial.semFlow ? 'acessos' : 'somente_aplis', name, email, cpf, aplis: blocoAplis() });
       if (r === 'sem-sessao') {
         setError('Sessão expirada. Faça login novamente.');
         return;
@@ -374,7 +458,7 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
         concluirOuManter({
           ...parcial,
           aplis: undefined,
-          warnings: parcial.warnings.filter((w) => !w.startsWith(AVISO_APLIS_PENDENTE)),
+          warnings: semAvisosPendentes(parcial.warnings, AVISOS_APLIS_PENDENTES),
           extras: [...parcial.extras, textoCriadoNoAplis(aplis)],
         });
         return;
@@ -395,14 +479,20 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
     setRepetindo(true);
     setError(null);
     try {
-      const r = await chamarApi({ modo: 'somente_labpoints', name, email, cpf, labpoints: { department: labpointsSetor } });
+      const r = await chamarApi({
+        modo: parcial.semFlow ? 'acessos' : 'somente_labpoints',
+        name,
+        email,
+        cpf,
+        labpoints: { department: labpointsSetor },
+      });
       if (r === 'sem-sessao') {
         setError('Sessão expirada. Faça login novamente.');
         return;
       }
       const lp = r.data.labpoints;
       if (r.ok && r.data.success && lp?.status === 'criado') {
-        const restantes = parcial.warnings.filter((w) => !w.startsWith(AVISO_LABPOINTS_PENDENTE));
+        const restantes = semAvisosPendentes(parcial.warnings, AVISOS_LABPOINTS_PENDENTES);
         concluirOuManter({
           ...parcial,
           labpoints: undefined,
@@ -424,27 +514,39 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
     e.preventDefault();
     setError(null);
 
+    if (nenhumDestino) {
+      setError('Escolha onde criar: marque o Flow, o apLIS ou o LabPoints.');
+      return;
+    }
     if (!isValidEmail(email)) {
       setEmailTouched(true);
       setError('Email inválido. Verifique e tente novamente.');
       return;
     }
-    if (!validateCPF(cpf)) {
+    if (!cpfOk) {
       setCpfTouched(true);
-      setError('CPF inválido. Verifique e tente novamente.');
+      setError(
+        cpf === ''
+          ? 'Informe o CPF: a pessoa já tem conta no Flow e o CPF confere que é ela.'
+          : 'CPF inválido. Verifique e tente novamente.',
+      );
       return;
     }
-    if (!department) {
+    if (flowAtivo && !department) {
       setDeptTouched(true);
       setError('Selecione o setor/departamento.');
       return;
     }
-    if (!customRoleId) {
+    if (flowAtivo && !customRoleId) {
       setRoleTouched(true);
       setError('Selecione o cargo/função.');
       return;
     }
-    if (labpointsOn && !labpointsSetor) {
+    if (!flowAtivo && !flowExiste && name.trim().length < 3) {
+      setError('Informe o nome completo.');
+      return;
+    }
+    if (labpointsAtivo && !labpointsSetor) {
       setSetorLabpointsTouched(true);
       setError(
         statusSetores === 'ok'
@@ -464,55 +566,68 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
 
     setLoading(true);
     try {
-      const r = await chamarApi({
-        name,
-        email,
-        cpf,
-        department,
-        customRoleId: customRoleId || null,
-        ...(aplisOn ? { aplis: blocoAplis() } : {}),
-        ...(labpointsOn ? { labpoints: { department: labpointsSetor } } : {}),
-      });
+      const destinos = {
+        ...(aplisAtivo ? { aplis: blocoAplis() } : {}),
+        ...(labpointsAtivo ? { labpoints: { department: labpointsSetor } } : {}),
+      };
+      // Com o Flow marcado é o cadastro de sempre; sem ele, só os acessos escolhidos (a pessoa já tem conta no Flow ou
+      // nem precisa de uma).
+      const r = await chamarApi(
+        flowAtivo
+          ? { name, email, cpf, department, customRoleId: customRoleId || null, ...destinos }
+          : { modo: 'acessos', name, email, cpf, ...destinos },
+      );
       if (r === 'sem-sessao') {
         setError('Sessão expirada. Faça login novamente.');
         setLoading(false);
         return;
       }
       const { ok, data } = r;
+      const aplis = data.aplis as ResultadoAplis | undefined;
+      const labpoints = data.labpoints;
 
-      if (!ok || !data.success) {
+      // Recusa (nada foi criado) traz só a mensagem. Já o modo `acessos` que falha ao criar traz o desfecho de cada
+      // sistema, e esses entram no painel abaixo mesmo com status de erro.
+      if ((!ok || !data.success) && (flowAtivo || (!aplis && !labpoints))) {
         setError(data.error || 'Erro ao cadastrar usuário. Tente novamente.');
         setLoading(false);
         return;
       }
 
       const warnings = Array.isArray(data.warnings) ? data.warnings : [];
-      const aplis = data.aplis as ResultadoAplis | undefined;
-      const labpoints = data.labpoints;
       const aplisPendente = aplis && aplis.status !== 'criado' ? aplis : undefined;
       const labpointsPendente = labpoints && labpoints.status !== 'criado' ? labpoints : undefined;
 
-      // Frases de sucesso do que deu certo junto com a conta do Flow.
+      // Frases de sucesso do que deu certo. Sem conta nova no Flow a senha do LabPoints é nova e vai em e-mail próprio.
       const extras: string[] = [];
       if (aplis && !aplisPendente) extras.push(textoCriadoNoAplis(aplis));
-      if (labpoints && !labpointsPendente) extras.push(TEXTO_CRIADO_NO_LABPOINTS);
+      if (labpoints && !labpointsPendente) extras.push(flowAtivo ? TEXTO_CRIADO_NO_LABPOINTS : TEXTO_CRIADO_NO_LABPOINTS_DEPOIS);
 
       if (aplisPendente || labpointsPendente) {
-        // A conta do Flow existe; só o apLIS e/ou o LabPoints ficaram para trás. Não fecha: a pessoa precisa ler o motivo.
-        setParcial({ aplis: aplisPendente, labpoints: labpointsPendente, warnings, extras });
+        // Algo ficou para trás (com Flow, a conta do Flow existe). Não fecha: a pessoa precisa ler o motivo.
+        setParcial({ aplis: aplisPendente, labpoints: labpointsPendente, warnings, extras, semFlow: !flowAtivo });
         setLoading(false);
         return;
       }
-      onCreated(warnings, extras.join(' ') || null);
+      onCreated(warnings, extras.join(' ') || null, !flowAtivo);
     } catch {
       setError(
-        aplisOn || labpointsOn
-          ? 'Erro de rede ao cadastrar. O cadastro pode ter sido feito: confira em Usuários, no apLIS e no LabPoints antes de tentar de novo.'
-          : 'Erro de rede ao cadastrar usuário. Tente novamente.',
+        !flowAtivo
+          ? 'Erro de rede ao criar os acessos. Eles podem ter sido criados: confira no apLIS e no LabPoints antes de tentar de novo.'
+          : aplisAtivo || labpointsAtivo
+            ? 'Erro de rede ao cadastrar. O cadastro pode ter sido feito: confira em Usuários, no apLIS e no LabPoints antes de tentar de novo.'
+            : 'Erro de rede ao cadastrar usuário. Tente novamente.',
       );
       setLoading(false);
     }
   };
+
+  // Texto do botão conforme o que vai ser criado.
+  const extrasMarcados = [aplisAtivo && 'apLIS', labpointsAtivo && 'LabPoints'].filter(Boolean).join(' e no ');
+  const rotuloEnviar = flowAtivo
+    ? aplisAtivo ? 'Cadastrar no Flow e no apLIS' : 'Cadastrar Usuário'
+    : extrasMarcados ? `Criar no ${extrasMarcados}` : 'Criar acessos';
+  const rotuloEnviando = flowAtivo ? (aplisAtivo ? 'Cadastrando no Flow e no apLIS...' : 'Cadastrando...') : 'Criando...';
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
@@ -533,7 +648,7 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96, y: 10 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className={`relative w-full ${aplisOn && !parcial ? 'max-w-4xl' : 'max-w-lg'} transition-[max-width] duration-300 bg-white dark:bg-gray-800 rounded-3xl shadow-2xl border border-slate-200/60 dark:border-gray-700 p-6 sm:p-8`}
+          className={`relative w-full ${parcial ? 'max-w-lg' : 'max-w-4xl'} transition-[max-width] duration-300 bg-white dark:bg-gray-800 rounded-3xl shadow-2xl border border-slate-200/60 dark:border-gray-700 p-5 sm:p-6`}
         >
         <button
           type="button"
@@ -545,13 +660,13 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
           <X className="w-5 h-5" />
         </button>
 
-        <div className="mb-4 flex items-center gap-3 pr-10">
+        <div className="mb-3 flex items-center gap-3 pr-10">
           <div className="flex-shrink-0 inline-flex items-center justify-center w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-500 text-white shadow-md shadow-blue-500/25">
             <UserPlus className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <h2 className="text-2xl font-bold leading-tight text-slate-800 dark:text-gray-100">Novo Usuário</h2>
-            <p className="text-sm text-slate-500 dark:text-gray-400">Cria o acesso e envia o e-mail de boas-vindas.</p>
+            <p className="text-sm text-slate-500 dark:text-gray-400">Confere onde a pessoa já existe e cria o acesso onde falta.</p>
           </div>
         </div>
 
@@ -574,10 +689,16 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
 
         {parcial && (
           <div className="space-y-4" aria-live="polite">
-            <div className="p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl text-sm text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
-              <Check className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              <span>A conta do Flow de <b>{name}</b> foi criada.</span>
-            </div>
+            {(!parcial.semFlow || parcial.extras.length > 0) && (
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800 rounded-xl text-sm text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
+                <Check className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                {parcial.semFlow ? (
+                  <span>Criado para <b>{name}</b>: {parcial.extras.join(' ')}</span>
+                ) : (
+                  <span>A conta do Flow de <b>{name}</b> foi criada.</span>
+                )}
+              </div>
+            )}
             {parcial.aplis && (
               <div role="alert" className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl text-sm text-amber-900 dark:text-amber-100 space-y-2">
                 <p className="flex items-start gap-2">
@@ -589,7 +710,7 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
                 <p>{parcial.aplis.mensagem}</p>
                 <p className="text-xs">
                   {podeRepetirAplis(parcial.aplis)
-                    ? 'Nada foi criado no apLIS. Você pode tentar só o apLIS de novo: a conta do Flow não será duplicada.'
+                    ? `Nada foi criado no apLIS. Você pode tentar só o apLIS de novo${parcial.semFlow ? '.' : ': a conta do Flow não será duplicada.'}`
                     : 'Não tente de novo antes de conferir no apLIS se o login já existe: repetir pode criar um segundo usuário.'}
                 </p>
               </div>
@@ -608,7 +729,7 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
                     ? 'Nada foi alterado no LabPoints. Se precisar mudar algo nessa conta, use o Admin do LabPoints.'
                     : parcial.labpoints.status === 'incerto'
                       ? 'Você pode tentar só o LabPoints de novo: se a conta já existir, o LabPoints recusa sem alterar nada. Uma nova tentativa gera uma nova senha temporária, enviada por e-mail separado.'
-                      : 'Você pode tentar só o LabPoints de novo: a conta do Flow não será duplicada. Uma nova tentativa gera uma nova senha temporária, enviada por e-mail separado.'}
+                      : `Você pode tentar só o LabPoints de novo${parcial.semFlow ? '.' : ': a conta do Flow não será duplicada.'} Uma nova tentativa gera uma nova senha temporária, enviada por e-mail separado.`}
                 </p>
               </div>
             )}
@@ -665,10 +786,11 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
         )}
 
         {!parcial && (
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Com o apLIS marcado o modal se alarga e o card do apLIS vai para a segunda coluna (a partir de md): menos altura. */}
-          <div className={aplisOn ? 'space-y-4 md:grid md:grid-cols-2 md:gap-6 md:space-y-0 md:items-start' : 'space-y-4'}>
-          <div className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3">
+          {/* Duas colunas a partir de md, para o modal caber na tela sem rolar: à esquerda os dados da pessoa e o Flow; à direita
+              o LabPoints e o apLIS (que cresce quando marcado). Abaixo de md empilha, na mesma ordem. */}
+          <div className="space-y-3 md:grid md:grid-cols-2 md:gap-x-5 md:space-y-0 md:items-start">
+          <div className="space-y-3">
           <div>
             <label htmlFor="nu-name" className={labelClass}>Nome Completo</label>
             <input
@@ -676,10 +798,13 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
               type="text"
               value={name}
               onChange={(e) => handleName(e.target.value)}
-              required
+              required={!flowExiste}
               className={inputClass}
               placeholder="Nome completo do colaborador"
             />
+            {flowExiste && (
+              <p className="mt-1 text-xs text-slate-500 dark:text-gray-400">Sem conta nova no Flow, vale o nome da conta que já existe lá.</p>
+            )}
           </div>
 
           <div>
@@ -708,69 +833,76 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="nu-cpf" className={labelClass}>CPF</label>
-              <div className="relative">
-                <input
-                  id="nu-cpf"
-                  type="text"
-                  value={cpf}
-                  onChange={(e) => setCpf(formatCPF(e.target.value))}
-                  onBlur={() => setCpfTouched(true)}
-                  required
-                  maxLength={14}
-                  className={`${FIELD_BASE} pr-10 ${borderFor(cpfError, cpfTouched && cpf.length > 0 && cpfValid)}`}
-                  placeholder="000.000.000-00"
-                />
-                {cpfTouched && cpf.length > 0 && (
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
-                    {cpfValid
-                      ? <Check className="w-4 h-4 text-emerald-500" />
-                      : <AlertCircle className="w-4 h-4 text-red-500" />}
-                  </span>
-                )}
-              </div>
-              {cpfError && (
-                <p className="mt-1 text-xs text-red-500 dark:text-red-400">CPF inválido.</p>
-              )}
-            </div>
-            <div>
-              <label htmlFor="nu-dept" className={labelClass}>Setor / Departamento</label>
-              <CustomSelect
-                id="nu-dept"
-                value={department}
-                placeholder="Selecione o setor"
-                error={deptError}
-                valid={deptValid}
-                onSelect={setDepartment}
-                options={DEPARTMENTS.map((dept) => ({ value: dept, label: dept }))}
-              />
-              {deptError && (
-                <p className="mt-1 text-xs text-red-500 dark:text-red-400">Selecione um setor.</p>
-              )}
-            </div>
-          </div>
-
           <div>
-            <label htmlFor="nu-role" className={labelClass}>Cargo / Função</label>
-            <CustomSelect
-              id="nu-role"
-              value={customRoleId}
-              placeholder="Selecione o cargo"
-              error={roleError}
-              valid={roleValid}
-              openUp
-              onSelect={setCustomRoleId}
-              options={customRoles.map((role) => ({ value: role.id, label: role.name }))}
-            />
-            {roleError && (
-              <p className="mt-1 text-xs text-red-500 dark:text-red-400">Selecione um cargo.</p>
+            <label htmlFor="nu-cpf" className={labelClass}>
+              CPF{!cpfObrigatorio && <span className="font-normal text-slate-400 dark:text-gray-500"> (opcional sem conta nova no Flow)</span>}
+            </label>
+            <div className="relative">
+              <input
+                id="nu-cpf"
+                type="text"
+                value={cpf}
+                onChange={(e) => setCpf(formatCPF(e.target.value))}
+                onBlur={() => setCpfTouched(true)}
+                required={cpfObrigatorio}
+                maxLength={14}
+                className={`${FIELD_BASE} pr-10 ${borderFor(cpfError, cpfTouched && cpf.length > 0 && cpfValid)}`}
+                placeholder="000.000.000-00"
+              />
+              {cpfTouched && cpf.length > 0 && (
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2">
+                  {cpfValid
+                    ? <Check className="w-4 h-4 text-emerald-500" />
+                    : <AlertCircle className="w-4 h-4 text-red-500" />}
+                </span>
+              )}
+            </div>
+            {cpfError && (
+              <p className="mt-1 text-xs text-red-500 dark:text-red-400">CPF inválido.</p>
             )}
           </div>
 
+          <NewUserFlowSection ativo={flowAtivo} onAtivo={setFlowOn} estado={estadoDoFlow} travado={loading}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="nu-dept" className={labelClass}>Setor / Departamento</label>
+                <CustomSelect
+                  id="nu-dept"
+                  value={department}
+                  placeholder="Selecione o setor"
+                  error={deptError}
+                  valid={deptValid}
+                  onSelect={setDepartment}
+                  options={DEPARTMENTS.map((dept) => ({ value: dept, label: dept }))}
+                />
+                {deptError && (
+                  <p className="mt-1 text-xs text-red-500 dark:text-red-400">Selecione um setor.</p>
+                )}
+              </div>
+              <div>
+                <label htmlFor="nu-role" className={labelClass}>Cargo / Função</label>
+                <CustomSelect
+                  id="nu-role"
+                  value={customRoleId}
+                  placeholder="Selecione o cargo"
+                  error={roleError}
+                  valid={roleValid}
+                  onSelect={setCustomRoleId}
+                  options={customRoles.map((role) => ({ value: role.id, label: role.name }))}
+                />
+                {roleError && (
+                  <p className="mt-1 text-xs text-red-500 dark:text-red-400">Selecione um cargo.</p>
+                )}
+              </div>
+            </div>
+          </NewUserFlowSection>
+          </div>
+
+          <div className="space-y-3">
           <NewUserLabpointsSection
-            ativo={labpointsOn}
+            ativo={labpointsAtivo}
+            estado={estadoDoLabpoints}
+            semFlow={!flowAtivo}
             onAtivo={setLabpointsOn}
             setor={labpointsSetor}
             onSetor={(v) => {
@@ -784,10 +916,10 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
             travado={loading}
             erroSetor={setorLabpointsTouched && !labpointsSetor}
           />
-          </div>
 
           <NewUserAplisSection
-            ativo={aplisOn}
+            ativo={aplisAtivo}
+            estado={estadoDoAplis}
             onAtivo={setAplisOn}
             login={aplisLogin}
             onLogin={(v) => {
@@ -808,14 +940,20 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
             travado={loading}
           />
           </div>
+          </div>
 
-          {faltaConferirAplis && (
+          {nenhumDestino && (
+            <p className="text-xs text-slate-500 dark:text-gray-400 text-right">
+              {existeEmTodos ? 'A pessoa já existe nos três sistemas. Não há nada para criar.' : 'Marque pelo menos um sistema para criar.'}
+            </p>
+          )}
+          {!nenhumDestino && faltaConferirAplis && (
             <p className="text-xs text-slate-500 dark:text-gray-400 text-right">
               {previa ? 'Marque a confirmação do apLIS para liberar o cadastro.' : 'Confira o modelo do apLIS para liberar o cadastro.'}
             </p>
           )}
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex justify-end gap-3 pt-1">
             <button
               type="button"
               onClick={onClose}
@@ -826,18 +964,18 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
             </button>
             <button
               type="submit"
-              disabled={loading || faltaConferirAplis}
+              disabled={loading || faltaConferirAplis || nenhumDestino}
               className="px-6 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-500 text-white font-medium rounded-xl shadow-md shadow-blue-500/25 hover:from-blue-600 hover:to-indigo-600 hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center"
             >
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  {aplisOn ? 'Cadastrando no Flow e no apLIS...' : 'Cadastrando...'}
+                  {rotuloEnviando}
                 </>
               ) : (
                 <>
                   <UserPlus className="w-4 h-4 mr-2" />
-                  {aplisOn ? 'Cadastrar no Flow e no apLIS' : 'Cadastrar Usuário'}
+                  {rotuloEnviar}
                 </>
               )}
             </button>

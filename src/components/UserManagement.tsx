@@ -572,11 +572,18 @@ const UserManagement: React.FC = () => {
   };
 
   // Chamado pelo NewUserForm após cadastro bem-sucedido
-  const handleUserCreated = async (warnings: string[], aplisCriado?: string | null) => {
+  // `semFlow`: só o apLIS e/ou o LabPoints foram criados, sem conta nova no Flow nem e-mail de boas-vindas dele.
+  const handleUserCreated = async (warnings: string[], aplisCriado?: string | null, semFlow?: boolean) => {
     setShowNewUserForm(false);
     await fetchUsers();
     const aplis = aplisCriado ? ` ${aplisCriado}` : '';
-    if (warnings.length > 0) {
+    if (semFlow) {
+      showSuccess(
+        warnings.length > 0
+          ? `Acessos criados, mas com avisos: ${warnings.join(' | ')}${aplis}`
+          : `Acessos criados com sucesso!${aplis}`,
+      );
+    } else if (warnings.length > 0) {
       showSuccess(`Usuário cadastrado, mas com avisos: ${warnings.join(' | ')}${aplis}`);
     } else {
       showSuccess(`Usuário cadastrado com sucesso! E-mail de boas-vindas enviado.${aplis}`);

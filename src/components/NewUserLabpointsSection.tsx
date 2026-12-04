@@ -1,6 +1,8 @@
 import React from 'react';
 import { Loader2, AlertTriangle } from 'lucide-react';
 import type { SetorLabpoints } from '../utils/labpointsUsuario';
+import type { EstadoDestino } from '../utils/acessosUsuario';
+import { DetalheSistema, SeloSistema } from './NewUserSeloSistema';
 
 // Seção "Criar também no LabPoints" do modal Novo Usuário (NewUserForm). Só apresentação: o estado e as chamadas
 // à API ficam no formulário. A conta de lá nasce com o mesmo e-mail e a mesma senha temporária do FlowLab, e o
@@ -27,25 +29,35 @@ interface Props {
   travado: boolean;
   /** Mostra o erro de "setor obrigatório" depois de uma tentativa de envio. */
   erroSetor: boolean;
+  /** Resultado da busca "já existe no LabPoints?"; `bloqueado` trava e desmarca. */
+  estado?: EstadoDestino | null;
+  /** Sem conta nova no Flow: a senha temporária é nova e vai num e-mail só do LabPoints. */
+  semFlow?: boolean;
 }
 
 const NewUserLabpointsSection: React.FC<Props> = ({
-  ativo, onAtivo, setor, onSetor, setores, status, mensagem, onRecarregar, travado, erroSetor,
+  ativo, onAtivo, setor, onSetor, setores, status, mensagem, onRecarregar, travado, erroSetor, estado, semFlow,
 }) => {
   const naoConfigurado = status === 'nao-configurado';
+  const bloqueado = Boolean(estado?.bloqueado);
 
   return (
     <div className="rounded-2xl border border-slate-200 dark:border-gray-700 px-4 py-3">
-      <label className={`flex items-center gap-2.5 ${naoConfigurado ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
-        <input
-          type="checkbox"
-          checked={ativo}
-          disabled={travado || naoConfigurado}
-          onChange={(e) => onAtivo(e.target.checked)}
-          className="h-4 w-4 rounded border-slate-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500"
-        />
-        <span className="text-sm font-medium text-slate-800 dark:text-gray-100">Criar também no LabPoints</span>
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label className={`flex items-center gap-2.5 ${naoConfigurado || bloqueado ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
+          <input
+            type="checkbox"
+            checked={ativo}
+            disabled={travado || naoConfigurado || bloqueado}
+            onChange={(e) => onAtivo(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500"
+          />
+          <span className="text-sm font-medium text-slate-800 dark:text-gray-100">Criar também no LabPoints</span>
+        </label>
+        <SeloSistema estado={estado} />
+      </div>
+      {/* A mensagem de "não configurado" já aparece abaixo; não repete. */}
+      {!naoConfigurado && <DetalheSistema estado={estado} />}
 
       {naoConfigurado && (
         <p className="mt-2 text-xs text-slate-500 dark:text-gray-400">
@@ -99,7 +111,9 @@ const NewUserLabpointsSection: React.FC<Props> = ({
 
           {status === 'ok' && (
             <p className="text-xs text-slate-500 dark:text-gray-400">
-              Mesmo e-mail e mesma senha temporária. No primeiro acesso o LabPoints também pede uma senha nova.
+              {semFlow
+                ? 'Senha temporária nova, em e-mail só do LabPoints.'
+                : 'Mesma senha temporária do Flow, trocada no 1º acesso.'}
             </p>
           )}
         </div>
