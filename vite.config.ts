@@ -149,6 +149,8 @@ function createUserApiPlugin(env: Record<string, string>): Plugin {
     // Criação do usuário do apLIS junto: site (login + salvar) e backup MySQL (lê o usuário-modelo)
     'APLIS_BASE_URL', 'APLIS_USUARIO', 'APLIS_SENHA',
     'DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASSWORD', 'DB_NAME',
+    // Criação da conta do LabPoints junto (Edge Function create-account do LabPoints)
+    'LABPOINTS_API_URL', 'LABPOINTS_API_KEY', 'LABPOINTS_APP_URL',
   ];
 
   const ensureProcessEnv = () => {

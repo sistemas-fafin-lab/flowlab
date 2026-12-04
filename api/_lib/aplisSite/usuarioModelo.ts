@@ -87,7 +87,76 @@ export async function loginExiste(conn: Conexao, login: string): Promise<boolean
   return (await linhas(conn, 'SELECT 1 FROM autusuario WHERE LoginUsuario = ? LIMIT 1', [login.trim()])).length > 0;
 }
 
+/** Por que um usuário do apLIS foi tido como "possivelmente a mesma pessoa". */
+export type MotivoBusca = 'login' | 'cpf' | 'email' | 'nome';
+
+export interface UsuarioAplisEncontrado {
+  login: string;
+  nome: string;
+  inativo: boolean;
+  por: MotivoBusca[];
+}
+
+export interface BuscaContato {
+  /** E-mail já em minúsculas. */
+  email?: string;
+  /** Só dígitos. */
+  cpf?: string;
+  login?: string;
+  nome?: string;
+}
+
+const LIMITE_ENCONTRADOS = 10;
+
+/**
+ * Quem já está no backup do apLIS com este login, CPF, e-mail ou nome. Só LÊ, e as colunas EMail e CPF ficam só no
+ * SQL (viram os marcadores PorEmail/PorCpf): o que volta é login, nome, se está inativo e por que casou. Os critérios
+ * vazios não casam com nada. O CPF no apLIS pode estar com ou sem máscara, por isso a comparação tira os separadores.
+ * Atenção: o backup atrasa cerca de 1 dia, então quem foi criado hoje ainda não aparece.
+ */
+export async function buscarPorContato(conn: Conexao, busca: BuscaContato): Promise<UsuarioAplisEncontrado[]> {
+  const email = (busca.email ?? '').trim().toLowerCase();
+  const cpf = (busca.cpf ?? '').replace(/\D/g, '');
+  const login = (busca.login ?? '').trim().toLowerCase();
+  const nome = (busca.nome ?? '').replace(/\s+/g, ' ').trim();
+  if (!email && !cpf && !login && !nome) return [];
+
+  const rows = await linhas(
+    conn,
+    'SELECT t.LoginUsuario, t.NomUsuario, t.Inativo, t.PorLogin, t.PorCpf, t.PorEmail, t.PorNome FROM (' +
+      'SELECT LoginUsuario, NomUsuario, Inativo, ' +
+      "(? <> '' AND LOWER(LoginUsuario) = ?) AS PorLogin, " +
+      "(? <> '' AND REPLACE(REPLACE(REPLACE(REPLACE(TRIM(COALESCE(CPF, '')), '.', ''), '-', ''), '/', ''), ' ', '') = ?) AS PorCpf, " +
+      "(? <> '' AND LOWER(TRIM(COALESCE(EMail, ''))) = ?) AS PorEmail, " +
+      "(? <> '' AND TRIM(COALESCE(NomUsuario, '')) = ?) AS PorNome " +
+      'FROM autusuario) t ' +
+      'WHERE t.PorLogin = 1 OR t.PorCpf = 1 OR t.PorEmail = 1 OR t.PorNome = 1 ' +
+      'ORDER BY t.Inativo, t.LoginUsuario LIMIT ' +
+      LIMITE_ENCONTRADOS,
+    [login, login, cpf, cpf, email, email, nome, nome],
+  );
+
+  return rows.map((r) => {
+    const por: MotivoBusca[] = [];
+    if (Number(r.PorLogin)) por.push('login');
+    if (Number(r.PorCpf)) por.push('cpf');
+    if (Number(r.PorEmail)) por.push('email');
+    if (Number(r.PorNome)) por.push('nome');
+    return {
+      login: String(r.LoginUsuario),
+      nome: String(r.NomUsuario ?? ''),
+      inativo: Boolean(Number(r.Inativo)),
+      por,
+    };
+  });
+}
+
 export type ErroBanco = { erro: { status: number; mensagem: string } };
+
+/** `buscarPorContato` numa conexão do pool. `erro` quando o banco não responde ou não está configurado. */
+export async function consultarContatos(busca: BuscaContato): Promise<UsuarioAplisEncontrado[] | ErroBanco> {
+  return comConexao('consultarContatos', async (conn) => buscarPorContato(conn as unknown as Conexao, busca));
+}
 
 /** O modelo e se o login novo já existe, numa conexão só. `erro` quando o banco não responde ou não está configurado. */
 export async function consultarModeloELogin(

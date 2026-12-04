@@ -9,23 +9,37 @@
 //   3. Recusa se o CPF já pertence a outro perfil (antes de criar qualquer coisa).
 //   3b. Com o bloco `aplis`: confere TUDO do apLIS que dá para conferir sem gravar
 //      (modelo e login no backup, formato, confirmação) — antes de criar qualquer conta.
+//   3c. Com o bloco `labpoints`: confere no LabPoints se o setor escolhido existe e se o e-mail ainda não tem conta
+//      lá (só leitura). Com o bloco `aplis`, recusa também se o CPF já é de um usuário ativo do apLIS.
 //   4. auth.admin.createUser (não afeta a sessão do admin).
 //   5. Grava o profile (UPDATE, ou INSERT se a linha não existir). Se falhar,
 //      desfaz a conta no Auth — sem perfil = usuário barrado no login. O trigger
 //      do perfil cria o colaborador do RH, já no departamento com esse nome.
-//   6. Envia e-mail de boas-vindas com senha temporária + link do Slack.
+//   5b. Com o bloco `labpoints`: cria a conta no LabPoints com o MESMO e-mail e a MESMA senha
+//      temporária. Se falhar, a conta do Flow FICA (201 com `labpoints.status` ≠ 'criado').
+//   6. Envia e-mail de boas-vindas com senha temporária + link do Slack, e o bloco do
+//      LabPoints (`labpoints_bloco`) só se a conta de lá foi criada. Um e-mail para os dois.
 //   7. Com o bloco `aplis`: cria o usuário no apLIS, copiando o acesso de um usuário-modelo.
 //      É o passo irreversível, por isso vem por último. Se falhar, a conta do Flow FICA
 //      (a resposta é 201 com `aplis.status` ≠ 'criado') e a tela oferece repetir só o apLIS.
 //
-// Outros modos, sempre com o bloco `aplis`:
-//   - `previa`: só lê o modelo no backup e devolve o resumo; não cria nada, em lugar nenhum.
-//   - `somente_aplis`: a conta do Flow já existe (confere e-mail + CPF); cria só o usuário do apLIS.
+// Outros modos:
+//   - `previa` (com `aplis`): só lê o modelo no backup e devolve o resumo; não cria nada, em lugar nenhum.
+//   - `somente_aplis` (com `aplis`): a conta do Flow já existe (confere e-mail + CPF); cria só o usuário do apLIS.
+//   - `somente_labpoints` (com `labpoints`): a conta do Flow já existe (confere e-mail + CPF); cria só a conta
+//      do LabPoints com uma NOVA senha temporária (a do Flow só existe no e-mail original) e manda o
+//      template `labpoints_access`.
+//   - `setores_labpoints`: devolve os setores do LabPoints para o formulário (o segredo da integração
+//      não pode ir para o navegador, então a tela passa por aqui; evita também uma função serverless nova).
+//   - `consultar`: SÓ LEITURA. Diz se a pessoa já existe no Flow, no apLIS e no LabPoints (ver consultaAcessos.ts).
+//   - `acessos` (com `aplis` e/ou `labpoints`): cria SÓ esses acessos, sem criar conta no Flow. Serve para quem já
+//      tem conta no Flow (confere e-mail + CPF) e para quem não tem nenhuma (CPF opcional). O LabPoints sai com uma
+//      senha temporária nova e o e-mail `labpoints_access`; o apLIS usa a senha inicial digitada, como sempre.
 
-import { randomBytes } from 'node:crypto';
 import { getSupabaseAdminClient } from './supabase.js';
 import { sendTemplatedEmail, isValidEmail } from './email.js';
 import { normalizeCPF, validateCPF } from './cpf.js';
+import { generateTempPassword } from './tempPassword.js';
 import {
   dependenciasPadrao,
   executarAplis,
@@ -35,8 +49,40 @@ import {
   type ResultadoAplis,
   type StatusAplis,
 } from './aplisSite/criarUsuarioAplis.js';
+import {
+  buscarNoAplis,
+  buscarPerfisFlow,
+  consultarAcessos,
+  type ConsultaAplis,
+} from './consultaAcessos.js';
+import {
+  contaExistenteLabpoints,
+  dependenciasLabpoints,
+  validarSetorLabpoints,
+  type DependenciasLabpoints,
+  type ResultadoLabpoints,
+  type StatusLabpoints,
+} from './labpoints/cliente.js';
+import { montarBlocoLabpoints, urlAppLabpoints } from './labpoints/blocoEmail.js';
 
-export type ModoCriacao = 'criar' | 'previa' | 'somente_aplis';
+export type ModoCriacao =
+  | 'criar'
+  | 'previa'
+  | 'somente_aplis'
+  | 'somente_labpoints'
+  | 'setores_labpoints'
+  | 'consultar'
+  | 'acessos';
+
+const MODOS: readonly ModoCriacao[] = [
+  'criar',
+  'previa',
+  'somente_aplis',
+  'somente_labpoints',
+  'setores_labpoints',
+  'consultar',
+  'acessos',
+];
 
 export interface CreateUserInput {
   name: string;
@@ -52,6 +98,11 @@ export interface CreateUserInput {
     senhaInicial?: string;
     confirmoAtencao?: boolean;
   } | null;
+  /**
+   * Cria também a conta no LabPoints. `department` é o slug do setor NO LABPOINTS (a lista
+   * vem do modo `setores_labpoints`), não o setor do Flow. Sem este bloco, nada é tocado lá.
+   */
+  labpoints?: { department?: string } | null;
 }
 
 export interface CreateUserFlowResult {
@@ -73,22 +124,15 @@ const STATUS_HTTP_APLIS: Record<StatusAplis, number> = {
   sem_auditoria: 503,
 };
 
-function generateTempPassword(): string {
-  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const lower = 'abcdefghijkmnpqrstuvwxyz';
-  const digits = '23456789';
-  const symbols = '!@#$%&*';
-  const all = upper + lower + digits + symbols;
-  const pick = (set: string) => set[randomBytes(1)[0] % set.length];
-  const base = [pick(upper), pick(lower), pick(digits), pick(symbols)];
-  for (let i = 0; i < 8; i++) base.push(pick(all));
-  // embaralha
-  for (let i = base.length - 1; i > 0; i--) {
-    const j = randomBytes(1)[0] % (i + 1);
-    [base[i], base[j]] = [base[j], base[i]];
-  }
-  return base.join('');
-}
+const STATUS_HTTP_LABPOINTS: Record<StatusLabpoints, number> = {
+  criado: 201,
+  ja_existe: 409,
+  setor_invalido: 422,
+  recusado: 422,
+  indisponivel: 502,
+  incerto: 502,
+  nao_configurado: 503,
+};
 
 type Supabase = ReturnType<typeof getSupabaseAdminClient>;
 
@@ -100,11 +144,14 @@ interface DadosConta {
   normalizedCpf: string;
 }
 
-/** Passos 4 a 6: conta no Auth, perfil (com rollback do Auth se falhar) e e-mail de boas-vindas. */
+/**
+ * Passos 4 e 5: conta no Auth e perfil (com rollback do Auth se falhar). Devolve a senha temporária
+ * para o chamador usar nos passos seguintes (LabPoints e e-mail de boas-vindas): ela só existe aqui.
+ */
 async function criarContaFlow(
   supabase: Supabase,
   { name, email, department, customRoleId, normalizedCpf }: DadosConta,
-): Promise<{ falha: CreateUserFlowResult } | { userId: string; emailSent: boolean; warnings: string[] }> {
+): Promise<{ falha: CreateUserFlowResult } | { userId: string; tempPassword: string }> {
   // ── 4. Cria o usuário no Auth (não afeta a sessão do admin) ──────────────────
   const tempPassword = generateTempPassword();
   const { data: created, error: createErr } = await supabase.auth.admin.createUser({
@@ -189,7 +236,17 @@ async function criarContaFlow(
     };
   }
 
-  // ── 6. E-mail de boas-vindas (best-effort) ──────────────────────────────────
+  return { userId, tempPassword };
+}
+
+/**
+ * Passo 6: e-mail de boas-vindas (best-effort). `comLabpoints` só é true quando a conta do LabPoints
+ * foi criada: aí o bloco {{labpoints_bloco}} do template avisa que o mesmo e-mail e a mesma senha
+ * temporária valem lá. Sem o placeholder no template (migration não aplicada) a variável é ignorada.
+ */
+async function enviarBoasVindas(
+  { name, email, tempPassword, comLabpoints }: { name: string; email: string; tempPassword: string; comLabpoints: boolean },
+): Promise<{ emailSent: boolean; warnings: string[] }> {
   const emailResult = await sendTemplatedEmail({
     to: email,
     templateSlug: 'welcome_new_user',
@@ -198,6 +255,7 @@ async function criarContaFlow(
       login_email: email,
       temp_password: tempPassword,
       slack_invite_url: process.env.SLACK_INVITE_URL ?? '',
+      labpoints_bloco: comLabpoints ? montarBlocoLabpoints() : '',
     },
   });
 
@@ -206,7 +264,102 @@ async function criarContaFlow(
   if (!emailResult.success) warnings.push(`E-mail de boas-vindas não enviado: ${emailResult.error ?? 'erro desconhecido'}`);
   if (!process.env.SLACK_INVITE_URL) warnings.push('SLACK_INVITE_URL não configurado — link do Slack ausente no e-mail.');
 
-  return { userId, emailSent: emailResult.success, warnings };
+  return { emailSent: emailResult.success, warnings };
+}
+
+/** Setor do LabPoints pedido no corpo (slug), ou '' se o bloco `labpoints` não veio. */
+const setorLabpointsDoPedido = (input: Partial<CreateUserInput>): string => (input.labpoints?.department ?? '').trim();
+
+/** Modo `setores_labpoints`: lista os setores do LabPoints para o select do formulário. */
+async function fluxoSetoresLabpoints(deps: DependenciasLabpoints): Promise<CreateUserFlowResult> {
+  const r = await deps.listarSetores();
+  // `in` e não `!r.ok`: com `strict: false` o TS não estreita união por discriminante booleano.
+  if (!('setores' in r)) {
+    return { status: r.status === 'nao_configurado' ? 503 : 502, payload: { success: false, error: r.mensagem } };
+  }
+  return { status: 200, payload: { success: true, setores: r.setores } };
+}
+
+/**
+ * Cria a conta no LabPoints com uma senha temporária NOVA (a do Flow só existe no e-mail de boas-vindas original,
+ * ou nem existe, se a pessoa não tem conta no Flow) e manda o e-mail curto `labpoints_access`. Só manda o e-mail
+ * se a conta foi criada. A senha nunca sai daqui nem entra em aviso.
+ */
+async function criarLabpointsComSenhaNova(
+  deps: DependenciasLabpoints,
+  { email, nome, department }: { email: string; nome: string; department: string },
+): Promise<{ labpoints: ResultadoLabpoints; emailSent: boolean; warnings: string[] }> {
+  const tempPassword = generateTempPassword();
+  const labpoints = await deps.criarConta({ email, nome, department, password: tempPassword });
+  if (labpoints.status !== 'criado') return { labpoints, emailSent: false, warnings: [] };
+
+  const emailResult = await sendTemplatedEmail({
+    to: email,
+    templateSlug: 'labpoints_access',
+    variables: {
+      name: nome,
+      login_email: email,
+      temp_password: tempPassword,
+      labpoints_url: `${urlAppLabpoints()}/login`,
+    },
+  });
+
+  const warnings = [...labpoints.avisos];
+  if (!emailResult.success) {
+    // A senha temporária só existe nesse e-mail: sem ele a pessoa precisa de "Esqueci minha senha" no LabPoints.
+    warnings.push(
+      `Conta criada no LabPoints, mas o e-mail com a senha não foi enviado: ${emailResult.error ?? 'erro desconhecido'}. A pessoa deve usar "Esqueci minha senha" no LabPoints.`,
+    );
+  }
+  return { labpoints, emailSent: emailResult.success, warnings };
+}
+
+/**
+ * Modo `somente_labpoints`: repete só o LabPoints para quem já tem conta no Flow (e-mail + CPF
+ * conferem). A senha do Flow não existe mais (só foi no e-mail original), então gera uma NOVA
+ * senha temporária, cria a conta lá e manda um e-mail curto só com o acesso do LabPoints.
+ */
+async function fluxoSomenteLabpoints(
+  supabase: Supabase,
+  input: Partial<CreateUserInput>,
+  deps: DependenciasLabpoints,
+): Promise<CreateUserFlowResult> {
+  const department = setorLabpointsDoPedido(input);
+  if (!department) {
+    return { status: 400, payload: { success: false, error: 'Selecione o setor do LabPoints.' } };
+  }
+
+  const email = (input.email ?? '').trim().toLowerCase();
+  const cpf = normalizeCPF(input.cpf ?? '');
+
+  // Só se cria conta no LabPoints para quem tem conta no Flow (e-mail e CPF conferem): evita digitação trocada.
+  const { data: conta, error } = await supabase.from('user_profiles').select('id, name').eq('email', email).eq('cpf', cpf).maybeSingle();
+  if (error) {
+    console.error('[createUser] Erro ao conferir a conta do Flow:', error.message);
+    return { status: 500, payload: { success: false, error: 'Erro ao conferir a conta do Flow.' } };
+  }
+  if (!conta) {
+    return { status: 404, payload: { success: false, error: 'Não há conta do Flow com este e-mail e CPF. Nada foi criado no LabPoints.' } };
+  }
+
+  const problemaSetor = await validarSetorLabpoints(deps, department);
+  if (problemaSetor) {
+    return { status: problemaSetor.status, payload: { success: false, error: `LabPoints: ${problemaSetor.mensagem} Nada foi criado.` } };
+  }
+
+  const criada = await criarLabpointsComSenhaNova(deps, { email, nome: conta.name, department });
+  const resumo = { status: criada.labpoints.status, mensagem: criada.labpoints.mensagem };
+  if (criada.labpoints.status !== 'criado') {
+    return {
+      status: STATUS_HTTP_LABPOINTS[criada.labpoints.status],
+      payload: { success: false, error: criada.labpoints.mensagem, labpoints: resumo },
+    };
+  }
+
+  return {
+    status: 201,
+    payload: { success: true, emailSent: criada.emailSent, warnings: criada.warnings, labpoints: resumo },
+  };
 }
 
 function pedidoAplis(input: Partial<CreateUserInput>, name: string, email: string, cpf: string): PedidoAplis {
@@ -279,10 +432,169 @@ async function fluxoSomenteAplis(
   };
 }
 
+/**
+ * apLIS: quase certeza de que a pessoa já tem usuário (mesmo CPF de um usuário ativo). Devolve o motivo da recusa,
+ * ou null. Casamento só por e-mail ou nome é indício, não recusa: e-mail compartilhado e homônimo existem.
+ * Se a busca não puder ser feita (sem a função nas dependências, banco fora) NÃO recusa: o login já foi conferido.
+ */
+async function duplicadoForteAplis(deps: DependenciasAplis, cpf: string): Promise<string | null> {
+  if (!cpf) return null;
+  const r: ConsultaAplis = await buscarNoAplis(deps, { cpf });
+  const fortes = r.encontrados.filter((u) => u.forte);
+  if (!fortes.length) return null;
+  return `Já existe usuário no apLIS com este CPF: ${fortes.map((u) => `${u.login} (${u.nome})`).join(', ')}.`;
+}
+
+/** Modo `consultar`: só leitura. A pessoa já existe no Flow, no apLIS, no LabPoints? */
+async function fluxoConsultar(
+  supabase: Supabase,
+  input: Partial<CreateUserInput>,
+  aplisDeps: DependenciasAplis,
+  labpointsDeps: DependenciasLabpoints,
+): Promise<CreateUserFlowResult> {
+  const email = (input.email ?? '').trim().toLowerCase();
+  const cpf = normalizeCPF(input.cpf ?? '');
+  if (!isValidEmail(email)) {
+    return { status: 400, payload: { success: false, error: 'Endereço de email inválido.' } };
+  }
+  if (cpf && !validateCPF(cpf)) {
+    return { status: 400, payload: { success: false, error: 'CPF inválido.' } };
+  }
+  const nome = (input.name ?? '').replace(/\s+/g, ' ').trim();
+  const consulta = await consultarAcessos(supabase, { email, cpf, nome }, aplisDeps, labpointsDeps);
+  return { status: 200, payload: { success: true, consulta } };
+}
+
+/**
+ * Modo `acessos`: cria SÓ o apLIS e/ou o LabPoints, sem criar conta no Flow.
+ *
+ * Quem é a pessoa: se já há conta no Flow com este e-mail, o CPF dela tem que ser informado e conferir (evita
+ * e-mail digitado errado cair noutra pessoa) e o nome vem da conta do Flow. Se não há, o CPF é opcional e vale o
+ * nome digitado. Tudo que dá para conferir sem gravar vem antes (apLIS, setor e e-mail no LabPoints): qualquer
+ * recusa deixa tudo como estava. Depois cria o LabPoints (senha temporária nova + e-mail próprio) e, por último,
+ * o apLIS (irreversível). Cada um é independente: se um falha o outro segue, e a resposta traz o desfecho de cada.
+ */
+async function fluxoAcessos(
+  supabase: Supabase,
+  callerId: string,
+  input: Partial<CreateUserInput>,
+  aplisDeps: DependenciasAplis,
+  labpointsDeps: DependenciasLabpoints,
+): Promise<CreateUserFlowResult> {
+  const nomeInformado = (input.name ?? '').replace(/\s+/g, ' ').trim();
+  const email = (input.email ?? '').trim().toLowerCase();
+  const cpf = normalizeCPF(input.cpf ?? '');
+  const setorLabpoints = setorLabpointsDoPedido(input);
+
+  if (!input.aplis && !input.labpoints) {
+    return { status: 400, payload: { success: false, error: 'Escolha onde criar: apLIS e/ou LabPoints.' } };
+  }
+  if (input.labpoints && !setorLabpoints) {
+    return { status: 400, payload: { success: false, error: 'Selecione o setor do LabPoints.' } };
+  }
+  if (!isValidEmail(email)) {
+    return { status: 400, payload: { success: false, error: 'Endereço de email inválido.' } };
+  }
+  if (cpf && !validateCPF(cpf)) {
+    return { status: 400, payload: { success: false, error: 'CPF inválido.' } };
+  }
+
+  // ── Quem é a pessoa no Flow ─────────────────────────────────────────────────
+  const perfis = await buscarPerfisFlow(supabase, email, cpf);
+  // `in` e não `perfis.erro`: com `strict: false` o TS não estreita união por discriminante opcional.
+  if ('erro' in perfis) {
+    return { status: 500, payload: { success: false, error: 'Erro ao conferir a conta do Flow.' } };
+  }
+  const { porEmail, porCpf } = perfis;
+  if (porCpf && (!porEmail || porCpf.id !== porEmail.id)) {
+    return {
+      status: 409,
+      payload: {
+        success: false,
+        error: `Este CPF já está na conta do Flow de ${porCpf.name} (${porCpf.email}). Use o e-mail dela ou corrija o CPF. Nada foi criado.`,
+      },
+    };
+  }
+  if (porEmail) {
+    if (porEmail.deleted_at) {
+      return { status: 409, payload: { success: false, error: 'A conta do Flow desta pessoa foi removida. Nada foi criado.' } };
+    }
+    if (!cpf) {
+      return {
+        status: 409,
+        payload: { success: false, error: 'Já há conta do Flow com este e-mail. Informe o CPF dela para conferir. Nada foi criado.' },
+      };
+    }
+    if (normalizeCPF(porEmail.cpf ?? '') !== cpf) {
+      return { status: 409, payload: { success: false, error: 'O CPF informado não confere com o da conta do Flow deste e-mail. Nada foi criado.' } };
+    }
+  }
+
+  const nome = porEmail?.name ?? nomeInformado;
+  if (nome.length < 3) {
+    return { status: 400, payload: { success: false, error: 'Informe o nome completo.' } };
+  }
+
+  // ── Tudo que dá para conferir sem gravar, antes de criar qualquer coisa ──────
+  let preparado: Awaited<ReturnType<typeof prepararAplis>> | null = null;
+  if (input.aplis) {
+    preparado = await prepararAplis(pedidoAplis(input, nome, email, cpf), true, aplisDeps);
+    if ('problemas' in preparado) return recusaAplis(preparado.status, preparado.problemas);
+    const duplicado = await duplicadoForteAplis(aplisDeps, cpf);
+    if (duplicado) return recusaAplis(409, [duplicado]);
+  }
+  if (setorLabpoints) {
+    const problema = (await validarSetorLabpoints(labpointsDeps, setorLabpoints)) ?? (await contaExistenteLabpoints(labpointsDeps, email));
+    if (problema) {
+      return { status: problema.status, payload: { success: false, error: `LabPoints: ${problema.mensagem} Nada foi criado.` } };
+    }
+  }
+
+  // ── Criação: LabPoints, depois o apLIS (irreversível, por último) ────────────
+  const warnings: string[] = [];
+
+  let labpoints: ResultadoLabpoints | null = null;
+  let emailSent = false;
+  if (setorLabpoints) {
+    const criada = await criarLabpointsComSenhaNova(labpointsDeps, { email, nome, department: setorLabpoints });
+    labpoints = criada.labpoints;
+    emailSent = criada.emailSent;
+    if (labpoints.status === 'criado') warnings.push(...criada.warnings);
+    else warnings.push(`A conta do LabPoints não foi criada: ${labpoints.mensagem}`);
+  }
+
+  let aplis: ResultadoAplis | null = null;
+  if (preparado && !('problemas' in preparado)) {
+    aplis = await executarAplis(preparado, callerId, aplisDeps);
+    if (aplis.status !== 'criado') warnings.push(`O usuário do apLIS não foi criado: ${aplis.mensagem}`);
+  }
+
+  const criouAlgum = labpoints?.status === 'criado' || aplis?.status === 'criado';
+  const resumoLabpoints = labpoints ? { status: labpoints.status, mensagem: labpoints.mensagem } : null;
+  // Sem nada criado, o status HTTP e a mensagem são os da primeira falha (a tela mostra o desfecho de cada um).
+  const falha = labpoints && labpoints.status !== 'criado' ? labpoints : null;
+  const statusFalha = falha ? STATUS_HTTP_LABPOINTS[falha.status] : aplis ? STATUS_HTTP_APLIS[aplis.status] : 500;
+  const mensagemFalha = falha?.mensagem ?? aplis?.mensagem ?? 'Não foi possível criar os acessos.';
+
+  return {
+    status: criouAlgum ? 201 : statusFalha,
+    payload: {
+      success: criouAlgum,
+      ...(criouAlgum ? {} : { error: mensagemFalha }),
+      flowExistia: Boolean(porEmail),
+      emailSent,
+      warnings,
+      ...(resumoLabpoints ? { labpoints: resumoLabpoints } : {}),
+      ...(aplis ? { aplis } : {}),
+    },
+  };
+}
+
 export async function createUserFlow(
   token: string | null,
   input: Partial<CreateUserInput>,
   aplisDeps: DependenciasAplis = dependenciasPadrao,
+  labpointsDeps: DependenciasLabpoints = dependenciasLabpoints,
 ): Promise<CreateUserFlowResult> {
   const supabase = getSupabaseAdminClient();
 
@@ -310,10 +622,16 @@ export async function createUserFlow(
   }
 
   const modo = input.modo ?? 'criar';
-  if (modo !== 'criar' && modo !== 'previa' && modo !== 'somente_aplis') {
+  if (!MODOS.includes(modo)) {
     return { status: 400, payload: { success: false, error: 'Modo inválido.' } };
   }
-  if (modo !== 'criar') return fluxoSomenteAplis(modo, supabase, caller.user.id, input, aplisDeps);
+  if (modo === 'setores_labpoints') return fluxoSetoresLabpoints(labpointsDeps);
+  if (modo === 'consultar') return fluxoConsultar(supabase, input, aplisDeps, labpointsDeps);
+  if (modo === 'acessos') return fluxoAcessos(supabase, caller.user.id, input, aplisDeps, labpointsDeps);
+  if (modo === 'somente_labpoints') return fluxoSomenteLabpoints(supabase, input, labpointsDeps);
+  if (modo === 'previa' || modo === 'somente_aplis') {
+    return fluxoSomenteAplis(modo, supabase, caller.user.id, input, aplisDeps);
+  }
 
   // ── 2. Validação de entrada ─────────────────────────────────────────────────
   const name = (input.name ?? '').trim();
@@ -330,6 +648,11 @@ export async function createUserFlow(
   }
   if (!validateCPF(normalizedCpf)) {
     return { status: 400, payload: { success: false, error: 'CPF inválido.' } };
+  }
+  // Bloco `labpoints` presente sem setor: recusa antes de qualquer conta (o select é obrigatório na tela).
+  const labpointsDepartment = setorLabpointsDoPedido(input);
+  if (input.labpoints && !labpointsDepartment) {
+    return { status: 400, payload: { success: false, error: 'Selecione o setor do LabPoints.' } };
   }
 
   // ── 2b. O cargo cabe em quem cadastra? ──────────────────────────────────────
@@ -394,18 +717,60 @@ export async function createUserFlow(
   if (input.aplis) {
     preparado = await prepararAplis(pedidoAplis(input, name, email, normalizedCpf), true, aplisDeps);
     if ('problemas' in preparado) return recusaAplis(preparado.status, preparado.problemas);
+    const duplicado = await duplicadoForteAplis(aplisDeps, normalizedCpf);
+    if (duplicado) return recusaAplis(409, [duplicado]);
   }
 
-  // ── 4 a 6. Conta do Flow ────────────────────────────────────────────────────
+  // ── 3c. LabPoints: o setor escolhido existe lá? (só leitura, antes de criar qualquer conta) ──
+  // LabPoints fora do ar ou setor inválido recusam o cadastro inteiro ("Nada foi criado"), como no apLIS.
+  if (labpointsDepartment) {
+    const problemaSetor = await validarSetorLabpoints(labpointsDeps, labpointsDepartment);
+    if (problemaSetor) {
+      return { status: problemaSetor.status, payload: { success: false, error: `LabPoints: ${problemaSetor.mensagem} Nada foi criado.` } };
+    }
+    // E-mail que já tem conta no LabPoints (por exemplo, criada pelo cadastro antigo): recusa antes de criar o Flow.
+    const jaTemConta = await contaExistenteLabpoints(labpointsDeps, email);
+    if (jaTemConta) {
+      return { status: jaTemConta.status, payload: { success: false, error: `LabPoints: ${jaTemConta.mensagem} Nada foi criado.` } };
+    }
+  }
+
+  // ── 4 e 5. Conta do Flow ────────────────────────────────────────────────────
   const conta = await criarContaFlow(supabase, { name, email, department, customRoleId, normalizedCpf });
   if ('falha' in conta) return conta.falha;
+
+  const warnings: string[] = [];
+
+  // ── 5b. Conta do LabPoints, com o mesmo e-mail e a mesma senha temporária ───
+  // Antes do e-mail para o bloco do LabPoints só aparecer se a conta de lá existe. Se falhar, a conta
+  // do Flow FICA (201 com aviso) e a tela oferece repetir só o LabPoints (modo `somente_labpoints`).
+  let labpoints: ResultadoLabpoints | null = null;
+  if (labpointsDepartment) {
+    labpoints = await labpointsDeps.criarConta({
+      email,
+      nome: name,
+      department: labpointsDepartment,
+      password: conta.tempPassword,
+    });
+    if (labpoints.status === 'criado') warnings.push(...labpoints.avisos);
+    else warnings.push(`A conta do Flow foi criada, mas a do LabPoints não: ${labpoints.mensagem}`);
+  }
+
+  // ── 6. E-mail de boas-vindas ────────────────────────────────────────────────
+  const boasVindas = await enviarBoasVindas({
+    name,
+    email,
+    tempPassword: conta.tempPassword,
+    comLabpoints: labpoints?.status === 'criado',
+  });
+  warnings.push(...boasVindas.warnings);
 
   // ── 7. Usuário do apLIS (irreversível, por isso por último) ─────────────────
   let aplis: ResultadoAplis | null = null;
   if (preparado && !('problemas' in preparado)) {
     aplis = await executarAplis(preparado, caller.user.id, aplisDeps);
     if (aplis.status !== 'criado') {
-      conta.warnings.push(`A conta do Flow foi criada, mas o usuário do apLIS não: ${aplis.mensagem}`);
+      warnings.push(`A conta do Flow foi criada, mas o usuário do apLIS não: ${aplis.mensagem}`);
     }
   }
 
@@ -414,8 +779,9 @@ export async function createUserFlow(
     payload: {
       success: true,
       userId: conta.userId,
-      emailSent: conta.emailSent,
-      warnings: conta.warnings,
+      emailSent: boasVindas.emailSent,
+      warnings,
+      ...(labpoints ? { labpoints: { status: labpoints.status, mensagem: labpoints.mensagem } } : {}),
       ...(aplis ? { aplis } : {}),
     },
   };
