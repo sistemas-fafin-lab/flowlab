@@ -19,7 +19,8 @@
 > - **Check-in diário (26/Nov/2026, D46):** às 9h, a EVA pergunta a cada membro com WhatsApp o que entra no dia e se há bloqueio; às 10h, o resumo vai para os gestores (§11.12, issue 34).
 > - **Planejamento e pauta da reunião (27/Nov/2026, D47 e D48):** "o que cabe na próxima sprint?" pelo ritmo de cada pessoa, com a redistribuição aplicada por SIM; a pauta da reunião da equipe 1 h antes do dia e da hora marcados, e na hora; a cobrança cita a reunião que combinou o card (§11.13, issue 35).
 > - **Vencimentos e rotinas (27/Nov/2026, D49 e D50):** a EVA avisa antes de cada renovação ou término das despesas do Gastos de TI e responde "o que vence?"; as rotinas sem custo, cadastradas na aba Rotinas, viram card sozinhas (§11.14, issue 36).
-> - **Próximos (pedidos em 24/Nov):** Google Workspace (agenda, anotações do Meet, Gmail e criar reunião com Meet pela conta admin fixa); EVA para quem não é da TI (chat em todas as páginas e WhatsApp com número confirmado: abrir chamado e pedir link de reunião); conector do Notion (consulta às páginas compartilhadas, para todos).
+> - **Google Workspace (01/Dez/2026, D51 a D55):** pela conta fixa da TI, com uma conta de serviço: a pauta na hora real da reunião e o "fora do escritório" como ausência, as anotações do Meet analisadas como as do Granola, os e-mails que viram chamados e a reunião com Meet pedida no WhatsApp e no chat (§11.15, issue 37).
+> - **Próximos (pedidos em 24/Nov):** EVA para quem não é da TI (chat em todas as páginas e WhatsApp com número confirmado: abrir chamado e pedir link de reunião); conector do Notion (consulta às páginas compartilhadas, para todos).
 > - **EVA para a gestão (13/Nov/2026, D38):** relatório de gestão no WhatsApp (todo dia útil, e o da semana na segunda), "relatório" na hora, perguntas de gestão com os números do sistema e alertas na hora (§11.7, issue 27).
 > - **Falta, fora do código:** variáveis na Vercel, a sessão do WAHA e o timer da VPS (issues 04 e 13), e as conferências no navegador.
 >
@@ -123,6 +124,11 @@ Entregáveis, na ordem em que geram valor:
 | **D47** | Planejamento e redistribuição | ✅ **Fechado (27/Nov), sugestão aceita pelo usuário.** Detalhes na §11.13.<br>• "O que cabe na próxima sprint?", pelo WhatsApp e no chat, só o gestor.<br>• **Ritmo** = cards concluídos por semana, na média das últimas 4. A capacidade vai até o fim da próxima sprint planejada (ou os próximos 10 dias úteis), sem os dias de ausência.<br>• Quem passa da capacidade e tem card que ainda não começou, não é crítico e é só dela ganha a proposta de passar até 2 cards para quem tem folga. O gestor confirma (SIM ou o cartão do chat), e a mudança entra pela aprovação de sempre, com um comentário no card.<br>• Sem migration. | Fase 4 |
 | **D48** | Pauta e acompanhamento da reunião | ✅ **Fechado (27/Nov), sugestão aceita pelo usuário ("dia fixo, para gestores").** Detalhes na §11.13.<br>• O dia e a hora da reunião da equipe ficam em Configurações. Uma hora antes, a pauta vai no WhatsApp dos gestores que recebem o relatório de gestão; "pauta da reunião" monta na hora.<br>• **A pauta**, sem IA: o que a última reunião combinou e não andou, os atrasados, os bloqueios do check-in, quem está acima da capacidade, as sugestões paradas e os pontos para decidir.<br>• **Acompanhamento:** a cobrança da manhã cita a reunião que combinou o card ("combinado na reunião de 24/11").<br>• Desligada por padrão. | Fase 4 |
 | **D49** | Vencimentos de licenças, contratos e certificados | ✅ **Fechado (27/Nov), sugestão aceita pelo usuário ("Gastos de TI + rotinas").** Detalhes na §11.14.<br>• **A fonte** são as despesas do Gastos de TI: o término (a última competência), se renova sozinha e a antecedência do aviso, que já estão no cadastro.<br>• **O alerta** pelo WhatsApp sai na antecedência de cada despesa e de novo a 7 dias do fim, para os gestores que recebem alertas e para o responsável da despesa, desde que vejam o Gastos de TI. Sem valores.<br>• "O que vence este mês?" responde para quem vê o Gastos de TI.<br>• Sem migration. | Fase 4 |
+| **D51** | Conexão com o Google Workspace | ✅ **Fechado (01/Dez), escolhas do usuário: "Conta de serviço" (24/Nov) e a conta fixa ti@laboratoriolab.com.br, que organiza as reuniões e recebe os e-mails de chamado.** Detalhes na §11.15.<br>• Uma conta de serviço do Google Cloud, com delegação em todo o domínio, age como a conta fixa da TI. Só para ler o "fora do escritório", age como cada membro.<br>• Escopos: `calendar.events`, `drive.readonly` e `gmail.modify`.<br>• Sem pacote novo: o token sai de um JWT assinado no próprio servidor.<br>• O erro do Google aparece em Configurações e vira aviso da saúde das integrações (D39). | Fase 4 |
+| **D52** | Agenda: a hora real da reunião e o "fora do escritório" | ✅ **Fechado (01/Dez), pedido do usuário.**<br>• **A pauta** sai 1 h antes do evento da reunião da equipe na agenda da conta fixa, achado pelo nome (Configurações). Sem o evento no dia, não sai. Sem o nome ou com o Google fora, vale o dia e a hora fixos (D48).<br>• **O "fora do escritório"** de cada membro vira ausência (D40), de hora em hora. Conta o dia em que a pessoa fica fora das 9h às 17h. A ausência marcada à mão não é mexida.<br>• **O e-mail do Google** de cada membro vai na aba Membros: o do FlowLab costuma ser outro (resposta do usuário). | Fase 4 |
+| **D53** | Anotações do Meet | ✅ **Fechado (01/Dez), pedido do usuário.**<br>• As "Anotações do Gemini" anexadas aos eventos da agenda da conta fixa viram reuniões (origem `meet`), de hora em hora, até 3 dias depois.<br>• A análise é a mesma do Granola, uma reunião por volta do relógio. | Fase 4 |
+| **D54** | E-mails que viram chamados | ✅ **Fechado (01/Dez), resposta do usuário: a caixa é a da conta fixa.**<br>• Cada e-mail novo vira chamado (origem `email`), com a triagem da EVA (D45) e uma resposta automática com o código. Resposta no mesmo assunto vira comentário.<br>• Quem pede: o usuário do FlowLab com o e-mail, o membro com o e-mail do Google ou, para o resto do domínio, o solicitante padrão de Configurações. De fora do domínio, só quem tem conta.<br>• Resposta automática, lista e robô ficam de fora. | Fase 4 |
+| **D55** | Reunião com Meet | ✅ **Fechado (01/Dez), pedido do usuário.**<br>• "Marca uma reunião com a Ana amanhã às 10h", pelo WhatsApp (com SIM) ou pelo chat (com o botão do cartão), para qualquer membro.<br>• O evento fica na agenda da conta fixa, com Meet, e o convite vai para quem tem e-mail do Google.<br>• É a base do "pedir link de reunião" de quem não é da TI (próximo PR). | Fase 4 |
 | **D50** | Rotinas que viram card | ✅ **Fechado (27/Nov), sugestão aceita pelo usuário.** Detalhes na §11.14.<br>• Aba **Rotinas** na EVA, para o gestor e quem configura: título, frequência (de semanal a anual), o prazo do próximo card, a antecedência, os responsáveis, a prioridade e o projeto.<br>• Alguns dias antes de cada data, o relógio cria o card no Kanban e anda para a próxima. Cadastrar a rotina é a aprovação: o card não passa pela fila de sugestões.<br>• As datas que passaram (rotina pausada) ficam para trás, sem card atrasado. | Fase 4 |
 
 ---
@@ -1264,6 +1270,67 @@ Resposta que chega depois das 10h fica registrada, mas não muda o resumo que j�
   - sem o bloco, a resposta foi que os vencimentos ficam no Gastos de TI.
 
 **Migration `20261127191300_eva_rotinas.sql`:** a tabela `ti_agente_rotinas`. Leem quem vê a EVA. Cadastram, editam e excluem o gestor e quem configura. O card, quem cria é o servidor.
+
+### 11.15 Google Workspace (D51 a D55)
+
+**Escolhas do usuário:**
+- **24/Nov:** Agenda, anotações do Meet e Gmail, por uma conta de serviço.
+- **01/Dez:** a conta fixa é `ti@laboratoriolab.com.br`, que organiza as reuniões e é a caixa dos chamados. O e-mail de cada membro no FlowLab é diferente do Google.
+
+**A conexão** (`api/_lib/ti-agente/google/cliente.ts`):
+- Uma conta de serviço com delegação em todo o domínio age como a conta fixa (`GOOGLE_EVA_CONTA`). Só para ler o "fora do escritório", age como cada membro.
+- O token sai de um JWT assinado com a chave da conta de serviço (RS256, `node:crypto`), trocado em `oauth2.googleapis.com/token`. Um token por pessoa e escopo, guardado por quase 1 h. O pacote `googleapis` ficou de fora, pelo tamanho na function.
+- **Variáveis na Vercel:** `GOOGLE_SA_CLIENT_EMAIL`, `GOOGLE_SA_PRIVATE_KEY` e `GOOGLE_EVA_CONTA`.
+- **Escopos delegados no Admin do Google:** `calendar.events`, `drive.readonly` e `gmail.modify`.
+- **Situação:** `google_verificado_em` e `google_ultimo_erro` em `ti_agente_config`. O erro aparece em Configurações, explicado (`explicarErroGoogle`), e vira o aviso `google_erro` da saúde das integrações (D39).
+- **"Testar conexão"** (Configurações, rota `agente-google`): Agenda, Drive e Gmail da conta fixa, e a próxima reunião da equipe que a EVA acha.
+- **Tudo nasce desligado.** As colunas novas são lidas à parte: sem a migration, o resto da EVA segue igual. Uma coluna nova lida junto com as antigas já derrubou a cobrança e o relatório uma vez, quando a migration de D40 ficou sem aplicar.
+
+**No relógio** (`google/rodar.ts`, parte `google`):
+
+| Parte | Quando | O que faz |
+|---|---|---|
+| Ausências (D52) | De hora em hora | O "fora do escritório" dos próximos 60 dias de cada membro com e-mail do Google vira ausência |
+| Anotações (D53) | De hora em hora; a análise, a cada volta | As anotações dos eventos dos últimos 3 dias viram reuniões; uma pendente é analisada por volta |
+| Gmail (D54) | A cada volta (10 min) | Até 10 e-mails novos viram chamado ou comentário |
+
+**A Agenda (D52):**
+- **A pauta:** com a Agenda ligada e o nome da reunião em Configurações, a pauta sai 1 h antes do primeiro evento do dia com esse nome no título (sem acento nem maiúscula). Sem o evento no dia, a pauta não sai (a reunião foi desmarcada ou mudou de dia). Sem o nome, ou com o Google fora, vale o dia e a hora fixos (D48).
+- **O "fora do escritório":**
+  - conta o dia em que a pessoa fica fora das 9h às 17h. Uma tarde fora não para a cobrança;
+  - eventos seguidos, com até um fim de semana entre eles, viram uma ausência só. O motivo é o título do evento, ou "fora do escritório";
+  - **quem manda:** a Agenda só mexe na ausência que ela mesma gravou (`ausencia_google` guarda as datas gravadas) ou quando não há nenhuma. A marcada à mão, na aba Membros ou pelo WhatsApp, fica como está. Quando a pessoa tira o "fora do escritório", a ausência que veio dele sai.
+- **O e-mail do Google** de cada membro (`google_email`) fica na aba Membros.
+
+**As anotações do Meet (D53):** o "Anotações do Gemini" salva o documento no Drive de quem organiza e o anexa ao evento.
+- A EVA lê os eventos que já terminaram, dos últimos 3 dias, na agenda da conta fixa. Pega o anexo com "Gemini" no título; sem ele, a transcrição.
+- Exporta o documento em Markdown (texto simples, se o Drive recusar), cortado em 60 mil caracteres.
+- Guarda como reunião (origem `meet`, `google_evento_id`), com a mesma análise do Granola. Documento curto demais ainda está sendo escrito e é lido de novo na hora seguinte. Documento sem acesso para a conta fixa fica de fora.
+
+**O Gmail (D54):**
+- **O que lê:** os e-mails para a conta fixa depois de ligado (`gmail_desde`), sem o rótulo "EVA" e sem os enviados por ela.
+- **O primeiro e-mail de uma conversa** vira chamado, como o da tela: pendente, fora do Kanban, com a triagem da EVA (D45). Leva a origem `email` e a conversa do Gmail em `id_externo`. A descrição diz de quem veio e cita os anexos, que ficam no Gmail.
+- **A resposta automática:** "Recebemos o seu pedido e abrimos o chamado IT-…", na mesma conversa, marcada `Auto-Submitted: auto-replied`. Se ela falhar, o chamado fica e o motivo aparece em Configurações.
+- **Um e-mail na mesma conversa** vira comentário do chamado.
+- **Quem pede:**
+  - o usuário ativo do FlowLab com esse e-mail;
+  - o membro da EVA com esse e-mail do Google;
+  - para o resto do domínio da conta fixa, o solicitante padrão de Configurações, com o nome e o e-mail de quem escreveu na descrição.
+  - De fora do domínio, só quem tem conta. Resposta automática, lista e robô ficam de fora.
+- **O registro:** cada e-mail lido ganha o rótulo "EVA" no Gmail e uma linha em `ti_agente_emails`. Configurações mostra os últimos.
+- **Fica para depois:** a resposta do TI no chamado não volta por e-mail. A conversa com quem pediu segue no Gmail da TI.
+
+**A reunião com Meet (D55):**
+- **Pelo WhatsApp:** a intenção `marcar_reuniao`, com SIM (comando `reuniao`). **Pelo chat:** os campos `reuniao_*` e o cartão "Reunião com Meet", que cria pela rota `agente-google`. Qualquer membro pode pedir.
+- **O pedido:** assunto (sem ele, "Reunião com …"), início em Brasília, no futuro e até 90 dias, e duração de 15 min a 4 h (30 min por padrão).
+- **O evento** fica na agenda da conta fixa, com Meet (`conferenceDataVersion=1`), e o convite vai para quem tem e-mail do Google (`sendUpdates=all`), inclusive quem pediu. Quem não tem e-mail do Google aparece na prévia como "sem convite".
+
+**Conferido:**
+- **Testes:** o domínio (`google.test.ts`) e o servidor (`google/*.test.ts`), com um banco em memória e um Google falso, além do roteador, do chat, da pauta e da saúde.
+- **Na tela:** o cartão do Google em Configurações e o cartão de reunião do chat, num harness com dados fictícios, nos temas claro e escuro e em 390 px.
+- **Com a IA real, dados fictícios (pelo Claude e pelo Gemini):** as 7 frases saíram certas. Por exemplo, "marca uma reunião com a Ana amanhã às 10h sobre o backup" deu o dia e a hora certos, "daqui a uma hora" contou a partir da hora da mensagem, e "me lembra da reunião com o fornecedor" continuou sendo lembrete.
+
+**Migration `20261201162300_eva_google_workspace.sql`:** as colunas de Configurações e dos membros, `google_evento_id` e a origem `meet` nas reuniões, o comando `reuniao` e a tabela `ti_agente_emails`. Os e-mails lidos, só quem configura e o gestor veem.
 
 ---
 

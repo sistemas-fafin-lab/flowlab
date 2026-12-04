@@ -25,6 +25,7 @@ import agenteTeste from '../_lib/handlers/ti-agente-teste.js';
 import agenteMidia from '../_lib/handlers/ti-agente-midia.js';
 import agenteRelogio from '../_lib/handlers/ti-agente-relogio.js';
 import agenteRascunho from '../_lib/handlers/ti-agente-rascunho.js';
+import agenteGoogle from '../_lib/handlers/ti-agente-google.js';
 import wahaWebhook from '../_lib/handlers/ti-waha-webhook.js';
 
 type Handler = (req: VercelRequest, res: VercelResponse) => Promise<void>;
@@ -45,6 +46,8 @@ const ROTAS: Record<string, Handler> = {
   'agente-relogio': agenteRelogio,
   // D45: o rascunho da resolução, no "Resolver chamado".
   'agente-rascunho': agenteRascunho,
+  // D51 e D55: testar o Google (Configurações) e criar a reunião com Meet (cartão do chat).
+  'agente-google': agenteGoogle,
   'waha-webhook': wahaWebhook,
 };
 

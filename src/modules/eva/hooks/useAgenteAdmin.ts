@@ -70,6 +70,15 @@ export function useConfigEva() {
   return useLista<ConfigEva | null>(() => agenteAdmin.lerConfig(), []);
 }
 
+/** D51: o Google em Configurações (null = migration não aplicada) e os últimos e-mails lidos (D54). */
+export function useConfigGoogle() {
+  return useLista(() => agenteAdmin.lerConfigGoogle(), []);
+}
+
+export function useEmailsLidos() {
+  return useLista(() => agenteAdmin.emailsLidos(), []);
+}
+
 export function useUsoIA() {
   return useLista(() => agenteAdmin.usoIA(), []);
 }

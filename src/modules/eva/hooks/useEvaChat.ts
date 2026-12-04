@@ -60,7 +60,7 @@ export function useEvaChat({ primeiroNome, view, podeExecutar, ultimaReuniaoEm, 
       setNomes((n) => ({ ...n, ...r.nomes }));
       setConversa((m) => [...m, {
         id: uid(), from: 'eva', text: r.resposta, cardsCitados: r.cardsCitados, propostas, avisos,
-        blocos: r.blocos ?? [], proximosPassos: r.proximosPassos ?? [], nova: true,
+        blocos: r.blocos ?? [], proximosPassos: r.proximosPassos ?? [], reuniao: r.reuniao ?? null, nova: true,
       }]);
     } catch (e) {
       if (!alive.current) return;

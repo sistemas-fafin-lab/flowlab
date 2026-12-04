@@ -12,7 +12,7 @@ export const WAHA_AVISO_MS = 15 * 60_000;
 export const IA_JANELA_MS = 2 * 60 * 60_000;
 export const IA_FALHAS_PARA_AVISO = 3;
 
-export type ChaveSaude = 'granola_erro' | 'granola_parou' | 'waha_sem_sinal' | 'waha_desconectado' | 'ia_fora';
+export type ChaveSaude = 'granola_erro' | 'granola_parou' | 'waha_sem_sinal' | 'waha_desconectado' | 'ia_fora' | 'google_erro';
 
 export interface ProblemaSaude {
   chave: ChaveSaude;
@@ -31,6 +31,8 @@ export interface EntradaSaude {
     granola_ultimo_erro: string | null;
     waha_status: string | null;
     waha_verificado_em: string | null;
+    /** D51: o último erro do Google, já explicado, com alguma parte do Google ligada; null = tudo certo ou desligado. */
+    google_erro?: string | null;
   };
   /** Chamadas de IA nas últimas 2 h: quantas deram certo, quantas falharam de vez, e o último erro. */
   ia: { ok: number; falhas: number; ultimoErro: string | null };
@@ -100,6 +102,10 @@ export function diagnosticarSaude(e: EntradaSaude): ProblemaSaude[] {
       whatsapp: true,
     });
   }
+
+  if (c.google_erro) {
+    problemas.push({ chave: 'google_erro', titulo: 'Google sem responder', texto: `A EVA não conseguiu falar com o Google: ${c.google_erro}`, whatsapp: true });
+  }
   return problemas;
 }
 
@@ -110,4 +116,5 @@ export const TEXTO_RESOLVIDO: Record<ChaveSaude, string> = {
   waha_sem_sinal: 'A VPS da EVA voltou a dar sinal.',
   waha_desconectado: 'A sessão do WhatsApp da EVA está conectada de novo.',
   ia_fora: 'A IA da EVA voltou a responder.',
+  google_erro: 'A EVA voltou a falar com o Google.',
 };

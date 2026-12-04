@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CHAVE_CONFIGURAR } from '../../../src/modules/eva/domain/papeis.js';
 import { IA_JANELA_MS, TEXTO_RESOLVIDO, diagnosticarSaude, type ChaveSaude, type ProblemaSaude } from '../../../src/modules/eva/domain/saude.js';
+import { explicarErroGoogle } from '../../../src/modules/eva/domain/google.js';
 import { avisarQuemTem, lerQuemTem } from './dados.js';
 
 /** Enquanto o problema continuar, o aviso se repete uma vez por dia. */
@@ -23,7 +24,7 @@ type Aberto = { chave: ChaveSaude; avisado_em: string | null };
 
 export async function verificarSaude(db: SupabaseClient, opcoes: { agora?: Date } = {}): Promise<ResultadoSaude> {
   const agora = opcoes.agora ?? new Date();
-  const [cfg, ia, abertos] = await Promise.all([
+  const [cfg, ia, abertos, google] = await Promise.all([
     db.from('ti_agente_config')
       .select('whatsapp_ativo, granola_folder_id, granola_verificado_em, granola_ultimo_erro, waha_status, waha_verificado_em')
       .eq('id', true)
@@ -34,10 +35,14 @@ export async function verificarSaude(db: SupabaseClient, opcoes: { agora?: Date 
       .order('created_at', { ascending: false })
       .limit(200),
     db.from('ti_agente_saude').select('chave, avisado_em').eq('ativo', true),
+    // D51, numa leitura à parte: sem a migration do Google, a saúde segue sem ele.
+    db.from('ti_agente_config').select('google_agenda_ativa, google_notas_ativa, google_gmail_ativo, google_ultimo_erro').eq('id', true).maybeSingle(),
   ]);
   for (const r of [cfg, ia, abertos]) if (r.error) throw new Error(r.error.message);
   const c = (cfg.data ?? {}) as Record<string, unknown>;
   const chamadas = (ia.data ?? []) as { provedor: string; resultado: string; erro: string | null }[];
+  const gg = (google.error ? null : google.data) as { google_agenda_ativa?: boolean; google_notas_ativa?: boolean; google_gmail_ativo?: boolean; google_ultimo_erro?: string | null } | null;
+  const googleEmUso = !!gg && (gg.google_agenda_ativa || gg.google_notas_ativa || gg.google_gmail_ativo);
 
   const problemas = diagnosticarSaude({
     agora: agora.getTime(),
@@ -48,6 +53,7 @@ export async function verificarSaude(db: SupabaseClient, opcoes: { agora?: Date 
       granola_ultimo_erro: (c.granola_ultimo_erro as string | null) ?? null,
       waha_status: (c.waha_status as string | null) ?? null,
       waha_verificado_em: (c.waha_verificado_em as string | null) ?? null,
+      google_erro: googleEmUso && gg?.google_ultimo_erro ? explicarErroGoogle(gg.google_ultimo_erro) : null,
     },
     // O Gemini só entra depois que o Claude falhou: a tentativa dele que falha é a falha de vez.
     ia: {

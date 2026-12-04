@@ -19,10 +19,25 @@ import { lerPautaReuniao } from '../ti-agente/pauta.js';
 import { lerBlocoVencimentos, veGastos } from '../ti-agente/vencimentos.js';
 import { lerPlanejamento, propostasDaRedistribuicao } from '../ti-agente/planejamento.js';
 import { montarTextoPlanejamento } from '../../../src/modules/eva/domain/planejamento.js';
+import { quandoDaReuniao } from '../../../src/modules/eva/domain/google.js';
+import { lerNomes } from '../ti-agente/dados.js';
+import { prepararReuniao } from '../ti-agente/google/reuniao.js';
 import {
   INSTRUCOES_CHAT, LIMITE_DIARIO, MAX_FILA, MAX_PERGUNTA, SchemaChat, montarContextoChat, montarConteudoChat, recortarParaVisao,
-  validarRespostaChat, type AvisoChat, type MensagemFila, type MensagemHistorico,
+  validarRespostaChat, type AvisoChat, type MensagemFila, type MensagemHistorico, type PedidoReuniaoChat, type ReuniaoChat,
 } from '../ti-agente/chat.js';
+
+/** D55: o cartão da reunião, conferido aqui; o botão do cartão cria pela rota agente-google. Sem data, a IA já perguntou. */
+async function cartaoDaReuniao(db: SupabaseClient, userId: string, pedido: PedidoReuniaoChat | null): Promise<ReuniaoChat | null> {
+  if (!pedido?.inicio) return null;
+  const nomes = await lerNomes(db, [userId]);
+  const p = await prepararReuniao(db, { quem: { userId, nome: nomes[userId] ?? '' }, ...pedido });
+  if ('erro' in p) return { ...pedido, bloqueio: p.erro };
+  return {
+    titulo: p.reuniao.titulo, inicio: `${p.reuniao.dia}T${p.reuniao.hora}`, duracao: p.reuniao.duracao, convidados: pedido.convidados,
+    quando: quandoDaReuniao(p.reuniao), com: p.com, sem: p.sem, conta: p.conta, quemSemEmail: p.quemSemEmail,
+  };
+}
 
 /** Meia-noite de hoje em Brasília (UTC−3), como instante ISO. */
 function inicioDoDiaSP(agora = new Date()): string {
@@ -131,6 +146,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           ehGestor,
           executa,
           [gestao, vencimentos].filter(Boolean).join('\n\n') || null,
+          new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()),
         ),
         conteudo: montarConteudoChat(pergunta, historico, conhecimento),
         schema: SchemaChat,
@@ -143,7 +159,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       res.status(502).json({ success: false, error: 'Não consegui consultar o board agora. Tente novamente em alguns segundos.', erros: r.erros });
       return;
     }
-    const { avisoEquipe, ...resposta } = validarRespostaChat(r.dados, ctx, { hoje, temReuniao: !!reuniao });
+    const { avisoEquipe, reuniao: pedidoReuniao, ...resposta } = validarRespostaChat(r.dados, ctx, { hoje, temReuniao: !!reuniao });
     // D32: aviso pelo WhatsApp só para o gestor; a rota agente-avisar confere de novo no envio.
     const avisos: AvisoChat[] = ehGestor ? resposta.avisos : [];
     // D36: o cartão da equipe já mostra quem recebe (ou por que não dá para mandar agora).
@@ -183,7 +199,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       res.status(200).json({ success: true, provedor: r.provedor, ...resposta, resposta: pauta, cardsCitados: [], blocos: [], proximosPassos: [], propostas: [], avisos });
       return;
     }
-    res.status(200).json({ success: true, provedor: r.provedor, ...resposta, avisos });
+    const cartao = await cartaoDaReuniao(db, auth.userId, pedidoReuniao);
+    res.status(200).json({ success: true, provedor: r.provedor, ...resposta, avisos, reuniao: cartao });
   } catch (e) {
     console.error('[ti/agente-perguntar]', e);
     res.status(500).json({ success: false, error: 'Não consegui consultar o board agora. Tente novamente em alguns segundos.' });

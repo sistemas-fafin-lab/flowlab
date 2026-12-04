@@ -10,6 +10,7 @@ import { agenteAdmin } from '../../services/agenteAdmin';
 import type { AvisoEva } from '../../hooks/useEvaHome';
 import { BOTAO_PRIMARIO, BOTAO_SECUNDARIO, CAMPO, LINHA, ROTULO } from './estilos';
 import GrupoEquipeCard from './GrupoEquipeCard';
+import GoogleWorkspaceCard from './GoogleWorkspaceCard';
 
 const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
 const FINALIDADE: Record<string, string> = {
@@ -152,7 +153,10 @@ const ConfiguracoesPage: React.FC = () => {
                 Salvar dia e hora
               </button>
             </div>
-            <p className="text-[11px] text-slate-400">A qualquer hora, também dá para pedir "pauta da reunião" no chat do Início ou pelo WhatsApp.</p>
+            <p className="text-[11px] text-slate-400">
+              A qualquer hora, também dá para pedir "pauta da reunião" no chat do Início ou pelo WhatsApp. Com a Agenda do Google ligada e o nome da reunião
+              no cartão Google Workspace, vale a hora real do evento de cada dia.
+            </p>
           </div>
         </GlassCard>
 
@@ -207,6 +211,8 @@ const ConfiguracoesPage: React.FC = () => {
         </GlassCard>
 
         <GrupoEquipeCard config={c ?? null} salvando={salvando} salvar={salvar} recarregar={config.recarregar} avisar={setAviso} />
+
+        <GoogleWorkspaceCard avisar={setAviso} />
       </div>
 
       <GlassCard className="gap-4">
