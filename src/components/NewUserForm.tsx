@@ -12,16 +12,26 @@ import {
   type PreviaAplis,
   type ResultadoAplis,
 } from '../utils/aplisUsuario';
+import {
+  AVISO_LABPOINTS_PENDENTE,
+  TEXTO_CRIADO_NO_LABPOINTS,
+  TEXTO_CRIADO_NO_LABPOINTS_DEPOIS,
+  podeRepetirLabpoints,
+  sugerirSetorLabpoints,
+  type ResultadoLabpoints,
+  type SetorLabpoints,
+} from '../utils/labpointsUsuario';
 import NewUserAplisSection, { type StatusPrevia } from './NewUserAplisSection';
+import NewUserLabpointsSection, { type StatusSetoresLabpoints } from './NewUserLabpointsSection';
 
 interface NewUserFormProps {
   customRoles: CustomRole[];
   onClose: () => void;
   /**
-   * Chamado ao terminar o cadastro; recebe avisos não-fatais (e-mail, Slack) e, se o usuário do apLIS
-   * foi criado junto, a frase de sucesso dele.
+   * Chamado ao terminar o cadastro; recebe avisos não-fatais (e-mail, Slack) e, se o usuário do apLIS e/ou
+   * a conta do LabPoints foram criados junto, a frase de sucesso deles (já unidas numa string).
    */
-  onCreated: (warnings: string[], aplisCriado?: string | null) => void;
+  onCreated: (warnings: string[], criadosJunto?: string | null) => void;
 }
 
 interface RespostaApi {
@@ -30,10 +40,40 @@ interface RespostaApi {
   problemas?: string[];
   warnings?: string[];
   aplis?: ResultadoAplis | PreviaAplis;
+  labpoints?: ResultadoLabpoints;
+  setores?: SetorLabpoints[];
 }
 
 /** Aviso que o servidor põe quando o Flow foi criado e o apLIS não; some quando o apLIS é refeito com sucesso. */
 const AVISO_APLIS_PENDENTE = 'A conta do Flow foi criada, mas o usuário do apLIS não';
+
+/**
+ * Cadastro que terminou com a conta do Flow criada mas com algo pendente num sistema externo (apLIS e/ou LabPoints).
+ * O modal fica aberto com o motivo e, quando seguro, a opção de repetir só o que faltou. `extras` guarda as frases de
+ * sucesso do que já deu certo (por exemplo, o apLIS criado enquanto o LabPoints falhou).
+ */
+interface Parcial {
+  aplis?: ResultadoAplis;
+  labpoints?: ResultadoLabpoints;
+  warnings: string[];
+  extras: string[];
+}
+
+type ResultadoChamada = { ok: boolean; status: number; data: RespostaApi } | 'sem-sessao';
+
+// Uma só porta para a API de cadastro: o token da sessão do admin vai no Authorization. Não depende de estado do componente.
+const chamarApi = async (corpo: Record<string, unknown>): Promise<ResultadoChamada> => {
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  if (!token) return 'sem-sessao';
+  const res = await fetch('/api/users/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(corpo),
+  });
+  const data: RespostaApi = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+};
 
 const FIELD_BASE =
   'w-full px-4 py-2.5 border rounded-xl focus:ring-2 transition-all duration-200 bg-white dark:bg-gray-900/50 text-slate-800 dark:text-gray-100 placeholder:text-slate-400 dark:placeholder:text-gray-400';
@@ -182,8 +222,19 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
   const [previa, setPrevia] = useState<PreviaAplis | null>(null);
   const [statusPrevia, setStatusPrevia] = useState<StatusPrevia>('idle');
   const [problemasPrevia, setProblemasPrevia] = useState<string[]>([]);
-  // Flow criado e apLIS não: o modal fica aberto com o motivo e, quando seguro, a opção de repetir só o apLIS.
-  const [parcial, setParcial] = useState<{ aplis: ResultadoAplis; warnings: string[] } | null>(null);
+  // Criar também a conta no LabPoints (marcado por padrão): mesmo e-mail e mesma senha temporária, num e-mail só.
+  // O setor é o do LabPoints, escolhido entre os que o próprio LabPoints informa.
+  const [labpointsOn, setLabpointsOn] = useState(true);
+  const [labpointsSetor, setLabpointsSetor] = useState('');
+  const [labpointsSetorEditado, setLabpointsSetorEditado] = useState(false);
+  const [setoresLabpoints, setSetoresLabpoints] = useState<SetorLabpoints[]>([]);
+  const [statusSetores, setStatusSetores] = useState<StatusSetoresLabpoints>('carregando');
+  const [mensagemSetores, setMensagemSetores] = useState('');
+  const [tentativaSetores, setTentativaSetores] = useState(0);
+  const [setorLabpointsTouched, setSetorLabpointsTouched] = useState(false);
+
+  // Flow criado e algo externo (apLIS e/ou LabPoints) não: o modal fica aberto com o motivo e, quando seguro, a opção de repetir só isso.
+  const [parcial, setParcial] = useState<Parcial | null>(null);
   const [repetindo, setRepetindo] = useState(false);
 
   const emailValid = isValidEmail(email);
@@ -217,18 +268,51 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
     if (!aplisLoginEditado) setAplisLogin(sugerirLoginAplis(valor));
   };
 
-  const chamarApi = async (corpo: Record<string, unknown>): Promise<{ ok: boolean; data: RespostaApi } | 'sem-sessao'> => {
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    if (!token) return 'sem-sessao';
-    const res = await fetch('/api/users/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(corpo),
-    });
-    const data: RespostaApi = await res.json().catch(() => ({}));
-    return { ok: res.ok, data };
-  };
+  // Lê os setores do LabPoints (o segredo da integração fica no servidor: a tela passa por /api/users/create).
+  // `tentativaSetores` sobe quando a pessoa clica em "Tentar de novo".
+  useEffect(() => {
+    let cancelado = false;
+    setStatusSetores('carregando');
+    setMensagemSetores('');
+    (async () => {
+      try {
+        const r = await chamarApi({ modo: 'setores_labpoints' });
+        if (cancelado) return;
+        if (r === 'sem-sessao') {
+          setStatusSetores('erro');
+          setMensagemSetores('Sessão expirada. Faça login novamente.');
+          return;
+        }
+        if (r.ok && r.data.success && Array.isArray(r.data.setores)) {
+          setSetoresLabpoints(r.data.setores);
+          setStatusSetores('ok');
+          return;
+        }
+        if (r.status === 503) {
+          // Integração desligada neste ambiente: o cadastro segue só no Flow, sem travar a tela.
+          setLabpointsOn(false);
+          setStatusSetores('nao-configurado');
+          return;
+        }
+        setStatusSetores('erro');
+        setMensagemSetores(r.data.error || 'Não foi possível consultar os setores do LabPoints.');
+      } catch {
+        if (cancelado) return;
+        setStatusSetores('erro');
+        setMensagemSetores('Erro de rede ao consultar os setores do LabPoints.');
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [tentativaSetores]);
+
+  // Sugere o setor do LabPoints a partir do setor do Flow (só se casar com um que existe lá). Depois que a pessoa
+  // escolhe o setor do LabPoints à mão, a sugestão para de mexer.
+  useEffect(() => {
+    if (labpointsSetorEditado) return;
+    setLabpointsSetor(sugerirSetorLabpoints(department, setoresLabpoints));
+  }, [department, setoresLabpoints, labpointsSetorEditado]);
 
   const blocoAplis = () => ({
     login: aplisLogin,
@@ -264,6 +348,17 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
     }
   };
 
+  // Fecha o modal quando não sobrou nada pendente; senão mantém o painel com o que falta.
+  const concluirOuManter = (novo: Parcial) => {
+    if (!novo.aplis && !novo.labpoints) onCreated(novo.warnings, novo.extras.join(' ') || null);
+    else setParcial(novo);
+  };
+
+  // "Fechar" no painel parcial: entrega os avisos e as frases de sucesso do que já deu certo.
+  const fecharParcial = () => {
+    if (parcial) onCreated(parcial.warnings, parcial.extras.join(' ') || null);
+  };
+
   const tentarAplisDeNovo = async () => {
     if (!parcial) return;
     setRepetindo(true);
@@ -276,13 +371,50 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
       }
       const aplis = r.data.aplis as ResultadoAplis | undefined;
       if (r.ok && r.data.success && aplis?.status === 'criado') {
-        onCreated(parcial.warnings.filter((w) => !w.startsWith(AVISO_APLIS_PENDENTE)), textoCriadoNoAplis(aplis));
+        concluirOuManter({
+          ...parcial,
+          aplis: undefined,
+          warnings: parcial.warnings.filter((w) => !w.startsWith(AVISO_APLIS_PENDENTE)),
+          extras: [...parcial.extras, textoCriadoNoAplis(aplis)],
+        });
         return;
       }
       if (aplis) setParcial({ ...parcial, aplis });
       else setError(r.data.error || 'Não foi possível criar o usuário do apLIS.');
     } catch {
       setError('Erro de rede. Confira no apLIS se o login existe antes de tentar de novo.');
+    } finally {
+      setRepetindo(false);
+    }
+  };
+
+  // Repete só o LabPoints. O servidor gera uma NOVA senha temporária (a do Flow só existe no e-mail original) e manda
+  // um e-mail curto só com o acesso do LabPoints. Se a conta já existir lá, ele recusa sem mexer em nada.
+  const tentarLabpointsDeNovo = async () => {
+    if (!parcial) return;
+    setRepetindo(true);
+    setError(null);
+    try {
+      const r = await chamarApi({ modo: 'somente_labpoints', name, email, cpf, labpoints: { department: labpointsSetor } });
+      if (r === 'sem-sessao') {
+        setError('Sessão expirada. Faça login novamente.');
+        return;
+      }
+      const lp = r.data.labpoints;
+      if (r.ok && r.data.success && lp?.status === 'criado') {
+        const restantes = parcial.warnings.filter((w) => !w.startsWith(AVISO_LABPOINTS_PENDENTE));
+        concluirOuManter({
+          ...parcial,
+          labpoints: undefined,
+          warnings: [...restantes, ...(Array.isArray(r.data.warnings) ? r.data.warnings : [])],
+          extras: [...parcial.extras, TEXTO_CRIADO_NO_LABPOINTS_DEPOIS],
+        });
+        return;
+      }
+      if (lp) setParcial({ ...parcial, labpoints: lp });
+      else setError(r.data.error || 'Não foi possível criar a conta do LabPoints.');
+    } catch {
+      setError('Erro de rede. Confira no Admin do LabPoints se a conta existe antes de tentar de novo.');
     } finally {
       setRepetindo(false);
     }
@@ -312,6 +444,15 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
       setError('Selecione o cargo/função.');
       return;
     }
+    if (labpointsOn && !labpointsSetor) {
+      setSetorLabpointsTouched(true);
+      setError(
+        statusSetores === 'ok'
+          ? 'Selecione o setor do LabPoints.'
+          : 'Os setores do LabPoints não carregaram. Tente de novo ou desmarque "Criar também no LabPoints".',
+      );
+      return;
+    }
     if (faltaConferirAplis) {
       setError(
         previa
@@ -330,6 +471,7 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
         department,
         customRoleId: customRoleId || null,
         ...(aplisOn ? { aplis: blocoAplis() } : {}),
+        ...(labpointsOn ? { labpoints: { department: labpointsSetor } } : {}),
       });
       if (r === 'sem-sessao') {
         setError('Sessão expirada. Faça login novamente.');
@@ -346,17 +488,26 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
 
       const warnings = Array.isArray(data.warnings) ? data.warnings : [];
       const aplis = data.aplis as ResultadoAplis | undefined;
-      if (aplis && aplis.status !== 'criado') {
-        // A conta do Flow existe; só o apLIS ficou para trás. Não fecha: a pessoa precisa ler o motivo.
-        setParcial({ aplis, warnings });
+      const labpoints = data.labpoints;
+      const aplisPendente = aplis && aplis.status !== 'criado' ? aplis : undefined;
+      const labpointsPendente = labpoints && labpoints.status !== 'criado' ? labpoints : undefined;
+
+      // Frases de sucesso do que deu certo junto com a conta do Flow.
+      const extras: string[] = [];
+      if (aplis && !aplisPendente) extras.push(textoCriadoNoAplis(aplis));
+      if (labpoints && !labpointsPendente) extras.push(TEXTO_CRIADO_NO_LABPOINTS);
+
+      if (aplisPendente || labpointsPendente) {
+        // A conta do Flow existe; só o apLIS e/ou o LabPoints ficaram para trás. Não fecha: a pessoa precisa ler o motivo.
+        setParcial({ aplis: aplisPendente, labpoints: labpointsPendente, warnings, extras });
         setLoading(false);
         return;
       }
-      onCreated(warnings, aplis ? textoCriadoNoAplis(aplis) : null);
+      onCreated(warnings, extras.join(' ') || null);
     } catch {
       setError(
-        aplisOn
-          ? 'Erro de rede ao cadastrar. O cadastro pode ter sido feito: confira em Usuários e no apLIS antes de tentar de novo.'
+        aplisOn || labpointsOn
+          ? 'Erro de rede ao cadastrar. O cadastro pode ter sido feito: confira em Usuários, no apLIS e no LabPoints antes de tentar de novo.'
           : 'Erro de rede ao cadastrar usuário. Tente novamente.',
       );
       setLoading(false);
@@ -370,7 +521,7 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        onClick={loading || repetindo ? undefined : parcial ? () => onCreated(parcial.warnings) : onClose}
+        onClick={loading || repetindo ? undefined : parcial ? fecharParcial : onClose}
         className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm"
       />
 
@@ -386,7 +537,7 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
         >
         <button
           type="button"
-          onClick={parcial ? () => onCreated(parcial.warnings) : onClose}
+          onClick={parcial ? fecharParcial : onClose}
           disabled={loading || repetindo}
           className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 dark:text-gray-500 hover:text-slate-600 dark:hover:text-gray-300 hover:bg-slate-100 dark:hover:bg-gray-700 transition-all duration-200 disabled:opacity-50"
           aria-label="Fechar"
@@ -427,35 +578,55 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
               <Check className="w-4 h-4 flex-shrink-0 mt-0.5" />
               <span>A conta do Flow de <b>{name}</b> foi criada.</span>
             </div>
-            <div role="alert" className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl text-sm text-amber-900 dark:text-amber-100 space-y-2">
-              <p className="flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                <span>
-                  O usuário <span className="font-mono">{parcial.aplis.login}</span> <b>não</b> foi criado no apLIS.
-                </span>
-              </p>
-              <p>{parcial.aplis.mensagem}</p>
-              <p className="text-xs">
-                {podeRepetirAplis(parcial.aplis)
-                  ? 'Nada foi criado no apLIS. Você pode tentar só o apLIS de novo: a conta do Flow não será duplicada.'
-                  : 'Não tente de novo antes de conferir no apLIS se o login já existe: repetir pode criar um segundo usuário.'}
-              </p>
-            </div>
+            {parcial.aplis && (
+              <div role="alert" className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl text-sm text-amber-900 dark:text-amber-100 space-y-2">
+                <p className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>
+                    O usuário <span className="font-mono">{parcial.aplis.login}</span> <b>não</b> foi criado no apLIS.
+                  </span>
+                </p>
+                <p>{parcial.aplis.mensagem}</p>
+                <p className="text-xs">
+                  {podeRepetirAplis(parcial.aplis)
+                    ? 'Nada foi criado no apLIS. Você pode tentar só o apLIS de novo: a conta do Flow não será duplicada.'
+                    : 'Não tente de novo antes de conferir no apLIS se o login já existe: repetir pode criar um segundo usuário.'}
+                </p>
+              </div>
+            )}
+            {parcial.labpoints && (
+              <div role="alert" className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl text-sm text-amber-900 dark:text-amber-100 space-y-2">
+                <p className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
+                  <span>
+                    A conta do <b>LabPoints</b> <b>não</b> foi criada.
+                  </span>
+                </p>
+                <p>{parcial.labpoints.mensagem}</p>
+                <p className="text-xs">
+                  {parcial.labpoints.status === 'ja_existe'
+                    ? 'Nada foi alterado no LabPoints. Se precisar mudar algo nessa conta, use o Admin do LabPoints.'
+                    : parcial.labpoints.status === 'incerto'
+                      ? 'Você pode tentar só o LabPoints de novo: se a conta já existir, o LabPoints recusa sem alterar nada. Uma nova tentativa gera uma nova senha temporária, enviada por e-mail separado.'
+                      : 'Você pode tentar só o LabPoints de novo: a conta do Flow não será duplicada. Uma nova tentativa gera uma nova senha temporária, enviada por e-mail separado.'}
+                </p>
+              </div>
+            )}
             {error && (
               <div role="alert" className="p-3 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 rounded-xl text-sm text-red-700 dark:text-red-300">
                 {error}
               </div>
             )}
-            <div className="flex justify-end gap-3 pt-2">
+            <div className="flex flex-wrap justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => onCreated(parcial.warnings)}
+                onClick={fecharParcial}
                 disabled={repetindo}
                 className="px-4 py-2.5 text-slate-700 dark:text-gray-300 bg-slate-100 dark:bg-gray-700 rounded-xl hover:bg-slate-200 dark:hover:bg-gray-600 transition-all duration-200 font-medium disabled:opacity-50"
               >
                 Fechar
               </button>
-              {podeRepetirAplis(parcial.aplis) && (
+              {parcial.aplis && podeRepetirAplis(parcial.aplis) && (
                 <button
                   type="button"
                   onClick={tentarAplisDeNovo}
@@ -469,6 +640,23 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
                     </>
                   ) : (
                     'Tentar o apLIS de novo'
+                  )}
+                </button>
+              )}
+              {parcial.labpoints && podeRepetirLabpoints(parcial.labpoints) && (
+                <button
+                  type="button"
+                  onClick={tentarLabpointsDeNovo}
+                  disabled={repetindo}
+                  className="px-6 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-500 text-white font-medium rounded-xl shadow-md shadow-blue-500/25 hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center"
+                >
+                  {repetindo ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Tentando…
+                    </>
+                  ) : (
+                    'Tentar o LabPoints de novo'
                   )}
                 </button>
               )}
@@ -580,6 +768,22 @@ const NewUserForm: React.FC<NewUserFormProps> = ({ customRoles, onClose, onCreat
               <p className="mt-1 text-xs text-red-500 dark:text-red-400">Selecione um cargo.</p>
             )}
           </div>
+
+          <NewUserLabpointsSection
+            ativo={labpointsOn}
+            onAtivo={setLabpointsOn}
+            setor={labpointsSetor}
+            onSetor={(v) => {
+              setLabpointsSetor(v);
+              setLabpointsSetorEditado(true);
+            }}
+            setores={setoresLabpoints}
+            status={statusSetores}
+            mensagem={mensagemSetores}
+            onRecarregar={() => setTentativaSetores((n) => n + 1)}
+            travado={loading}
+            erroSetor={setorLabpointsTouched && !labpointsSetor}
+          />
           </div>
 
           <NewUserAplisSection

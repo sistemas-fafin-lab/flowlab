@@ -216,6 +216,7 @@ Fluxo assíncrono via webhook: o LIS externo (LabHub) envia agendamentos/cancela
 | **Alvaro / AOL** | Laboratório de apoio (exames terceirizados) — webservice SOAP/XML | `api/_lib/apoio/aol.ts`, `xmlAol.ts`, doc em `docs/apoio-alvaro/` |
 | **Google Gemini** | OCR/estruturação de documentos recebidos do laboratório de apoio | `api/_lib/apoio/gemini.ts`, `promptGemini.ts` |
 | **APLIS** | ERP de faturamento — sincronização de operadoras/lotes | `workers/billing-sync/`, `api/_lib/apoio/aplis.ts` |
+| **LabPoints** | Sistema de recompensas (projeto Supabase próprio, repositório `labpoints`) — conta criada junto com o "Novo Usuário", mesma senha temporária | `api/_lib/labpoints/`, `api/_lib/createUser.ts`, doc em `docs/integracoes/LABPOINTS_CRIAR_CONTA.md` |
 | **SMTP** | E-mails transacionais (notificações, aprovações) | `api/_lib/email.ts`, `nodemailer` |
 | **Umami** | Analytics self-hosted | `api/umami/[action].ts`, cron semanal (`vercel.json`) |
 
