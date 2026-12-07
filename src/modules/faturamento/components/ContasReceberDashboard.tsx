@@ -626,11 +626,14 @@ const ContasReceberDashboard: React.FC<Props> = ({
         containerPadding={[0, 0]}
       >
         {/* ── Valor ────────────────────────────────────────────────────────────
-            Faturado e Recebido vêm da RPC e seguem todos os filtros. Glosado,
+            Faturado e Recebido vêm da RPC e seguem todos os filtros. Recebido é
+            o pago no período (baixas pela data do pagamento), não o recebido dos
+            títulos emitidos no período. Glosado,
             Acatado, Recuperada e Saldo pendente vêm da foto de recursos do apLIS
             (useCardsGlosaSaldo, issue 10 de faturamento-comparativos) e só seguem o
-            período e a operadora. Sem filtro de lote ou nota, os seis fecham:
-            Saldo pendente = Faturado − Recebido − Acatado. O "Total das
+            período e a operadora. O Saldo pendente usa o recebido dos títulos
+            emitidos no período (Faturado − recebido deles − Acatado), não o card
+            Recebido. O "Total das
             requisições" é outra base (ValorLiquido do apLIS por data de
             solicitação, com ou sem lote/NF) e não entra nessa conta. */}
         <div key="kpis-valor" className="group">
@@ -677,7 +680,16 @@ const ContasReceberDashboard: React.FC<Props> = ({
               <Kpi
                 icon={<DollarSign className="w-4 h-4 sm:w-5 sm:h-5" />}
                 label="Valor recebido"
-                sub={`${percentual(kpis.recebido, kpis.faturado)}% do faturado`}
+                sub={
+                  kpis.qtdTitulosRecebidos !== undefined
+                    ? `${kpis.qtdTitulosRecebidos} título${kpis.qtdTitulosRecebidos === 1 ? '' : 's'}`
+                    : undefined
+                }
+                dica={
+                  'Soma das baixas com data de pagamento dentro do período, de títulos de qualquer emissão: '
+                  + 'é o dinheiro que entrou no período. Não é o recebido dos títulos emitidos no período, '
+                  + 'por isso não entra na conta do Saldo pendente.'
+                }
                 valor={formatCurrency(kpis.recebido)}
                 cor="from-emerald-500 to-emerald-600"
                 atraso={2}

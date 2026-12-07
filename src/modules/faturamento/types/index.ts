@@ -869,13 +869,17 @@ export interface AgingSelecao {
 
 /** Contrato de `fat_dashboard_receber`. Tudo já agregado no banco.
  *
- *  Os quatro valores de `kpis` saem do mesmo conjunto de títulos — os emitidos
- *  no período — e por isso fecham entre si: `acatado` é a parte de `glosado`
- *  já assumida como perda (glosa definitiva), e não uma quinta grandeza. */
+ *  `faturado`, `glosado` e `acatado` saem dos títulos emitidos no período:
+ *  `acatado` é a parte de `glosado` já assumida como perda (glosa definitiva).
+ *  `recebido` é outra base: o que foi pago no período (baixas pela data do
+ *  pagamento), de títulos de qualquer emissão. */
 export interface DashboardReceber {
   kpis: {
     faturado: number;
+    /** Soma das baixas com data de pagamento no período (20261207120000). */
     recebido: number;
+    /** Títulos distintos com baixa paga no período. Ausente na RPC antiga. */
+    qtdTitulosRecebidos?: number;
     glosado: number;
     /** Glosa definitiva: o pedaço do glosado que não será mais recorrido. */
     acatado: number;
