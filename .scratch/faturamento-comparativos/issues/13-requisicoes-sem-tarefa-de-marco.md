@@ -17,3 +17,7 @@ Decidido no grilling de 12/11/2026:
 - [ ] A lista respeita convênio e período do bloco.
 - [ ] CSV com as mesmas colunas, sem paciente.
 - [ ] Teste da função pura que separa as faltas, com dados montados à mão.
+
+## Comments
+
+**07/12/2026:** impacto do módulo "Situação de Guias" (`openspec/changes/situacao-de-guias`). A partir da data de corte, as tarefas 34 (envio) e 37/44 (recebido no faturamento) deixam de ser abertas no apLIS; o recebimento passa a ser registrado em `public.guias` (`conferida_em`, status Recebido). Esta lista, o SLA (`listarMarcosSla`), as Pendências (`QtdTarefas`) e a pontuação deixam de receber esses marcos para requisições após o corte e precisam ler o Flow. Adaptação fica para change separada; até lá esta issue vale só para o período anterior ao corte.

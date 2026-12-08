@@ -55,6 +55,8 @@ import {
   Bot,
   KeyRound,
   HardHat,
+  ClipboardCheck,
+  FileSearch,
 } from 'lucide-react';
 import { motion, AnimatePresence, Reorder } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
@@ -63,6 +65,7 @@ import { GERADOR_ORCAMENTO_PATH } from '../modules/gerador-orcamento/constants';
 import { RESETAR_SENHA_CLINICA_PATH } from '../modules/senha-clinica/constants';
 import { chavesQueAbremTela, primeiraTelaPermitida } from '../modules/faturamento/utils/permissoesTelas';
 import { useContadorAtrasados } from '../modules/faturamento/hooks/useCalendarioEnvios';
+import { RECEBIMENTO_GUIAS_PATH, SITUACAO_GUIAS_PATH, useContadoresGuias } from '../modules/guias';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationBell } from './NotificationBell';
 import { useTheme } from '../hooks/useTheme';
@@ -99,8 +102,10 @@ interface NavigationItem {
   matchNested?: boolean;
   /** Pílula ao lado do nome do subitem (ex.: "EVA" no Início de TI). */
   badge?: string;
-  /** Contador vermelho ao lado do nome do subitem (ex.: envios atrasados); some quando zero. */
+  /** Contador vermelho ao lado do nome do item/subitem (ex.: envios atrasados); some quando zero. */
   contador?: number;
+  /** O que o contador conta, para leitores de tela (padrão: "atrasados"). */
+  rotuloContador?: string;
   category?: string;
   subItems?: NavigationItem[];
 }
@@ -122,7 +127,7 @@ const DEFAULT_CATEGORIES: CategoryConfig[] = [
     id: 'operacoes',
     name: 'OPERAÇÕES',
     sort_order: 1,
-    items: ['Produtos', 'Movimentações', 'Estoque Departamental', 'Solicitações', 'Fornecedores', 'Cotações', 'Faturamento', 'Controle de Custos', 'Análises Clínicas', 'Atendimento', 'Qualidade', 'Board Setorial'],
+    items: ['Produtos', 'Movimentações', 'Estoque Departamental', 'Solicitações', 'Fornecedores', 'Cotações', 'Faturamento', 'Controle de Custos', 'Análises Clínicas', 'Atendimento', 'Situação das guias', 'Qualidade', 'Board Setorial'],
   },
   {
     id: 'administracao',
@@ -489,7 +494,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const [expandedItems, setExpandedItems] = useState<string[]>(() => {
     const path = window.location.pathname;
     if (['/products', '/add-product', '/expiration', '/changelog'].includes(path)) return ['Produtos'];
-    if (['/faturamento/faturas', '/faturamento/recebimentos', '/faturamento/glosas', '/faturamento/indicadores', '/faturamento/calendario'].includes(path)) return ['Faturamento'];
+    if (['/faturamento/faturas', '/faturamento/recebimentos', '/faturamento/glosas', '/faturamento/indicadores', '/faturamento/calendario', RECEBIMENTO_GUIAS_PATH].includes(path)) return ['Faturamento'];
     if (['/request-periods', '/messaging-settings', '/system/notifications'].includes(path)) return ['Sistema'];
     if (['/it/inicio', '/it/eva', '/it/eva/reunioes', '/it/eva/membros', '/it/eva/configuracoes', '/it/eva/rotinas', '/it/dashboard', '/it/kanban', '/it/mindmap', '/it/projects', '/it/projects/', '/it/gastos', '/it/gastos/despesas', '/it/gastos/mes-a-mes', '/it/gastos/orcamento'].includes(path)) return ['Tecnologia'];
     if (['/analises-clinicas/agendamentos', '/analises-clinicas/coletas', '/analises-clinicas/culturas', '/analises-clinicas/recoletas', '/analises-clinicas/laudos', '/analises-clinicas/envio-alvaro', '/analises-clinicas/temperatura', '/analises-clinicas/indicadores', '/analises-clinicas/postos', '/analises-clinicas/correcao-identidade'].includes(path)) return ['Análises Clínicas'];
@@ -523,6 +528,10 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   // Contador do item "Calendário de envios": atualiza a cada troca de rota e quando o Calendário muda.
   const podeVerCalendarioEnvios = chavesQueAbremTela('calendarioEnvios').some((p) => hasPermission(userPermissions, p));
   const enviosAtrasados = useContadorAtrasados(podeVerCalendarioEnvios, location.pathname);
+  // Situação de Guias: badge "aguardando" no Recebimento de guias e "precisam de atenção" na consulta.
+  const podeConferirGuias = hasPermission(userPermissions, 'canConferirGuias');
+  const podeVerGuias = ['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias'].some((p) => hasPermission(userPermissions, p));
+  const contadoresGuias = useContadoresGuias(podeVerGuias, location.pathname);
 
   // ─── Persist collapsed state ────────────────────────────────────────────────
   const toggleCollapsed = useCallback(() => {
@@ -647,9 +656,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       },
       {
         name: 'Faturamento',
-        href: entradaFaturamento ?? '/faturamento/faturas',
+        href: entradaFaturamento ?? (podeConferirGuias ? RECEBIMENTO_GUIAS_PATH : '/faturamento/faturas'),
         icon: Receipt,
-        visible: entradaFaturamento !== null,
+        visible: entradaFaturamento !== null || podeConferirGuias,
         category: 'OPERAÇÕES',
         subItems: [
           { name: 'Faturas', href: '/faturamento/faturas', icon: FileText, anyOf: chavesQueAbremTela('faturas') },
@@ -657,7 +666,17 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           { name: 'Glosas e Recursos', href: '/faturamento/glosas', icon: AlertCircle, anyOf: chavesQueAbremTela('glosas') },
           { name: 'Indicadores', href: '/faturamento/indicadores', icon: BarChart3, anyOf: chavesQueAbremTela('indicadores') },
           { name: 'Calendário de envios', href: '/faturamento/calendario', icon: CalendarCheck, anyOf: chavesQueAbremTela('calendarioEnvios'), contador: enviosAtrasados },
+          { name: 'Recebimento de guias', href: RECEBIMENTO_GUIAS_PATH, icon: ClipboardCheck, permission: 'canConferirGuias', contador: contadoresGuias.aguardando, rotuloContador: 'aguardando' },
         ],
+      },
+      {
+        name: 'Situação das guias',
+        href: SITUACAO_GUIAS_PATH,
+        icon: FileSearch,
+        anyOf: ['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias'],
+        category: 'OPERAÇÕES',
+        contador: contadoresGuias.atencao,
+        rotuloContador: 'precisam de atenção',
       },
       {
         name: 'Análises Clínicas',
@@ -907,6 +926,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           >
             <item.icon className="mr-3 h-5 w-5 flex-shrink-0 transition-transform duration-200" />
             <span className="truncate">{item.name}</span>
+            {!!item.contador && <ContadorMenu valor={item.contador} rotulo={item.rotuloContador ?? 'atrasados'} className="ml-auto" />}
           </Link>
           {hasAccessibleSubItems && (
             <button
@@ -961,7 +981,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                             {subItem.badge}
                           </span>
                         )}
-                        {!!subItem.contador && <ContadorMenu valor={subItem.contador} rotulo="atrasados" />}
+                        {!!subItem.contador && <ContadorMenu valor={subItem.contador} rotulo={subItem.rotuloContador ?? 'atrasados'} />}
                       </span>
                     </Link>
                   </motion.div>

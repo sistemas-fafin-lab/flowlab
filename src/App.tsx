@@ -55,6 +55,7 @@ import { ColaboradoresPage, DepartamentosPage, HoleritesPage, MeuPerfilPage } fr
 import { FinopsDashboardPage, DespesasPage, MesAMesPage, OrcamentoPage } from './modules/gastos-ti';
 import { GeradorOrcamentoPage, GERADOR_ORCAMENTO_PATH } from './modules/gerador-orcamento';
 import { ResetarSenhaClinicaPage, RESETAR_SENHA_CLINICA_PATH } from './modules/senha-clinica';
+import { RecebimentoGuiasPage, SituacaoGuiasPage, RECEBIMENTO_GUIAS_PATH, SITUACAO_GUIAS_PATH } from './modules/guias';
 import { EvaHomePage, EvaSugestoesPage, EvaReunioesPage, EvaMembrosPage, EvaPermissoesPage, EvaConfiguracoesPage, EvaRotinasPage } from './modules/eva';
 
 // Protected Route Component
@@ -296,6 +297,23 @@ const AuthenticatedApp: React.FC = () => {
           element={
             <ProtectedRoute anyOf={chavesQueAbremTela('calendarioEnvios')} permissions={userPermissions}>
               <CalendarioEnvios />
+            </ProtectedRoute>
+          }
+        />
+        {/* Situação de Guias (openspec/changes/situacao-de-guias) */}
+        <Route
+          path={RECEBIMENTO_GUIAS_PATH}
+          element={
+            <ProtectedRoute permission="canConferirGuias" permissions={userPermissions}>
+              <RecebimentoGuiasPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path={SITUACAO_GUIAS_PATH}
+          element={
+            <ProtectedRoute anyOf={['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias']} permissions={userPermissions}>
+              <SituacaoGuiasPage />
             </ProtectedRoute>
           }
         />

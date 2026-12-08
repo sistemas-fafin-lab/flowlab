@@ -12,6 +12,7 @@ interface NavigationItem {
   icon: React.ComponentType<{ className?: string }>;
   permission?: string;
   contador?: number;
+  rotuloContador?: string;
   category?: string;
   subItems?: NavigationItem[];
 }
@@ -126,7 +127,7 @@ export const CollapsedFlyoutMenu: React.FC<CollapsedFlyoutMenuProps> = ({
               >
                 <subItem.icon className="h-4 w-4 flex-shrink-0" />
                 <span className="truncate">{subItem.name}</span>
-                {!!subItem.contador && <ContadorMenu valor={subItem.contador} rotulo="atrasados" className="ml-auto" />}
+                {!!subItem.contador && <ContadorMenu valor={subItem.contador} rotulo={subItem.rotuloContador ?? 'atrasados'} className="ml-auto" />}
               </Link>
             );
           })}

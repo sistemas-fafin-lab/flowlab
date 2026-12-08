@@ -11,7 +11,9 @@
 //
 // Login recusado várias vezes ativa captcha para TODOS que usam o mesmo usuário (inclusive o
 // backend do projeto-admissao). Depois de uma recusa, esta instância não tenta de novo por
-// 10 min. O bloqueio é por instância serverless — não substitui conferir as credenciais.
+// 10 min com o MESMO usuário. O bloqueio é por instância serverless e por usuário (a conta
+// "Automação Faturamento" da Situação de Guias não trava a conta de serviço, nem o contrário)
+// — não substitui conferir as credenciais.
 
 import crypto from 'node:crypto';
 
@@ -19,7 +21,8 @@ const URL_PADRAO = 'https://lab.aplis.inf.br';
 const TIMEOUT_MS = 30_000;
 const ESPERA_APOS_RECUSA_MS = 10 * 60 * 1000;
 
-let recusadoEm = 0;
+/** Momento da última recusa de login, por usuário (minúsculo). */
+const recusadoEm = new Map<string, number>();
 
 export class ErroAplisSite extends Error {}
 
@@ -37,13 +40,27 @@ export function aplisSiteConfigurado(): boolean {
   return Boolean((process.env.APLIS_USUARIO ?? '').trim() && (process.env.APLIS_SENHA ?? '').trim());
 }
 
-function config() {
+/** Outra conta do apLIS que não a de serviço (ex.: "Automação Faturamento"). `nomeEnv` só aparece nas mensagens. */
+export interface CredenciaisAplisSite {
+  usuario: string;
+  senha: string;
+  nomeEnv?: string;
+}
+
+function config(credenciais?: CredenciaisAplisSite) {
   const url = urlDoSite(process.env.APLIS_BASE_URL);
+  if (credenciais) {
+    const usuario = credenciais.usuario.trim();
+    const senha = credenciais.senha.trim();
+    const nomeEnv = credenciais.nomeEnv ?? 'as credenciais';
+    if (!usuario || !senha) throw new ErroAplisSite(`${nomeEnv} não configurado(s) no servidor.`);
+    return { url, usuario, senha, nomeEnv };
+  }
   const usuario = (process.env.APLIS_USUARIO ?? '').trim();
   const senha = (process.env.APLIS_SENHA ?? '').trim();
   // Com só APLIS_TOKEN a API de integração funciona, mas o site exige usuário e senha.
   if (!usuario || !senha) throw new ErroAplisSite('APLIS_USUARIO/APLIS_SENHA não configurados no servidor (o site do apLIS não aceita APLIS_TOKEN).');
-  return { url, usuario, senha };
+  return { url, usuario, senha, nomeEnv: 'APLIS_USUARIO/APLIS_SENHA' };
 }
 
 /** Igual ao `encriptar` do js/index.js do apLIS: CryptoJS.AES (CBC, PKCS7), chave e IV em hex. */
@@ -119,18 +136,20 @@ export class SessaoAplisSite {
   }
 
   private async login(): Promise<void> {
-    const falta = recusadoEm + ESPERA_APOS_RECUSA_MS - Date.now();
-    if (recusadoEm && falta > 0) {
+    const chave = this.cfg.usuario.toLowerCase();
+    const ultimaRecusa = recusadoEm.get(chave) ?? 0;
+    const falta = ultimaRecusa + ESPERA_APOS_RECUSA_MS - Date.now();
+    if (ultimaRecusa && falta > 0) {
       throw new ErroAplisSite(
         `O login no apLIS foi recusado há pouco. Nova tentativa em ${Math.ceil(falta / 60000)} min (evita ativar o captcha).`,
       );
     }
     const { resp, corpo, au } = await this.autenticar(this.cfg.usuario, this.cfg.senha);
     if (!corpo?.sucesso) {
-      recusadoEm = Date.now();
-      throw new ErroAplisSite(`Login no apLIS recusado (${motivoRecusa(resp, corpo)}). Confira APLIS_USUARIO/APLIS_SENHA.`);
+      recusadoEm.set(chave, Date.now());
+      throw new ErroAplisSite(`Login no apLIS recusado (${motivoRecusa(resp, corpo)}). Confira ${this.cfg.nomeEnv}.`);
     }
-    recusadoEm = 0;
+    recusadoEm.delete(chave);
     this.au = au;
   }
 
@@ -140,9 +159,9 @@ export class SessaoAplisSite {
     this.au = null;
   }
 
-  /** Abre a sessão, roda `fn` e sempre faz logout. */
-  static async com<T>(fn: (s: SessaoAplisSite) => Promise<T>): Promise<T> {
-    const sessao = new SessaoAplisSite(config());
+  /** Abre a sessão (com a conta de serviço, ou com `credenciais`), roda `fn` e sempre faz logout. */
+  static async com<T>(fn: (s: SessaoAplisSite) => Promise<T>, credenciais?: CredenciaisAplisSite): Promise<T> {
+    const sessao = new SessaoAplisSite(config(credenciais));
     try {
       await sessao.login();
       return await fn(sessao);

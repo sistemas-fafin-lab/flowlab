@@ -68,6 +68,14 @@ import faturamentoPontuacao from '../_lib/handlers/faturamento-pontuacao.js';
 import faturamentoCalendarioEnvios from '../_lib/handlers/faturamento-calendario-envios.js';
 import faturamentoRecebidosAplisSiteCapturar from '../_lib/handlers/faturamento-recebidos-aplis-site-capturar.js';
 import faturamentoRecebidosAplisSiteCron from '../_lib/handlers/faturamento-recebidos-aplis-site-cron.js';
+import faturamentoGuiasSincronizar from '../_lib/handlers/faturamento-guias-sincronizar.js';
+import faturamentoGuiasImportar from '../_lib/handlers/faturamento-guias-importar.js';
+import faturamentoGuiasImportarCron from '../_lib/handlers/faturamento-guias-importar-cron.js';
+import faturamentoGuiasMarcar from '../_lib/handlers/faturamento-guias-marcar.js';
+import faturamentoGuiasMarcarRecebidas from '../_lib/handlers/faturamento-guias-marcar-recebidas.js';
+import faturamentoGuiasBipar from '../_lib/handlers/faturamento-guias-bipar.js';
+import faturamentoGuiasTarefaRetentar from '../_lib/handlers/faturamento-guias-tarefa-retentar.js';
+import faturamentoGuiasUsuariosAplis from '../_lib/handlers/faturamento-guias-usuarios-aplis.js';
 
 type Handler = (req: VercelRequest, res: VercelResponse) => Promise<void>;
 
@@ -127,6 +135,15 @@ const ROTAS: Record<string, Handler> = {
   'calendario-envios': faturamentoCalendarioEnvios,
   'recebidos-aplis-site-capturar': faturamentoRecebidosAplisSiteCapturar,
   'recebidos-aplis-site-cron': faturamentoRecebidosAplisSiteCron,
+  // Situação de Guias (openspec/changes/situacao-de-guias)
+  'guias-sincronizar': faturamentoGuiasSincronizar,
+  'guias-importar': faturamentoGuiasImportar,
+  'guias-importar-cron': faturamentoGuiasImportarCron,
+  'guias-marcar': faturamentoGuiasMarcar,
+  'guias-marcar-recebidas': faturamentoGuiasMarcarRecebidas,
+  'guias-bipar': faturamentoGuiasBipar,
+  'guias-tarefa-retentar': faturamentoGuiasTarefaRetentar,
+  'guias-usuarios-aplis': faturamentoGuiasUsuariosAplis,
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {

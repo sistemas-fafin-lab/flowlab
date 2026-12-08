@@ -33,6 +33,9 @@ const CHAVES_POSTERIORES: Record<string, string> = {
   canViewSaudePreventiva: '20261124140000_perm_site_institucional.sql',
   canManageSite: '20261124140000_perm_site_institucional.sql',
   canUseTabelaColaborador: '20261127150000_atendimento_tabela_colaborador_permissao.sql',
+  canConferirGuias: '20261207150000_guia_situacao.sql',
+  canViewSituacaoGuias: '20261207150000_guia_situacao.sql',
+  canGerenciarGuias: '20261207150000_guia_situacao.sql',
 };
 
 /** As chaves do ARRAY[...] da seção 1 da migration (o cargo Administrador). */

@@ -649,6 +649,8 @@ function faturamentoApiPlugin(env: Record<string, string>): Plugin {
     'comparativos-funil-glosa', 'comparativos-volume-envio', 'comparativos-glosa-por-mes', 'comparativos-ranking-glosa', 'comparativos-sla',
     'comparativos-conversao',
     'saldo-operadoras-aplis', 'dashboard-glosa-saldo', 'meta-sugerida',
+    'guias-sincronizar', 'guias-importar', 'guias-importar-cron', 'guias-marcar', 'guias-marcar-recebidas',
+    'guias-bipar', 'guias-tarefa-retentar', 'guias-usuarios-aplis',
   ]);
   // O nome do arquivo do handler segue a action, exceto estas duas: os handlers
   // de pendências (issues 07/08) nasceram com nome mais curto que a action
@@ -666,6 +668,9 @@ function faturamentoApiPlugin(env: Record<string, string>): Plugin {
     'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY',
     'DB_HOST', 'DB_PORT', 'DB_USER', 'DB_PASSWORD', 'DB_NAME',
     'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_REGION', 'S3_BUCKET_NAME',
+    // Situação de Guias: banco do sistema de Admissão (só leitura), site do apLIS e cron.
+    'ADMISSAO_DB_URL', 'APLIS_BASE_URL', 'APLIS_USUARIO', 'APLIS_SENHA',
+    'APLIS_AUTOMACAO_FAT_USUARIO', 'APLIS_AUTOMACAO_FAT_SENHA', 'CRON_SECRET',
   ];
 
   const ensureProcessEnv = () => {

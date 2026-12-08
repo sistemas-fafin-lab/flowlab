@@ -111,6 +111,11 @@ const UserManagement: React.FC = () => {
     canApprove: false,
   });
 
+  // Login do apLIS (Situação de Guias): lido e gravado à parte, pela RPC definir_login_aplis.
+  const [loginAplis, setLoginAplis] = useState('');
+  const [loginAplisOriginal, setLoginAplisOriginal] = useState('');
+  const loginAplisDeQuem = React.useRef<string | null>(null);
+
   // State for editing approval level configs
   const [editingLevels, setEditingLevels] = useState<ApprovalLevelConfig[]>([]);
 
@@ -312,6 +317,22 @@ const UserManagement: React.FC = () => {
     });
     setEditingUser(user);
     setShowAddForm(true);
+    setLoginAplis('');
+    setLoginAplisOriginal('');
+    loginAplisDeQuem.current = user.id;
+    void supabase
+      .from('user_profiles')
+      .select('login_aplis')
+      .eq('id', user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        // Resposta atrasada de outro usuário (ou depois de fechar o formulário) é descartada,
+        // e o que já foi digitado não é sobrescrito.
+        if (loginAplisDeQuem.current !== user.id) return;
+        const login = (data as { login_aplis?: string | null } | null)?.login_aplis ?? '';
+        setLoginAplis((atual) => atual || login);
+        setLoginAplisOriginal(login);
+      });
     
     // Scroll suave para o topo onde o formulário é exibido
     setTimeout(() => {
@@ -473,6 +494,21 @@ const UserManagement: React.FC = () => {
           })).catch((err) => console.warn('[UserManagement] Aviso de troca de e-mail não enviado:', err));
         }
 
+        // Login do apLIS antes do resto: uma recusa (login em uso, formato) não deixa a edição salva pela metade.
+        const novoLoginAplis = loginAplis.trim().toLowerCase();
+        if (novoLoginAplis !== loginAplisOriginal.trim().toLowerCase()) {
+          const { error: loginError } = await supabase.rpc('definir_login_aplis', {
+            p_user_id: editingUser.id,
+            p_login: novoLoginAplis || null,
+          });
+          // As mensagens do RAISE já são escritas para o usuário final.
+          if (loginError) {
+            showError(loginError.message || 'Erro ao salvar o login do apLIS.');
+            setIsSubmitting(false);
+            return;
+          }
+        }
+
         // Update existing user
         const { error } = await supabase
           .from('user_profiles')
@@ -577,6 +613,9 @@ const UserManagement: React.FC = () => {
     });
     setEditingUser(null);
     setShowAddForm(false);
+    loginAplisDeQuem.current = null;
+    setLoginAplis('');
+    setLoginAplisOriginal('');
   };
 
   const handleDepartmentChange = (department: Department) => {
@@ -999,6 +1038,25 @@ const UserManagement: React.FC = () => {
                 </p>
               )}
             </div>
+
+            {editingUser && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Login do apLIS
+              </label>
+              <input
+                type="text"
+                value={loginAplis}
+                onChange={(e) => setLoginAplis(e.target.value)}
+                autoComplete="off"
+                className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100"
+                placeholder="ex.: maria.silva"
+              />
+              <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                Liga quem admitiu a guia no apLIS a este usuário (tarefas de devolução). Deixe vazio se a pessoa não usa o apLIS.
+              </p>
+            </div>
+            )}
 
             {editingUser && (
               <div>
