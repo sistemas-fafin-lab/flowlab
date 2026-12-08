@@ -33,6 +33,7 @@ const RecebidosSemBaixaFlutuante: React.FC<Props> = ({ desde, ate, operadoras, c
   const { titulos, carregando, erro } = useConferenciaAplis(ativo, 0);
 
   const ancoraRef = useRef<HTMLDivElement>(null);
+  const flutuanteRef = useRef<HTMLDivElement>(null);
   const fecharRef = useRef<number | undefined>(undefined);
   // Acima do card, ancora pela borda de baixo (`bottom`): a altura real do
   // conteúdo não é conhecida antes de renderizar, e ancorar pelo topo com a
@@ -52,7 +53,9 @@ const RecebidosSemBaixaFlutuante: React.FC<Props> = ({ desde, ate, operadoras, c
   }, []);
   useEffect(() => () => window.clearTimeout(fecharRef.current), []);
 
-  // Abaixo do card; acima se não couber. Fecha ao rolar (a posição é fixa).
+  // Abaixo do card; acima se não couber. Fecha ao rolar a página (a posição é
+  // fixa), mas não ao rolar a própria lista: o listener em captura pega a rolagem
+  // de qualquer elemento, inclusive a do flutuante.
   useLayoutEffect(() => {
     if (!aberto || !ancoraRef.current) return;
     const r = ancoraRef.current.getBoundingClientRect();
@@ -66,10 +69,14 @@ const RecebidosSemBaixaFlutuante: React.FC<Props> = ({ desde, ate, operadoras, c
       setPosicao({ bottom: window.innerHeight - r.top + MARGEM, left, maxHeight: Math.min(espacoAcima, 420) });
     }
     const fechar = () => setAberto(false);
-    window.addEventListener('scroll', fechar, true);
+    const fecharAoRolar = (e: Event) => {
+      if (e.target instanceof Node && flutuanteRef.current?.contains(e.target)) return;
+      setAberto(false);
+    };
+    window.addEventListener('scroll', fecharAoRolar, true);
     window.addEventListener('resize', fechar);
     return () => {
-      window.removeEventListener('scroll', fechar, true);
+      window.removeEventListener('scroll', fecharAoRolar, true);
       window.removeEventListener('resize', fechar);
     };
   }, [aberto]);
@@ -168,6 +175,7 @@ const RecebidosSemBaixaFlutuante: React.FC<Props> = ({ desde, ate, operadoras, c
       {children}
       {aberto && posicao && createPortal(
         <div
+          ref={flutuanteRef}
           role="tooltip"
           onMouseEnter={abrir}
           onMouseLeave={fecharDepois}
