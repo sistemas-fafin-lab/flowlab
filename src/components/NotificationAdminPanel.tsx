@@ -35,7 +35,14 @@ import {
   ChevronDown,
   Search,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import {
+  templateEscolhido,
+  TEMPLATE_PADRAO,
+  useDestinatarios,
+  useTemplatesDeNotificacao,
+  useUltimasNotificacoesEnviadas,
+  type NotificacaoEnviada,
+} from '../modules/notificacoes';
 import { useAuth } from '../hooks/useAuth';
 import { useNotificationCenter, NotificationModule, NotificationType } from '../hooks/useNotificationCenter';
 import TemplateManagerModal from './TemplateManagerModal';
@@ -68,28 +75,6 @@ const TYPE_ICON: Record<NotificationType, React.ReactElement> = {
 
 // ─── Tipos locais ─────────────────────────────────────────────────────────────
 
-interface UserOption {
-  id: string;
-  name: string;
-  email: string;
-}
-
-interface TemplateOption {
-  id: string;
-  slug: string;
-  name: string;
-  subject_template: string;
-}
-
-interface LogEntry {
-  id: string;
-  user_id: string;
-  title: string;
-  module: string;
-  type: NotificationType;
-  is_read: boolean;
-  created_at: string;
-}
 
 interface ToastState {
   visible: boolean;
@@ -149,8 +134,9 @@ export const NotificationAdminPanel: React.FC = () => {
   const [showTemplateManager, setShowTemplateManager] = useState(false);
 
   // ── Estado do formulário ─────────────────────────────────────────────────────
-  const [users, setUsers] = useState<UserOption[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(true);
+  const destinatarios = useDestinatarios();
+  const users = destinatarios.data ?? [];
+  const loadingUsers = destinatarios.isLoading;
 
   const [recipientId, setRecipientId] = useState('');
   const [title, setTitle] = useState('');
@@ -169,9 +155,12 @@ export const NotificationAdminPanel: React.FC = () => {
   const typeDropdownRef = useRef<HTMLDivElement>(null);
 
   // ── Templates de e-mail ───────────────────────────────────────────────────────
-  const [templates, setTemplates] = useState<TemplateOption[]>([]);
-  const [loadingTemplates, setLoadingTemplates] = useState(false);
-  const [selectedTemplateSlug, setSelectedTemplateSlug] = useState('system_notification');
+  const listaDeTemplates = useTemplatesDeNotificacao();
+  const templates = listaDeTemplates.data ?? [];
+  const loadingTemplates = listaDeTemplates.isLoading;
+  const [templateSlugEscolhido, setTemplateSlugEscolhido] = useState(TEMPLATE_PADRAO);
+  // O slug que vale: se o gerenciador excluir ou mudar o slug do escolhido, o padrão ou o primeiro.
+  const selectedTemplateSlug = templateEscolhido(templates, templateSlugEscolhido);
   const [templateDropdownOpen, setTemplateDropdownOpen] = useState(false);
   const templateDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -230,8 +219,10 @@ export const NotificationAdminPanel: React.FC = () => {
   });
 
   // ── Estado de logs ───────────────────────────────────────────────────────────
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [loadingLogs, setLoadingLogs] = useState(true);
+  const ultimasEnviadas = useUltimasNotificacoesEnviadas();
+  const logs: NotificacaoEnviada[] = ultimasEnviadas.data ?? [];
+  const loadingLogs = ultimasEnviadas.isLoading;
+  const refreshingLogs = ultimasEnviadas.isFetching;
 
   // ── Toast ────────────────────────────────────────────────────────────────────
   const [toast, setToast] = useState<ToastState>({ visible: false, type: 'success', message: '' });
@@ -251,68 +242,6 @@ export const NotificationAdminPanel: React.FC = () => {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sendEmail, selectedTemplateSlug]);
-
-  // ── Fetch templates ──────────────────────────────────────────────────────────
-  const fetchTemplates = useCallback(async () => {
-    setLoadingTemplates(true);
-    try {
-      const { data } = await supabase
-        .from('notification_templates')
-        .select('id, slug, name, subject_template')
-        .order('name');
-      if (data && data.length > 0) {
-        setTemplates(data);
-        // se o slug padrão não existir na lista, usa o primeiro disponível
-        if (!data.find((t) => t.slug === 'system_notification')) {
-          setSelectedTemplateSlug(data[0].slug);
-        }
-      }
-    } finally {
-      setLoadingTemplates(false);
-    }
-  }, []);
-
-  // ── Fetch users ──────────────────────────────────────────────────────────────
-  const fetchUsers = useCallback(async () => {
-    setLoadingUsers(true);
-    try {
-      const { data } = await supabase
-        .from('user_profiles')
-        .select('id, name, email')
-        .order('name');
-      setUsers(data || []);
-    } finally {
-      setLoadingUsers(false);
-    }
-  }, []);
-
-  // ── Fetch logs ───────────────────────────────────────────────────────────────
-  const fetchLogs = useCallback(async () => {
-    setLoadingLogs(true);
-    try {
-      const { data, error } = await supabase
-        .from('user_notifications')
-        .select('id, user_id, title, module, type, is_read, created_at')
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      if (error) {
-        console.error('[NotificationAdminPanel] fetchLogs error:', error.message);
-        setLogs([]);
-        return;
-      }
-
-      setLogs(data || []);
-    } finally {
-      setLoadingLogs(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchUsers();
-    fetchLogs();
-    fetchTemplates();
-  }, [fetchUsers, fetchLogs, fetchTemplates]);
 
   // ── Persistir toggle global ──────────────────────────────────────────────────
   const handleGlobalEmailToggle = (val: boolean) => {
@@ -364,7 +293,7 @@ export const NotificationAdminPanel: React.FC = () => {
       setContent('');
 
       // Atualiza logs
-      await fetchLogs();
+      await ultimasEnviadas.refetch();
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Erro ao enviar notificação');
     } finally {
@@ -927,7 +856,7 @@ export const NotificationAdminPanel: React.FC = () => {
                                   <li key={t.slug}>
                                     <button
                                       type="button"
-                                      onClick={() => { setSelectedTemplateSlug(t.slug); setTemplateDropdownOpen(false); }}
+                                      onClick={() => { setTemplateSlugEscolhido(t.slug); setTemplateDropdownOpen(false); }}
                                       className={`w-full flex items-start gap-3 px-3 py-2.5 text-left transition-colors ${
                                         selectedTemplateSlug === t.slug
                                           ? 'bg-violet-50 dark:bg-violet-900/20'
@@ -989,12 +918,12 @@ export const NotificationAdminPanel: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={fetchLogs}
-              disabled={loadingLogs}
+              onClick={() => ultimasEnviadas.refetch()}
+              disabled={refreshingLogs}
               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-50"
               title="Atualizar"
             >
-              <RefreshCw className={`w-4 h-4 ${loadingLogs ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${refreshingLogs ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
