@@ -11,7 +11,7 @@ Flow LAB is a comprehensive enterprise inventory and request management system b
 ### Development
 - `npm run dev` - Start Vite development server
 - `npm run dev:vite` - Alternative Vite dev command
-- `npm run dev:api` - Start Vercel dev server for API routes
+- `npm run dev:api` - Start Vercel dev server (only needed to mimic the Vercel runtime; `npm run dev` already serves `/api/*`)
 - `npm run build` - Build for production
 - `npm run preview` - Preview production build locally
 - `npm run lint` - Run ESLint
@@ -57,7 +57,7 @@ The application uses a **bounded context** approach with isolated modules:
 - `gastos-ti/` - IT spend control (Gastos de TI): expenses with recurrence, month-by-month actuals and a FinOps dashboard under `/it/gastos`, gated by its own keys `canViewGastosTI`/`canManageGastosTI` (not `canManageIT`). Plan and decisions in `docs/plans/gastos-ti/PLANO_GASTOS_TI.md`; issues in `.scratch/gastos-ti/issues/`
 - `gerador-orcamento/` - Gerador de Orçamento (área Atendimento, `/atendimento/gerador-orcamento`): busca de exames da lista de preços Particular, carrinho e PDF do Orçamento do cliente, gated by `canUseGeradorOrcamento`. Prices come from `GET /api/atendimento/gerador-orcamento-precos` (session JWT); cost is queried and returned only with `canViewGeradorOrcamentoCustos`, which also unlocks the internal PDF (cost × price × margin). "Ler pedido médico": the browser uploads photos/PDFs (≤5, ≤10MB) to the private bucket `atendimento-pedidos-medicos` under `<user id>/`, and `POST /api/atendimento/gerador-orcamento-pedido-medico` reads them with Gemini (prompt versioned in `api/_lib/atendimento/promptPedidoMedico.ts`), matches the exams to the list of the mode sent in the body (`modo`: `particular`, the default, gated by `canUseGeradorOrcamento`; `colaborador`, gated by `canUseTabelaColaborador`, against the Tabela Colaborador list with each matched item's `precoColaborador`) and deletes the files, on success or failure. In the colaborador mode only exams with Valor colaborador go to the cart; "consultar a gestão" ones are listed apart with the reason. Modo **Tabela Colaborador** (`canUseTabelaColaborador`, independent of `canUseGeradorOrcamento`; with both keys the page toggles Particular/Colaborador): `GET /api/atendimento/tabela-colaborador-precos` returns every Controle de Custos exam with cost or Particular price (including uso interno) with the Valor colaborador computed server-side (`precoColaborador` in `domain/tabelaColaborador.ts`, parameters from `custo_tabela_colaborador_parametros` read on each call); no volume discount; cost only with `canViewGeradorOrcamentoCustos`. Spec and issues in `.scratch/gerador-orcamento/` and `.scratch/tabela-colaborador/`
 - `eva/` - EVA, the IT agent: the IT home `/it/inicio` (UI from the Claude Design handoff in `docs/flowlab_agent/`, data from `it_requests`/`it_projects`/`it_sprints` through pure rules in `eva/domain/`) and its admin area `/it/eva`. Approving what EVA proposes needs `canApproveAgenteTI`; the home itself uses `canManageIT`. Plan in `docs/plans/agente-ti/PLANO_AGENTE_TI.md`; issues in `.scratch/agente-ti/issues/`
-- Each module exports types, hooks, components, and services via `index.ts`
+- Each module exports types, hooks, components, and services via `index.ts`. Exception: `App.tsx` and `Layout.tsx` load screens on demand (`React.lazy`), so they import route constants (`constants.ts`/`routes.ts`) and menu hooks from the module's own files, never its `index.ts`, which would pull its screens into the main bundle
 
 **Quotations Module**:
 - State machine-based workflow (`workflow/stateMachine.ts`)
@@ -153,7 +153,7 @@ The system handles multiple request types with distinct workflows:
 
 **Umami Analytics** (self-hosted):
 - API proxy in `api/umami/[action].ts` (dispatcher: `dashboard` + `inatividade-cron`) for Vercel deployment
-- Dev server middleware in `vite.config.ts` for local development
+- Dev server middleware in `vite.devApi.ts`: one plugin that runs the same `api/` file Vercel would (`api/<area>/<name>.ts`, else `api/<area>/[action].ts`), so a new action needs no dev wiring
 - Hook `useUmamiAnalytics` in `src/hooks/useUmamiAnalytics.ts`
 - Environment variables for Umami instance configuration
 
@@ -234,7 +234,7 @@ const statusConfig = {
 - `src/types/index.ts` - Application type definitions
 - `src/index.css` - Custom Tailwind utilities and animations
 - `api/umami/[action].ts` - Analytics API proxy for Vercel
-- `vite.config.ts` - Vite configuration with dev middleware
+- `vite.config.ts` - Vite configuration; dev `/api/*` middleware lives in `vite.devApi.ts`
 
 ## Documentation
 
