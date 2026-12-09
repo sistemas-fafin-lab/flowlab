@@ -1,5 +1,6 @@
-// Solicitações (SC/SM): o Período de solicitações e o chat. As telas continuam em
-// src/components até as issues de acesso a dados (04 e 05) e a divisão da gestão (24).
+// Solicitações (SC/SM): o Período de solicitações, o chat, a Previsão de entrega e a baixa
+// no estoque. A tela de gestão continua em src/components até a divisão (issue 24); a lista
+// principal e as ações vêm do useInventory até a issue 15.
 
 export {
   departamentoDoPeriodo,
@@ -12,3 +13,16 @@ export {
 export { usePeriodoDeSolicitacoes, useSalvarPeriodoDeSolicitacoes } from './hooks/usePeriodoDeSolicitacoes';
 export { lidaPorOutros, type MensagemDaSolicitacao } from './domain/mensagens';
 export { useMensagensDaSolicitacao, useNaoLidasPorSolicitacao } from './hooks/useMensagensDaSolicitacao';
+export { motivoParaBarrarBaixa, type BaixaBarrada, type SituacaoParaBaixa } from './domain/baixa';
+export { chavesPrevisaoDeEntrega, usePrevisaoDeEntrega } from './hooks/usePrevisaoDeEntrega';
+export {
+  gravarRetirada,
+  lerAssinaturaDeQuemRetirou,
+  lerIdentificacaoEpiDosProdutos,
+  lerSituacaoParaBaixa,
+  lerSolicitacaoNaConfirmacao,
+  type AssinaturaDeQuemRetirou,
+  type RetiradaAGravar,
+  type SolicitacaoNaConfirmacao,
+} from './services/baixa';
+export { avisarEstoqueDaNovaSolicitacao, avisarRejeicaoAQuemPediu } from './services/avisos';

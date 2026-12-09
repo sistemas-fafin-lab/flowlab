@@ -9,7 +9,6 @@ import { useDialog } from '../hooks/useDialog';
 import { DEPARTMENTS } from '../utils/permissions';
 import { Request, RequestItem, Product, DepartmentLabels } from '../types';
 import { useEffect } from 'react';
-import { supabase } from '../lib/supabase';
 import Notification from './Notification';
 import ConfirmDialog from './ConfirmDialog';
 import RequestChat, { ChatButton } from './RequestChat';
@@ -19,75 +18,37 @@ import { PenTool, Loader2 } from 'lucide-react';
 import { RequestManagementSkeleton } from './PageLoadingSkeleton';
 import { formatDate } from '../modules/quotations/utils/formatDate';
 import {
-  computeRequestDeliveryForecast,
-  DELIVERY_FORECAST_QUOTATION_STATUSES,
-  DeliveryForecastQuotationRow,
-} from '../modules/quotations/utils/requestDeliveryForecast';
-import {
   REQUESTS_APPROVAL_QUERY_PARAM,
   REQUESTS_STATUS_QUERY_PARAM,
   isAwaitingMyApprovalParam,
   parseRequestStatusParam,
 } from '../../api/_lib/requestsRoutes.js';
-import { copiarIdentificacaoEpi, type ProdutoComIdentificacaoEpi } from '../modules/qualidade/domain/epiRelatorioMensal';
-import { camposEpiDaLinha, COLUNAS_EPI_PRODUTO } from '../utils/epi';
-import { canSeeRequest, finalizableStatuses, isApproverOf, requestActions, type RequestViewer } from '../utils/requestActions';
+import { copiarIdentificacaoEpi } from '../modules/qualidade/domain/epiRelatorioMensal';
+import { canSeeRequest, isApproverOf, requestActions, type RequestViewer } from '../utils/requestActions';
 import { textoFormatadoHtml } from '../utils/textoFormatado';
-import { departamentoDoPeriodo, periodoAberto, useNaoLidasPorSolicitacao, usePeriodoDeSolicitacoes } from '../modules/solicitacoes';
+import {
+  avisarEstoqueDaNovaSolicitacao,
+  avisarRejeicaoAQuemPediu,
+  departamentoDoPeriodo,
+  gravarRetirada,
+  lerAssinaturaDeQuemRetirou,
+  lerIdentificacaoEpiDosProdutos,
+  lerSituacaoParaBaixa,
+  lerSolicitacaoNaConfirmacao,
+  motivoParaBarrarBaixa,
+  periodoAberto,
+  useNaoLidasPorSolicitacao,
+  usePeriodoDeSolicitacoes,
+  usePrevisaoDeEntrega,
+} from '../modules/solicitacoes';
+import { useCategoriasDeProduto } from '../modules/produtos';
 
 const ITEMS_PER_PAGE = 25;
-
-// Identificação do EPI atual dos produtos cadastrados dos itens, para a cópia na finalização
-async function lerIdentificacaoEpiDosProdutos(itens: RequestItem[]): Promise<ProdutoComIdentificacaoEpi[]> {
-  const ids = [...new Set(itens.map(i => i.productId).filter((id): id is string => !!id))];
-  if (ids.length === 0) return [];
-  const { data, error } = await supabase
-    .from('products')
-    .select(`id, ${COLUNAS_EPI_PRODUTO}`)
-    .in('id', ids);
-  if (error) {
-    console.error('Erro ao ler a identificação dos EPIs:', error);
-    throw new Error('Erro ao ler a identificação dos EPIs. A solicitação não foi finalizada.');
-  }
-  return (data || []).map(p => ({ id: p.id, ...camposEpiDaLinha(p) }));
-}
 
 // Departamento dos locais do almoxarifado central ("Estoque" e "Depósito").
 // A quantidade disponível para solicitar/retirar vem só daqui, não do total
 // do produto (que soma também os departamentos setoriais).
 const CENTRAL_STOCK_DEPARTMENT = 'Estoque';
-
-// Avisa o estoque por e-mail de uma SC/SM recém-criada. O servidor lê a
-// solicitação pelo id e resolve o destinatário (ver
-// api/_lib/handlers/notifications-request-created.ts). Nunca lança: falha no
-// envio não pode afetar a criação.
-async function notifyStockOfNewRequest(requestId: string | undefined): Promise<void> {
-  if (!requestId) return;
-  await postRequestNotification('request-created', requestId, 'avisar o estoque');
-}
-
-// Avisa quem pediu de que a SC foi rejeitada, com o motivo (ver
-// api/_lib/handlers/notifications-sc-rejected.ts). Mesmo melhor esforço.
-async function notifyRequesterOfRejection(requestId: string): Promise<void> {
-  await postRequestNotification('sc-rejected', requestId, 'avisar quem pediu da rejeição');
-}
-
-async function postRequestNotification(route: string, requestId: string, what: string): Promise<void> {
-  try {
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
-    if (!token) return;
-
-    const res = await fetch(`/api/notifications/${route}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ id: requestId }),
-    });
-    if (!res.ok) console.warn(`[notifications/${route}] falha ao ${what}:`, res.status);
-  } catch (err) {
-    console.warn(`[notifications/${route}] falha ao ${what}:`, err);
-  }
-}
 
 const RequestManagement: React.FC = () => {
   const { user, userProfile } = useAuth();
@@ -266,20 +227,12 @@ const RequestManagement: React.FC = () => {
   const openReceiverSignature = async (request: Request) => {
     setLoadingSignatureRequestId(request.id);
     try {
-      const { data, error } = await supabase
-        .from('requests')
-        .select('receiver_signature, received_by')
-        .eq('id', request.id)
-        .single();
-      if (error) throw error;
-      if (!data?.receiver_signature) {
+      const assinatura = await lerAssinaturaDeQuemRetirou(request.id);
+      if (!assinatura) {
         showWarning('Assinatura não encontrada para esta solicitação.');
         return;
       }
-      setViewSignature({
-        name: data.received_by || 'Não informado',
-        signature: data.receiver_signature,
-      });
+      setViewSignature({ name: assinatura.nome, signature: assinatura.assinatura });
     } catch (error) {
       console.error('Erro ao carregar assinatura:', error);
       showError('Erro ao carregar a assinatura. Tente novamente.');
@@ -289,32 +242,7 @@ const RequestManagement: React.FC = () => {
   };
 
   // Previsão de entrega (requestId → YYYY-MM-DD), calculada das cotações aprovadas
-  const [deliveryForecast, setDeliveryForecast] = useState<Map<string, string>>(new Map());
-
-  useEffect(() => {
-    let cancelled = false;
-    const loadDeliveryForecast = async () => {
-      const { data, error } = await supabase
-        .from('quotations')
-        .select(`
-          request_id, status, selected_proposal_id, converted_to_purchase_at,
-          quotation_approvals ( status, approved_at ),
-          quotation_proposals ( id, is_winner, average_delivery_days, quotation_proposal_items ( delivery_days ) )
-        `)
-        .not('request_id', 'is', null)
-        .in('status', [...DELIVERY_FORECAST_QUOTATION_STATUSES]);
-
-      if (error) {
-        console.error('Erro ao carregar previsão de entrega:', error);
-        return;
-      }
-      if (!cancelled) {
-        setDeliveryForecast(computeRequestDeliveryForecast((data ?? []) as DeliveryForecastQuotationRow[]));
-      }
-    };
-    loadDeliveryForecast();
-    return () => { cancelled = true; };
-  }, [requests]);
+  const { data: deliveryForecast = new Map<string, string>() } = usePrevisaoDeEntrega(requests);
 
   // Estados para adicionar produtos
   const [productSearch, setProductSearch] = useState('');
@@ -370,7 +298,7 @@ const RequestManagement: React.FC = () => {
   'urgent': 'bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-200 border border-red-200 dark:border-red-700'
   };
 
-  const [categories, setCategories] = useState<string[]>([]);
+  const { data: categories = [] } = useCategoriasDeProduto();
   // Período de solicitações: só a SM é barrada, e quem aprova não é. Sem
   // configuração (ou se a leitura falhar), está aberto.
   const { data: requestPeriod = null } = usePeriodoDeSolicitacoes(
@@ -378,21 +306,6 @@ const RequestManagement: React.FC = () => {
     { enabled: !!userProfile && !aprovaSolicitacoes },
   );
   const isPeriodOpen = periodoAberto(requestPeriod, new Date().getDate());
-
-  useEffect(() => {
-    const fetchCategories = async () => {
-      const { data, error } = await supabase
-        .from('products')
-        .select('category');
-  
-      if (!error && data) {
-        const unique = [...new Set(data.map(item => item.category))];
-        setCategories(unique);
-      }
-    };
-  
-    fetchCategories();
-  }, []);
 
   const handleNewRequestClick = () => {
     setShowTypeSelectionModal(true);
@@ -748,7 +661,7 @@ const RequestManagement: React.FC = () => {
       }, attachments);
 
       // Aviso ao estoque por e-mail (melhor esforço — não bloqueia a criação)
-      void notifyStockOfNewRequest(createdRequest?.id);
+      void avisarEstoqueDaNovaSolicitacao(createdRequest?.id);
 
       setNewRequest({
         type: 'SM',
@@ -830,7 +743,7 @@ const RequestManagement: React.FC = () => {
     setIsRejecting(true);
     try {
       await decideRequest(rejectingRequest.id, 'rejected', rejectionComment.trim());
-      void notifyRequesterOfRejection(rejectingRequest.id);
+      void avisarRejeicaoAQuemPediu(rejectingRequest.id);
       showSuccess('Solicitação rejeitada.');
       setRejectingRequest(null);
     } catch (error) {
@@ -854,48 +767,17 @@ const handleCompleteRequest = async (request: Request) => {
     return;
   }
   
-  // Verificação 3: Verificar status atual no banco de dados
+  // Verificação 3: status, assinatura e movimentações lidos do banco agora (nunca do cache)
   try {
-    const { data: currentRequest, error } = await supabase
-      .from('requests')
-      .select('status, received_by, receiver_signature')
-      .eq('id', request.id)
-      .single();
-    
-    if (error) {
-      console.error('Erro ao verificar status da solicitação:', error);
-      showError('Erro ao verificar status da solicitação.');
+    const barrada = motivoParaBarrarBaixa(await lerSituacaoParaBaixa(request.id));
+    if (barrada) {
+      showWarning(barrada.mensagem);
+      if (barrada.marcarComoProcessada) setProcessedRequestIds(prev => new Set([...prev, request.id]));
       return;
     }
-    
-    // Se já está completo, não permitir nova baixa
-    if (currentRequest.status === 'completed') {
-      showWarning('Esta solicitação já foi concluída anteriormente.');
-      setProcessedRequestIds(prev => new Set([...prev, request.id]));
-      return;
-    }
-    
-    // Se já tem assinatura, provavelmente já foi processada
-    if (currentRequest.receiver_signature) {
-      showWarning('Esta solicitação já possui registro de retirada.');
-      return;
-    }
-    
-    // Verificação 4: Verificar se existem movimentações para esta solicitação
-    const { data: existingMovements, error: movError } = await supabase
-      .from('stock_movements')
-      .select('id')
-      .eq('request_id', request.id);
-    
-    if (!movError && existingMovements && existingMovements.length > 0) {
-      showWarning(`Esta solicitação já possui ${existingMovements.length} movimentação(ões) registrada(s).`);
-      setProcessedRequestIds(prev => new Set([...prev, request.id]));
-      return;
-    }
-    
   } catch (err) {
-    console.error('Erro na verificação prévia:', err);
-    showError('Erro ao verificar solicitação. Tente novamente.');
+    console.error('Erro ao verificar status da solicitação:', err);
+    showError('Erro ao verificar status da solicitação.');
     return;
   }
   
@@ -2695,39 +2577,29 @@ const handleCompleteRequest = async (request: Request) => {
           
           try {
             // Verificação final: checar status novamente antes de processar
-            const { data: currentRequest, error: checkError } = await supabase
-              .from('requests')
-              .select('status, items')
-              .eq('id', showWithdrawalModal.id)
-              .single();
-            
-            if (checkError || currentRequest?.status === 'completed') {
+            const currentRequest = await lerSolicitacaoNaConfirmacao(showWithdrawalModal.id).catch(() => null);
+            if (!currentRequest || currentRequest.status === 'completed') {
               throw new Error('Esta solicitação já foi processada por outro usuário.');
             }
 
             // Na SM, cópia da Identificação do EPI desta entrega: a que o estoquista conferiu ou
             // informou na retirada, com o cadastro lido direto (não do cache) para saber o que é EPI
             // e a validade. Uma troca de CA posterior no cadastro não altera esta entrega.
-            const itensAtuais: RequestItem[] = currentRequest?.items || [];
+            const itensAtuais = currentRequest.itens;
             const itensComIdentificacao = showWithdrawalModal.type === 'SM'
               ? copiarIdentificacaoEpi(itensAtuais, await lerIdentificacaoEpiDosProdutos(itensAtuais), identificacoesEpi)
               : itensAtuais;
             
             // Primeiro: Salvar assinatura e nome (marcando que está em processo)
             // Só grava se a solicitação ainda estiver numa situação que pode ser finalizada
-            const { data: signedRows, error: signatureError } = await supabase
-              .from('requests')
-              .update({
-                receiver_signature: signature,
-                received_by: receiverName,
-                items: itensComIdentificacao,
-              })
-              .eq('id', showWithdrawalModal.id)
-              .in('status', finalizableStatuses(showWithdrawalModal.type))
-              .select('id');
-
-            if (signatureError || !signedRows?.length) {
-              if (signatureError) console.error('Erro ao gravar recebedor e assinatura:', signatureError);
+            const gravou = await gravarRetirada({
+              requestId: showWithdrawalModal.id,
+              tipo: showWithdrawalModal.type,
+              assinatura: signature,
+              nomeDeQuemRetirou: receiverName,
+              itens: itensComIdentificacao,
+            });
+            if (!gravou) {
               throw new Error('Erro ao salvar o recebedor e a assinatura. A solicitação não foi finalizada.');
             }
             
