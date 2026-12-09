@@ -222,6 +222,11 @@ longa que nunca volta para a `main`, e sem trocar de stack antes de organizar o 
 - Achados da pesquisa das issues 01 a 05 que mudam comportamento e por isso ficam fora
   do refactor: `27` chat das solicitações aberto sem login e `28` período de
   solicitações sem proteção no banco (as duas `needs-triage`).
+- Achados da pesquisa das issues 06 a 10, também fora do refactor (`needs-triage`): `31`
+  view de alçadas lida sem login, `32` edição de usuário por quem não gerencia cargos diz
+  que salvou e não grava, e `33` anexos de chamado de TI apagados pela metade e bucket
+  aberto. Na mesma pesquisa: qualquer logado grava em `products` e cria projeto de TI pela
+  API (a tela confere a permissão, o banco não); ficou registrado nas issues 06 e 09.
 - Ao propor as issues, a pesquisa também achou a validação de CPF copiada dentro da tela
   de Agendamentos, ao lado da validação comum do sistema (issue 25), e que o detalhe do
   chamado de TI é usado também pela Home da EVA (issue 10).
