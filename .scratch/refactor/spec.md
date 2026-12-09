@@ -219,6 +219,9 @@ longa que nunca volta para a `main`, e sem trocar de stack antes de organizar o 
 - Issues: `01` cliente único do react-query; `02` pendências da Fase 1; `03` a `16`
   acesso a dados e fim do cache caseiro; `17` a `25` divisão dos arquivos grandes; `26`
   decisão sobre o Next.js (`ready-for-human`). As outras estão `ready-for-agent`.
+- Achados da pesquisa das issues 01 a 05 que mudam comportamento e por isso ficam fora
+  do refactor: `27` chat das solicitações aberto sem login e `28` período de
+  solicitações sem proteção no banco (as duas `needs-triage`).
 - Ao propor as issues, a pesquisa também achou a validação de CPF copiada dentro da tela
   de Agendamentos, ao lado da validação comum do sistema (issue 25), e que o detalhe do
   chamado de TI é usado também pela Home da EVA (issue 10).
