@@ -7,7 +7,7 @@ da sessão.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** em andamento: aplicada no teste em 09/12; falta aplicar na produção (branch `fix/chat-solicitacoes-rls`)
+**Status:** done (teste e produção em 09/12/2026, PR #45)
 
 - [x] Conferir na **produção**, só leitura, as políticas e as permissões da tabela de
       mensagens: abertas, igual ao teste (09/12).
@@ -23,7 +23,7 @@ da sessão.
       sem a migration, a primeira falha).
 - [x] Conferir: sem login, a chave anônima não lê mensagem (42501 na tabela e na função);
       logado, o chat continua em tempo real.
-- [ ] Aplicar na produção e repetir a conferência com a chave anônima da produção.
+- [x] Aplicar na produção e repetir a conferência com a chave anônima da produção.
 
 ## Achado (09/Dez/2026)
 
@@ -53,3 +53,8 @@ mensageria das cotações, mas não esta tabela. A tabela tinha 46 mensagens no 
 - O Realtime do teste não funcionava para nenhuma tabela: a publicação `supabase_realtime`
   estava vazia. Foi igualada à produção (5 tabelas), e isso está no guia do banco de teste.
 - As 5 mensagens de teste criadas na conferência foram apagadas.
+
+**09/Dez/2026 — produção.** `supabase db push` depois de um `--dry-run` que mostrou só esta
+migration pendente. Conferido: 3 políticas novas, nenhuma permissão para `anon`, a função
+criada e as 51 mensagens intactas; a chave anônima da produção recebe `42501` na tabela e
+na função. O app com a função entrou no ar pelo PR #45.
