@@ -70,10 +70,14 @@ import { useContadoresGuias } from '../modules/guias/hooks/useGuias';
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationBell } from './NotificationBell';
 import { useTheme } from '../hooks/useTheme';
-import { supabase } from '../lib/supabase';
 import { CollapsedFlyoutMenu } from './CollapsedFlyoutMenu';
 import { ContadorMenu } from './ContadorMenu';
 import { useBoardAccess } from '../modules/board/hooks/useBoardAccess';
+import {
+  useCategoriasDoMenu,
+  useSalvarCategoriasDoMenu,
+  type CategoriaDoMenu,
+} from '../modules/menu/hooks/useCategoriasDoMenu';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -111,12 +115,7 @@ interface NavigationItem {
   subItems?: NavigationItem[];
 }
 
-interface CategoryConfig {
-  id: string;
-  name: string;
-  sort_order: number;
-  items: string[]; // navigation item names
-}
+type CategoryConfig = CategoriaDoMenu;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // DEFAULT CATEGORIES
@@ -511,7 +510,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       return false;
     }
   });
-  const [categories, setCategories] = useState<CategoryConfig[]>(DEFAULT_CATEGORIES);
+  const { data: categoriasSalvas } = useCategoriasDoMenu();
+  const { mutate: salvarCategoriasDoMenu } = useSalvarCategoriasDoMenu();
+  const categories = categoriasSalvas && categoriasSalvas.length > 0 ? categoriasSalvas : DEFAULT_CATEGORIES;
   const [isCategoryEditorOpen, setIsCategoryEditorOpen] = useState(false);
 
   const userPermissions = userProfile?.permissions || [];
@@ -545,50 +546,13 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     });
   }, []);
 
-  // ─── Load categories from Supabase ──────────────────────────────────────────
-  useEffect(() => {
-    const loadCategories = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('module_categories')
-          .select('*')
-          .order('sort_order');
-        if (!error && data && data.length > 0) {
-          setCategories(
-            data.map((row: any) => ({
-              id: row.id,
-              name: row.name,
-              sort_order: row.sort_order,
-              items: row.items || [],
-            }))
-          );
-        }
-      } catch {
-        // Table may not exist yet — use defaults
-      }
-    };
-    loadCategories();
-  }, []);
-
-  // ─── Save categories to Supabase ───────────────────────────────────────────
-  const handleSaveCategories = useCallback(async (newCategories: CategoryConfig[]) => {
-    setCategories(newCategories);
-    try {
-      // Upsert all categories
-      for (let i = 0; i < newCategories.length; i++) {
-        const cat = newCategories[i];
-        await supabase.from('module_categories').upsert(
-          { id: cat.id, name: cat.name, sort_order: i, items: cat.items },
-          { onConflict: 'id' }
-        );
-      }
-      // Delete removed categories
-      const currentIds = newCategories.map((c) => c.id);
-      await supabase.from('module_categories').delete().not('id', 'in', `(${currentIds.join(',')})`);
-    } catch {
-      // Silent fail — categories still saved locally
-    }
-  }, []);
+  // ─── Save categories ────────────────────────────────────────────────────────
+  const handleSaveCategories = useCallback(
+    (newCategories: CategoryConfig[]) => {
+      salvarCategoriasDoMenu(newCategories);
+    },
+    [salvarCategoriasDoMenu],
+  );
 
   // ─── Navigation Items ───────────────────────────────────────────────────────
   const navigation: NavigationItem[] = useMemo(

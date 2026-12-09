@@ -1,4 +1,19 @@
-// Produtos: por enquanto só as Categorias de produto. A Lista, o Adicionar produto e a
-// Home entram na issue 06.
+// Produtos: categorias compartilhadas (Lista, Adicionar produto, Solicitações) e
+// importação por planilha. O catálogo e o estoque ainda vêm do useInventory até a issue 15.
 
+export { categoriasDistintas, categoriasParaCadastro } from './domain/categorias';
+export {
+  dataSerialExcelParaIso,
+  normalizarLinhaDaPlanilha,
+  prepararImportacaoDeProdutos,
+  type ItemImportacaoProduto,
+  type ProdutoParaInserir,
+  type ResultadoPreparacaoImportacao,
+} from './domain/importacaoPlanilha';
 export { chavesCategoriasDeProduto, useCategoriasDeProduto } from './hooks/useCategoriasDeProduto';
+export {
+  importarProdutos,
+  type EntradaImportarProdutos,
+  type ReceberEstoqueInicial,
+  type ResultadoImportarProdutos,
+} from './services/importacao';
