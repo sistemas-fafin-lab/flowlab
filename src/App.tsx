@@ -18,11 +18,19 @@ import { GERADOR_ORCAMENTO_PATH } from './modules/gerador-orcamento/constants';
 import { RESETAR_SENHA_CLINICA_PATH } from './modules/senha-clinica/constants';
 import { RECEBIMENTO_GUIAS_PATH, SITUACAO_GUIAS_PATH } from './modules/guias/constants';
 
-type Modulo = Record<string, unknown>;
+/** O export como componente, com as props dele; never se não for componente. */
+type Tela<T> = T extends React.ComponentType<infer P> ? React.ComponentType<P> : never;
 
-/** Tela carregada sob demanda a partir de um export nomeado (o index.ts dos módulos). */
-function telaSobDemanda<M extends Modulo, K extends keyof M & string>(carregar: () => Promise<M>, nome: K) {
-  return lazy(async () => ({ default: (await carregar())[nome] as React.ComponentType<Record<string, unknown>> }));
+/**
+ * Tela carregada sob demanda a partir de um export nomeado (o index.ts dos módulos).
+ * Mantém as props da tela: prop obrigatória esquecida ou prop que não existe não
+ * compila. Limite: uma função comum de um argumento também passa por componente.
+ */
+function telaSobDemanda<M, K extends keyof M>(
+  carregar: () => Promise<M>,
+  nome: Tela<M[K]> extends never ? never : K,
+) {
+  return lazy(async () => ({ default: (await carregar())[nome] as Tela<M[K]> }));
 }
 
 // Telas avulsas (export default)

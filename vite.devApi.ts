@@ -113,6 +113,25 @@ function prepararEnv(env: Record<string, string>): void {
   if (!process.env.SUPABASE_ANON_KEY && env.VITE_SUPABASE_ANON_KEY) process.env.SUPABASE_ANON_KEY = env.VITE_SUPABASE_ANON_KEY;
 }
 
+/**
+ * Nome do pacote que faltou no node_modules, a partir do erro do carregador
+ * ("Cannot find module/package '<especificador>'"), ou null se o erro é outro.
+ * Caminho relativo ou absoluto não conta: aí falta um arquivo, não um pacote.
+ */
+function pacoteFaltando(err: unknown): string | null {
+  const msg = err instanceof Error ? err.message : '';
+  const especificador = msg.match(/Cannot find (?:module|package) '([^']+)'/)?.[1];
+  if (!especificador || /^[./]/.test(especificador)) return null;
+  const partes = especificador.split('/');
+  return especificador.startsWith('@') ? partes.slice(0, 2).join('/') : partes[0];
+}
+
+function mensagemDeErro(err: unknown): string {
+  const pacote = pacoteFaltando(err);
+  if (pacote) return `Falta o pacote '${pacote}' no node_modules. Rode npm install (e, se continuar, reinicie o npm run dev).`;
+  return err instanceof Error ? err.message : 'Erro interno';
+}
+
 async function atender(server: ViteDevServer, req: IncomingMessage, res: ServerResponse, next: () => void) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const match = url.pathname.match(/^\/api\/([^/]+)\/([^/]+?)\/?$/);
@@ -137,7 +156,7 @@ async function atender(server: ViteDevServer, req: IncomingMessage, res: ServerR
     await mod.default(vReq, adaptarResposta(res));
   } catch (err) {
     console.error(rotulo, err);
-    enviarJson(res, 500, { success: false, error: err instanceof Error ? err.message : 'Erro interno' });
+    enviarJson(res, 500, { success: false, error: mensagemDeErro(err) });
   }
 }
 

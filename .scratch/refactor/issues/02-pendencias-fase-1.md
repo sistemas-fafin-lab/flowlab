@@ -13,19 +13,19 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (09/12/2026, branch `refactor/plano-arquitetura`)
 
-- [ ] O auxiliar de telas sob demanda mantém o tipo das props de cada tela; o roteamento
+- [x] O auxiliar de telas sob demanda mantém o tipo das props de cada tela; o roteamento
       compila sem erro novo e sem `any`.
-- [ ] Prova de que a checagem voltou: uma tela com prop obrigatória sem a prop, ou com uma
+- [x] Prova de que a checagem voltou: uma tela com prop obrigatória sem a prop, ou com uma
       prop que não existe, não compila (conferir uma vez e desfazer; não precisa ficar
       teste de tipo no repositório).
-- [ ] No repassador de dev, um erro "Cannot find module/package '<nome>'" vira 500 com uma
+- [x] No repassador de dev, um erro "Cannot find module/package '<nome>'" vira 500 com uma
       mensagem que nomeia o pacote e sugere `npm install`; outros erros continuam como
       estão.
-- [ ] Teste pelo HTTP, como os que já existem do repassador: um handler de exemplo que
+- [x] Teste pelo HTTP, como os que já existem do repassador: um handler de exemplo que
       importa um pacote inexistente responde 500 com o nome do pacote.
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
       completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Pesquisa (09/Dez/2026)
@@ -59,3 +59,14 @@ devolveu `Cannot find module 'pg' imported from '<arquivo>'`. Como o dispatcher 
 mensagem clara é o que encurta a investigação.
 
 ## Comments
+
+**09/Dez/2026: feita.** `telaSobDemanda` (src/App.tsx) agora usa o tipo do protótipo
+(`Tela<T>`), sem `any`. Prova, conferida uma vez e desfeita: `<QualidadeProviders />` sem
+`children`, `<FaturasDashboard propQueNaoExiste={1} />` e um nome de export inexistente
+deram erro de compilação. No `vite.devApi.ts`, um erro "Cannot find module/package '<nome>'"
+com especificador de pacote (não caminho relativo/absoluto) vira 500 com
+"Falta o pacote '<nome>' no node_modules. Rode npm install…"; subcaminho e escopo são
+reduzidos ao nome do pacote (`@a/b/c` → `@a/b`). Os outros erros seguem iguais. Teste novo
+pelo HTTP em `vite.devApi.test.ts`. Verificação: `tsc -p tsconfig.app.json` com os mesmos
+25 erros antigos, eslint limpo nos 3 arquivos, suíte 3647/3647, `/faturamento/faturas` e
+`/qualidade` abertas logado no `npm run dev` (banco de teste), sem erro no console.
