@@ -53,6 +53,7 @@ Em 09/12/2026 foram aplicadas e registradas as 17 migrations de `20261127143700`
 
 Em 09/12/2026 também:
 - **`20261209150000_request_messages_fechar_anon`** aplicada e registrada (chat das Solicitações fechado para quem não está logado), antes da produção.
+- **`20261209180000_alcadas_view_sem_login`** aplicada e registrada (view de alçadas sem uso apagada, a outra pela RLS de quem consulta), antes da produção.
 - **Publicação do Realtime igualada à produção.** A `supabase_realtime` do teste existia sem nenhuma tabela, e por isso nenhuma assinatura `postgres_changes` funcionava no teste ("Unable to subscribe to changes"). Foram acrescentadas as mesmas 5 tabelas da produção: `it_requests`, `it_task_comments`, `request_messages`, `requests` e `user_notifications`. Depois de mudar a publicação, o Realtime levou alguns minutos para aceitar as assinaturas.
 
 ## Como aplicar uma migration nova no teste
