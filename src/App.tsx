@@ -1,62 +1,125 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
 import { DataCacheProvider } from './hooks/useDataCache';
 import { hasPermission } from './utils/permissions';
+// Ficam no pacote principal só o que aparece antes de qualquer tela: login,
+// troca de senha obrigatória e a moldura (menu). Cada tela é carregada sob
+// demanda, ao abrir a rota; importe aqui só constantes de rota (arquivos
+// constants/routes), nunca o index.ts de um módulo, que puxaria as telas dele.
 import Auth from './components/Auth';
 import ForcePasswordChange from './components/ForcePasswordChange';
 import Layout from './components/Layout';
-import Dashboard from './components/Dashboard';
-import ProductList from './components/ProductList';
-import AddProduct from './components/AddProduct';
-import MovementHistory from './components/MovementHistory';
-import EstoqueDepartamental from './components/EstoqueDepartamental';
-import RequestManagement from './components/RequestManagement';
-import ExpirationMonitor from './components/ExpirationMonitor';
-import ProductChangeLog from './components/ProductChangeLog';
-import UserManagement from './components/UserManagement';
-import SupplierManagement from './components/SupplierManagement';
-import { ManagerApprovalsPage, QuotationManagementPage, QUOTATIONS_MANAGER_APPROVALS_PATH } from './modules/quotations';
-import RequestPeriodConfig from './components/RequestPeriodConfig';
-import ResetPassword from './components/ResetPassword';
-import Home from './components/Home';
-import { MessagingProviderSettings } from './modules/messaging';
-import { PagamentosPage } from './modules/pagamentos';
-import RequestHub from './components/RequestHub';
-import { MaintenanceRequestManagement } from './components/MaintenanceRequest';
-import { FaturasDashboard, ContasReceberPage, GlosasRecursos, IndicadoresFaturamento, CalendarioEnvios, chavesQueAbremTela } from './modules/faturamento';
-import ITHubDashboard from './components/IT/ITHubDashboard';
-import { useParams } from 'react-router-dom';
-import ITProjectDashboard from './components/IT/ITProjectDashboard';
-import ITProjectMindMap from './pages/IT/ITProjectMindMap';
-import ITRequestManagement from './components/IT/ITRequestManagement';
-import ITKanbanBoard from './components/IT/ITKanbanBoard';
-import TestKanban from './components/IT/TestKanban';
-import { NotificationAdminPanel } from './components/NotificationAdminPanel';
-import CostControlDashboard from './pages/CostControlDashboard';
-import { AgendamentosPage, PostosPage, PainelColetasPage, TemperaturaEquipamentosPage, CulturasPage, RecoletasPage, LaudosPage, IndicadoresPage, EnvioApoioPage, CorrecaoIdentidadePage } from './modules/analises-clinicas';
-import {
-  QualidadeProviders,
-  QualidadeDashboardPage,
-  OcorrenciasPage,
-  CortesiasPage,
-  CortesiasCotasPage,
-  IhqPage,
-  CancerPage,
-  IndicadoresPage as QualidadeIndicadoresPage,
-  RiscosDashboardPage,
-  RiscosMatrizPage,
-  ContingenciasPage,
-  CorrelacaoRiscosOcorrenciasPage,
-  EpisPage as QualidadeEpisPage,
-} from './modules/qualidade';
-import { BoardPage } from './modules/board';
-import { ColaboradoresPage, DepartamentosPage, HoleritesPage, MeuPerfilPage } from './modules/rh';
-import { FinopsDashboardPage, DespesasPage, MesAMesPage, OrcamentoPage } from './modules/gastos-ti';
-import { GeradorOrcamentoPage, GERADOR_ORCAMENTO_PATH } from './modules/gerador-orcamento';
-import { ResetarSenhaClinicaPage, RESETAR_SENHA_CLINICA_PATH } from './modules/senha-clinica';
-import { RecebimentoGuiasPage, SituacaoGuiasPage, RECEBIMENTO_GUIAS_PATH, SITUACAO_GUIAS_PATH } from './modules/guias';
-import { EvaHomePage, EvaSugestoesPage, EvaReunioesPage, EvaMembrosPage, EvaPermissoesPage, EvaConfiguracoesPage, EvaRotinasPage } from './modules/eva';
+import { LoadingSpinner } from './components/PageLoadingSkeleton';
+import { QUOTATIONS_MANAGER_APPROVALS_PATH } from './modules/quotations/routes';
+import { chavesQueAbremTela } from './modules/faturamento/utils/permissoesTelas';
+import { GERADOR_ORCAMENTO_PATH } from './modules/gerador-orcamento/constants';
+import { RESETAR_SENHA_CLINICA_PATH } from './modules/senha-clinica/constants';
+import { RECEBIMENTO_GUIAS_PATH, SITUACAO_GUIAS_PATH } from './modules/guias/constants';
+
+type Modulo = Record<string, unknown>;
+
+/** Tela carregada sob demanda a partir de um export nomeado (o index.ts dos módulos). */
+function telaSobDemanda<M extends Modulo, K extends keyof M & string>(carregar: () => Promise<M>, nome: K) {
+  return lazy(async () => ({ default: (await carregar())[nome] as React.ComponentType<Record<string, unknown>> }));
+}
+
+// Telas avulsas (export default)
+const ResetPassword = lazy(() => import('./components/ResetPassword'));
+const Home = lazy(() => import('./components/Home'));
+const Dashboard = lazy(() => import('./components/Dashboard'));
+const ProductList = lazy(() => import('./components/ProductList'));
+const AddProduct = lazy(() => import('./components/AddProduct'));
+const MovementHistory = lazy(() => import('./components/MovementHistory'));
+const EstoqueDepartamental = lazy(() => import('./components/EstoqueDepartamental'));
+const RequestManagement = lazy(() => import('./components/RequestManagement'));
+const ExpirationMonitor = lazy(() => import('./components/ExpirationMonitor'));
+const ProductChangeLog = lazy(() => import('./components/ProductChangeLog'));
+const UserManagement = lazy(() => import('./components/UserManagement'));
+const SupplierManagement = lazy(() => import('./components/SupplierManagement'));
+const RequestPeriodConfig = lazy(() => import('./components/RequestPeriodConfig'));
+const RequestHub = lazy(() => import('./components/RequestHub'));
+const ITHubDashboard = lazy(() => import('./components/IT/ITHubDashboard'));
+const ITProjectDashboard = lazy(() => import('./components/IT/ITProjectDashboard'));
+const ITProjectMindMap = lazy(() => import('./pages/IT/ITProjectMindMap'));
+const ITRequestManagement = lazy(() => import('./components/IT/ITRequestManagement'));
+const ITKanbanBoard = lazy(() => import('./components/IT/ITKanbanBoard'));
+const TestKanban = lazy(() => import('./components/IT/TestKanban'));
+const CostControlDashboard = lazy(() => import('./pages/CostControlDashboard'));
+const NotificationAdminPanel = telaSobDemanda(() => import('./components/NotificationAdminPanel'), 'NotificationAdminPanel');
+const MaintenanceRequestManagement = telaSobDemanda(() => import('./components/MaintenanceRequest'), 'MaintenanceRequestManagement');
+
+// Telas dos módulos (export nomeado no index.ts de cada um)
+const carregarQuotations = () => import('./modules/quotations');
+const QuotationManagementPage = telaSobDemanda(carregarQuotations, 'QuotationManagementPage');
+const ManagerApprovalsPage = telaSobDemanda(carregarQuotations, 'ManagerApprovalsPage');
+
+const MessagingProviderSettings = telaSobDemanda(() => import('./modules/messaging'), 'MessagingProviderSettings');
+const PagamentosPage = telaSobDemanda(() => import('./modules/pagamentos'), 'PagamentosPage');
+
+const carregarFaturamento = () => import('./modules/faturamento');
+const FaturasDashboard = telaSobDemanda(carregarFaturamento, 'FaturasDashboard');
+const ContasReceberPage = telaSobDemanda(carregarFaturamento, 'ContasReceberPage');
+const GlosasRecursos = telaSobDemanda(carregarFaturamento, 'GlosasRecursos');
+const IndicadoresFaturamento = telaSobDemanda(carregarFaturamento, 'IndicadoresFaturamento');
+const CalendarioEnvios = telaSobDemanda(carregarFaturamento, 'CalendarioEnvios');
+
+const carregarAnalises = () => import('./modules/analises-clinicas');
+const AgendamentosPage = telaSobDemanda(carregarAnalises, 'AgendamentosPage');
+const PostosPage = telaSobDemanda(carregarAnalises, 'PostosPage');
+const PainelColetasPage = telaSobDemanda(carregarAnalises, 'PainelColetasPage');
+const TemperaturaEquipamentosPage = telaSobDemanda(carregarAnalises, 'TemperaturaEquipamentosPage');
+const CulturasPage = telaSobDemanda(carregarAnalises, 'CulturasPage');
+const RecoletasPage = telaSobDemanda(carregarAnalises, 'RecoletasPage');
+const LaudosPage = telaSobDemanda(carregarAnalises, 'LaudosPage');
+const IndicadoresPage = telaSobDemanda(carregarAnalises, 'IndicadoresPage');
+const EnvioApoioPage = telaSobDemanda(carregarAnalises, 'EnvioApoioPage');
+const CorrecaoIdentidadePage = telaSobDemanda(carregarAnalises, 'CorrecaoIdentidadePage');
+
+const carregarQualidade = () => import('./modules/qualidade');
+const QualidadeProviders = telaSobDemanda(carregarQualidade, 'QualidadeProviders');
+const QualidadeDashboardPage = telaSobDemanda(carregarQualidade, 'QualidadeDashboardPage');
+const OcorrenciasPage = telaSobDemanda(carregarQualidade, 'OcorrenciasPage');
+const CortesiasPage = telaSobDemanda(carregarQualidade, 'CortesiasPage');
+const CortesiasCotasPage = telaSobDemanda(carregarQualidade, 'CortesiasCotasPage');
+const IhqPage = telaSobDemanda(carregarQualidade, 'IhqPage');
+const CancerPage = telaSobDemanda(carregarQualidade, 'CancerPage');
+const QualidadeIndicadoresPage = telaSobDemanda(carregarQualidade, 'IndicadoresPage');
+const RiscosDashboardPage = telaSobDemanda(carregarQualidade, 'RiscosDashboardPage');
+const RiscosMatrizPage = telaSobDemanda(carregarQualidade, 'RiscosMatrizPage');
+const ContingenciasPage = telaSobDemanda(carregarQualidade, 'ContingenciasPage');
+const CorrelacaoRiscosOcorrenciasPage = telaSobDemanda(carregarQualidade, 'CorrelacaoRiscosOcorrenciasPage');
+const QualidadeEpisPage = telaSobDemanda(carregarQualidade, 'EpisPage');
+
+const BoardPage = telaSobDemanda(() => import('./modules/board'), 'BoardPage');
+
+const carregarRh = () => import('./modules/rh');
+const ColaboradoresPage = telaSobDemanda(carregarRh, 'ColaboradoresPage');
+const DepartamentosPage = telaSobDemanda(carregarRh, 'DepartamentosPage');
+const HoleritesPage = telaSobDemanda(carregarRh, 'HoleritesPage');
+const MeuPerfilPage = telaSobDemanda(carregarRh, 'MeuPerfilPage');
+
+const carregarGastosTi = () => import('./modules/gastos-ti');
+const FinopsDashboardPage = telaSobDemanda(carregarGastosTi, 'FinopsDashboardPage');
+const DespesasPage = telaSobDemanda(carregarGastosTi, 'DespesasPage');
+const MesAMesPage = telaSobDemanda(carregarGastosTi, 'MesAMesPage');
+const OrcamentoPage = telaSobDemanda(carregarGastosTi, 'OrcamentoPage');
+
+const GeradorOrcamentoPage = telaSobDemanda(() => import('./modules/gerador-orcamento'), 'GeradorOrcamentoPage');
+const ResetarSenhaClinicaPage = telaSobDemanda(() => import('./modules/senha-clinica'), 'ResetarSenhaClinicaPage');
+
+const carregarGuias = () => import('./modules/guias');
+const RecebimentoGuiasPage = telaSobDemanda(carregarGuias, 'RecebimentoGuiasPage');
+const SituacaoGuiasPage = telaSobDemanda(carregarGuias, 'SituacaoGuiasPage');
+
+const carregarEva = () => import('./modules/eva');
+const EvaHomePage = telaSobDemanda(carregarEva, 'EvaHomePage');
+const EvaSugestoesPage = telaSobDemanda(carregarEva, 'EvaSugestoesPage');
+const EvaReunioesPage = telaSobDemanda(carregarEva, 'EvaReunioesPage');
+const EvaMembrosPage = telaSobDemanda(carregarEva, 'EvaMembrosPage');
+const EvaPermissoesPage = telaSobDemanda(carregarEva, 'EvaPermissoesPage');
+const EvaConfiguracoesPage = telaSobDemanda(carregarEva, 'EvaConfiguracoesPage');
+const EvaRotinasPage = telaSobDemanda(carregarEva, 'EvaRotinasPage');
 
 // Protected Route Component
 const ProtectedRoute: React.FC<{
@@ -107,6 +170,7 @@ const AuthenticatedApp: React.FC = () => {
   return (
     <DataCacheProvider>
       <Layout>
+        <Suspense fallback={<LoadingSpinner />}>
         <Routes>
           {/* Página inicial */}
           <Route path="/" element={<Home />} />
@@ -723,6 +787,7 @@ const AuthenticatedApp: React.FC = () => {
           }
         />
       </Routes>
+        </Suspense>
     </Layout>
     </DataCacheProvider>
   );
@@ -740,6 +805,7 @@ function App() {
       v7_startTransition: true,
       v7_relativeSplatPath: true,
     }}>
+      <Suspense fallback={<LoadingSpinner />}>
       <Routes>
         {/* Rota pública para redefinição de senha - deve ficar FORA da verificação de autenticação */}
         <Route path="/reset-password" element={<ResetPassword />} />
@@ -750,6 +816,7 @@ function App() {
         {/* Todas as outras rotas passam pelo componente de autenticação */}
         <Route path="/*" element={<AuthenticatedApp />} />
       </Routes>
+      </Suspense>
     </Router>
   );
 }

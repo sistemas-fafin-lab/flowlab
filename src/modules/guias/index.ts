@@ -2,6 +2,4 @@
 export { default as RecebimentoGuiasPage } from './components/RecebimentoGuiasPage';
 export { default as SituacaoGuiasPage } from './components/SituacaoGuiasPage';
 export { useContadoresGuias } from './hooks/useGuias';
-
-export const RECEBIMENTO_GUIAS_PATH = '/faturamento/recebimento-guias';
-export const SITUACAO_GUIAS_PATH = '/situacao-guias';
+export { RECEBIMENTO_GUIAS_PATH, SITUACAO_GUIAS_PATH } from './constants';
