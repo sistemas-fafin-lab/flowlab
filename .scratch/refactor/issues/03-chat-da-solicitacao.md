@@ -2,9 +2,8 @@
 
 **What to build:** o chat de uma Solicitação passa a buscar e enviar mensagens por hooks do
 react-query. Quem conversa continua vendo as mensagens novas e as confirmações de leitura
-em tempo real: o Realtime do Supabase atualiza o cache, sem recarregar a lista. Ao abrir
-o chat, as mensagens dos outros são marcadas como lidas de uma vez, no banco, e não mais
-uma a uma.
+em tempo real: o Realtime do Supabase atualiza o cache, sem recarregar a lista. Marcar
+como lidas continua como hoje, só que dentro do hook.
 
 **Blocked by:** 01
 
@@ -14,9 +13,9 @@ uma a uma.
       enviar mensagem e marcar como lidas.
 - [ ] Assinatura do Realtime dentro do hook: INSERT acrescenta a mensagem ao cache e
       UPDATE troca a mensagem no cache. A assinatura é desfeita ao fechar o chat.
-- [ ] Marcar como lidas usa a função do banco que já existe para isso
-      (`mark_all_messages_as_read`), em vez de ler e regravar `read_by` mensagem por
-      mensagem. Mesmo resultado, numa operação só.
+- [ ] Marcar como lidas vai para o hook sem mudar o jeito de gravar (lê e regrava
+      `read_by` de cada mensagem dos outros). Fazer isso de uma vez no banco precisa de
+      uma função nova, que fica para a issue 27.
 - [ ] Sai o hook de mensagens não lidas exportado pelo chat, que ninguém usa.
 - [ ] O chat não chama o banco direto.
 - [ ] Conferir com duas abas, com dois usuários na mesma Solicitação: a mensagem enviada
@@ -34,9 +33,12 @@ uma a uma.
   mensagens dos outros e regravando `read_by` de cada uma. São N gravações, e duas
   pessoas lendo ao mesmo tempo podem apagar a leitura uma da outra (cada uma regrava a
   lista sem a outra).
-- A migration de 05/12/2025 criou `mark_message_as_read` e `mark_all_messages_as_read`,
-  que acrescentam o leitor com `array_append`, só onde ele ainda não está. Ninguém as
-  chama.
+- A migration de 05/12/2025 cria `mark_message_as_read` e `mark_all_messages_as_read`
+  (com `read_by` como `text[]`), mas **as duas funções não existem nem no teste nem na
+  produção** (conferido em 09/12). A migration de 08/12/2025 recria `read_by` como
+  `uuid[]`, que é o tipo em produção. A primeira provavelmente nunca foi aplicada como
+  está no repositório. Uma função atômica de marcar como lida precisa ser criada de novo,
+  com `uuid[]` e o usuário da sessão (issue 27).
 - O hook `useUnreadMessages`, exportado pelo chat, não é importado em lugar nenhum.
 
 **Atenção à segurança (fora desta issue, ver issue 27).** No banco de teste, a tabela de
@@ -46,8 +48,8 @@ mensagens sem login. Quando a 27 fechar a tabela, o Realtime precisa de uma pol�
 leitura para `authenticated`, ou o chat para de receber mensagens. Esta issue não muda as
 políticas.
 
-**A função de marcar como lidas recebe o id do usuário como parâmetro**, em vez de usar o
-usuário da sessão. Usá-la mantém o comportamento de hoje (o app já grava o id que quiser
-em `read_by`). Trocar o parâmetro pelo usuário da sessão fica para a issue 27.
+**Produção confirmada (09/12):** as mesmas políticas abertas e todas as permissões do
+papel anônimo na tabela de mensagens; 51 mensagens em 32 Solicitações; a tabela está na
+publicação do Realtime.
 
 ## Comments

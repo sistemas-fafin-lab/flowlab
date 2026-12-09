@@ -8,8 +8,8 @@ Técnica deixa de ter duas linhas.
 
 **Status:** needs-triage
 
-- [ ] Conferir na **produção**, só leitura, as políticas da tabela de períodos e as linhas
-      que existem.
+- [x] Conferir na **produção**, só leitura, as políticas da tabela de períodos e as linhas
+      que existem: iguais ao teste (09/12).
 - [ ] Política de gravação exigindo `canConfigureRequestPeriods`
       (`current_user_has_permission`); leitura para qualquer usuário logado.
 - [ ] Decidir com o usuário o que fazer com a linha `Área Técnica` (com T maiúsculo), que
@@ -28,5 +28,11 @@ Na pesquisa da issue 01, no banco de teste:
   só a primeira; o único do departamento diferencia maiúsculas.
 - Nenhuma migration do repositório cria a tabela, e nada no banco impede uma SM fora do
   período.
+
+**Produção (09/12/2026, só leitura pelo Supabase CLI):** a mesma política única
+(ALL para `authenticated`, `true`/`true`) e as mesmas três linhas: `Área técnica` 1 a 5,
+`Área Técnica` 1 a 20 e `general` 20 a 25. O papel anônimo tem permissões concedidas na
+tabela, mas a política só vale para `authenticated`, então sem login a leitura e a
+gravação são barradas.
 
 ## Comments
