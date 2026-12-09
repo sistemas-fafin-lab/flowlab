@@ -13,7 +13,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 
 # Fontes necessárias ao build.
-COPY tsconfig.json tsconfig.app.json vite.config.ts tailwind.config.js postcss.config.js ./
+COPY tsconfig.json tsconfig.app.json vite.config.ts vite.devApi.ts tailwind.config.js postcss.config.js ./
 COPY index.html ./
 COPY public ./public
 COPY src ./src
