@@ -49,6 +49,8 @@ Em 29/10/2026 o schema `public` foi comparado objeto a objeto com produção (ta
 - **Tabelas que só existem no teste**: `app_usuarios`, `qa_registradores_cancer` e `qa_sincronizacoes`.
 - **Constraints `*_check`**: aparecem como diferentes na comparação, mas só muda a forma do cast. O efeito é o mesmo.
 
+Em 09/12/2026 foram aplicadas e registradas as 17 migrations de `20261127143700` a `20261208120000` (EVA, segurança de RLS de 02/12, CPF dos usuários, LabPoints, Faturamento e Situação de Guias). Algumas tabelas já existiam sem registro no histórico; as migrations usam `IF NOT EXISTS` e só completaram o que faltava. Ficou de fora `20261103120000_fat_acerto_baixas_titulos_9262_9266` (acerto de baixas com IDs de produção, que aborta no teste).
+
 ## Como aplicar uma migration nova no teste
 
 **Não use `supabase db push --db-url ...`.** O histórico do teste não bate com o repositório, então o CLI recusa o push ou tenta rodar todas as migrations desde o início.
@@ -76,4 +78,4 @@ Criados no projeto de teste para testar as permissões do Faturamento. Todos usa
 
 ## App local contra o banco de teste
 
-`.env.local` aponta o Vite (`npm run dev`) para o projeto de teste. As rotas `/api/*` rodam em dev pelos plugins de `vite.config.ts`, que usam `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` de `.env.development.local` (também o projeto de teste) e o MySQL de backup do laboratório (`DB_*`).
+`.env.local` aponta o Vite (`npm run dev`) para o projeto de teste. As rotas `/api/*` rodam em dev pelo `vite.devApi.ts`, que usam `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` de `.env.development.local` (também o projeto de teste) e o MySQL de backup do laboratório (`DB_*`).
