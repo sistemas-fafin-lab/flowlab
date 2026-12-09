@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
 import { DataCacheProvider } from './hooks/useDataCache';
+import { ClienteDeDados } from './lib/ClienteDeDados';
 import { hasPermission } from './utils/permissions';
 // Ficam no pacote principal só o que aparece antes de qualquer tela: login,
 // troca de senha obrigatória e a moldura (menu). Cada tela é carregada sob
@@ -168,6 +169,7 @@ const AuthenticatedApp: React.FC = () => {
   const userPermissions = userProfile?.permissions || [];
 
   return (
+    <ClienteDeDados usuarioId={user.id}>
     <DataCacheProvider>
       <Layout>
         <Suspense fallback={<LoadingSpinner />}>
@@ -790,6 +792,7 @@ const AuthenticatedApp: React.FC = () => {
         </Suspense>
     </Layout>
     </DataCacheProvider>
+    </ClienteDeDados>
   );
 };
 

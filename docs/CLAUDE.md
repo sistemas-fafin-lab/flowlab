@@ -56,6 +56,7 @@ The application uses a **bounded context** approach with isolated modules:
 - `qualidade/` - Quality module (Ocorrências, Cortesias, IHQ, Registro de Câncer) — ported from a separate project (flowlab-qualidade); `/api/qualidade/*` dispatcher/handlers and `cancerRegras.ts` are implemented (`api/qualidade/[action].ts`, `api/_lib/qualidade/`), but the LIS-side identification of Cortesias authorizations and IHQ requests relies on documented best-effort heuristics — see the caveats in `api/_lib/qualidade/bdLabQualidade.ts` and `.scratch/qualidade/issues/`
 - `gastos-ti/` - IT spend control (Gastos de TI): expenses with recurrence, month-by-month actuals and a FinOps dashboard under `/it/gastos`, gated by its own keys `canViewGastosTI`/`canManageGastosTI` (not `canManageIT`). Plan and decisions in `docs/plans/gastos-ti/PLANO_GASTOS_TI.md`; issues in `.scratch/gastos-ti/issues/`
 - `gerador-orcamento/` - Gerador de Orçamento (área Atendimento, `/atendimento/gerador-orcamento`): busca de exames da lista de preços Particular, carrinho e PDF do Orçamento do cliente, gated by `canUseGeradorOrcamento`. Prices come from `GET /api/atendimento/gerador-orcamento-precos` (session JWT); cost is queried and returned only with `canViewGeradorOrcamentoCustos`, which also unlocks the internal PDF (cost × price × margin). "Ler pedido médico": the browser uploads photos/PDFs (≤5, ≤10MB) to the private bucket `atendimento-pedidos-medicos` under `<user id>/`, and `POST /api/atendimento/gerador-orcamento-pedido-medico` reads them with Gemini (prompt versioned in `api/_lib/atendimento/promptPedidoMedico.ts`), matches the exams to the list of the mode sent in the body (`modo`: `particular`, the default, gated by `canUseGeradorOrcamento`; `colaborador`, gated by `canUseTabelaColaborador`, against the Tabela Colaborador list with each matched item's `precoColaborador`) and deletes the files, on success or failure. In the colaborador mode only exams with Valor colaborador go to the cart; "consultar a gestão" ones are listed apart with the reason. Modo **Tabela Colaborador** (`canUseTabelaColaborador`, independent of `canUseGeradorOrcamento`; with both keys the page toggles Particular/Colaborador): `GET /api/atendimento/tabela-colaborador-precos` returns every Controle de Custos exam with cost or Particular price (including uso interno) with the Valor colaborador computed server-side (`precoColaborador` in `domain/tabelaColaborador.ts`, parameters from `custo_tabela_colaborador_parametros` read on each call); no volume discount; cost only with `canViewGeradorOrcamentoCustos`. Spec and issues in `.scratch/gerador-orcamento/` and `.scratch/tabela-colaborador/`
+- `solicitacoes/` - Solicitações (SC/SM): for now only the Período de solicitações (pure rules + react-query hooks); the screens still live in `src/components` until `.scratch/refactor/issues/03`–`05` and `24`
 - `eva/` - EVA, the IT agent: the IT home `/it/inicio` (UI from the Claude Design handoff in `docs/flowlab_agent/`, data from `it_requests`/`it_projects`/`it_sprints` through pure rules in `eva/domain/`) and its admin area `/it/eva`. Approving what EVA proposes needs `canApproveAgenteTI`; the home itself uses `canManageIT`. Plan in `docs/plans/agente-ti/PLANO_AGENTE_TI.md`; issues in `.scratch/agente-ti/issues/`
 - Each module exports types, hooks, components, and services via `index.ts`. Exception: `App.tsx` and `Layout.tsx` load screens on demand (`React.lazy`), so they import route constants (`constants.ts`/`routes.ts`) and menu hooks from the module's own files, never its `index.ts`, which would pull its screens into the main bundle
 
@@ -170,11 +171,32 @@ if (!hasPermission(userPermissions, 'canManageProducts')) {
 ```
 
 ### Data Fetching with Hooks
+react-query is the data pattern for the whole app (`docs/adr/0002-react-query-no-app-inteiro.md`). Screens never call the database: they use hooks from the area's module, which read with `useQuery` and write with `useMutation`, invalidating the affected keys on success. New keys start with the area's name (Qualidade's keys stay as they are). There is one client, `src/lib/ClienteDeDados.tsx`, mounted inside the logged-in part of `App.tsx` and recreated when the user changes, so nothing cached survives a logout. Rules that lived in screens become pure functions in the module's `domain/`, with tests.
+
 ```typescript
-// Custom hooks pattern for Supabase queries
-const { data, loading, error } = useInventory();
-const { user, userProfile, permissions } = useAuth();
+// src/modules/solicitacoes/hooks/usePeriodoDeSolicitacoes.ts (first area on the pattern)
+export function usePeriodoDeSolicitacoes(departamento: DepartamentoDoPeriodo, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: chavesPeriodoDeSolicitacoes.doDepartamento(departamento), // ['solicitacoes', 'periodo', departamento]
+    queryFn: () => lerPeriodo(departamento),
+    enabled,
+  });
+}
+
+export function useSalvarPeriodoDeSolicitacoes() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: salvarPeriodo,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chavesPeriodoDeSolicitacoes.todos }), // ['solicitacoes', 'periodo']
+  });
+}
+
+// In the screen
+const { data: periodo = null } = usePeriodoDeSolicitacoes(departamentoDoPeriodo(userProfile?.department));
+const aberto = periodoAberto(periodo, new Date().getDate());
 ```
+
+**Legacy, until `.scratch/refactor/issues/16`:** the home-made cache (`useDataCache` / `DataCacheProvider`, used by `useInventory` and a few others) and hooks that fetch in a `useEffect`. Don't use them in new code; each area moves to react-query in its own issue (`.scratch/refactor/issues/03` to `14`), and the home-made cache's hooks and the cache itself go in `15` and `16`.
 
 ### Status Badges
 ```typescript
@@ -216,8 +238,9 @@ const statusConfig = {
 ### Request Period Control
 - Time-based restrictions for request creation
 - Configured via `RequestPeriodConfig` component
-- Checks current day against `start_day` and `end_day` in `request_periods` table
-- Applied in request components to block creation outside allowed periods
+- Read and saved through `usePeriodoDeSolicitacoes` / `useSalvarPeriodoDeSolicitacoes` (`src/modules/solicitacoes`); which period applies to a department and whether it is open on a day are pure rules in `src/modules/solicitacoes/domain/periodo.ts`
+- Checks current day against `start_day` and `end_day` in `request_periods` table (no configuration means open)
+- Applied in the request management to block SM creation outside allowed periods (SC and approvers are never blocked); browser-only, see `.scratch/refactor/issues/28`
 
 ### Custom Role System
 - Users are assigned custom roles via the `UserManagement` component

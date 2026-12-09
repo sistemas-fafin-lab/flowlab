@@ -33,6 +33,7 @@ import { copiarIdentificacaoEpi, type ProdutoComIdentificacaoEpi } from '../modu
 import { camposEpiDaLinha, COLUNAS_EPI_PRODUTO } from '../utils/epi';
 import { canSeeRequest, finalizableStatuses, isApproverOf, requestActions, type RequestViewer } from '../utils/requestActions';
 import { textoFormatadoHtml } from '../utils/textoFormatado';
+import { departamentoDoPeriodo, periodoAberto, usePeriodoDeSolicitacoes } from '../modules/solicitacoes';
 
 const ITEMS_PER_PAGE = 25;
 
@@ -369,8 +370,13 @@ const RequestManagement: React.FC = () => {
   };
 
   const [categories, setCategories] = useState<string[]>([]);
-  const [requestPeriod, setRequestPeriod] = useState<{ start_day: number; end_day: number } | null>(null);
-  const [isPeriodOpen, setIsPeriodOpen] = useState(true);
+  // Período de solicitações: só a SM é barrada, e quem aprova não é. Sem
+  // configuração (ou se a leitura falhar), está aberto.
+  const { data: requestPeriod = null } = usePeriodoDeSolicitacoes(
+    departamentoDoPeriodo(userProfile?.department as string | undefined),
+    { enabled: !!userProfile && !aprovaSolicitacoes },
+  );
+  const isPeriodOpen = periodoAberto(requestPeriod, new Date().getDate());
 
   useEffect(() => {
     const fetchCategories = async () => {
@@ -386,37 +392,6 @@ const RequestManagement: React.FC = () => {
   
     fetchCategories();
   }, []);
-
-// Departamentos que utilizam o período especial (Área Técnica)
-const SPECIAL_PERIOD_DEPARTMENTS = ['Área técnica', 'Biologia Molecular', 'Qualidade', 'Transporte'];
-
-useEffect(() => {
-  const checkRequestPeriod = async () => {
-    if (!userProfile || aprovaSolicitacoes) return;
-
-    const userDepartment = userProfile?.department as string;
-    const department = SPECIAL_PERIOD_DEPARTMENTS.includes(userDepartment) ? 'Área técnica' : 'general';
-
-    const { data, error } = await supabase
-      .from('request_periods')
-      .select('*')
-      .eq('department', department)
-      .maybeSingle();
-
-    if (error || !data) {
-      setIsPeriodOpen(true); // Se não há configuração, permite solicitações
-      return;
-    }
-
-    setRequestPeriod(data);
-
-    const today = new Date().getDate();
-    const isOpen = today >= data.start_day && today <= data.end_day;
-    setIsPeriodOpen(isOpen);
-  };
-
-  checkRequestPeriod();
-}, [userProfile]);
 
   const handleNewRequestClick = () => {
     setShowTypeSelectionModal(true);

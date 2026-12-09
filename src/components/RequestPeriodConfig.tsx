@@ -1,13 +1,38 @@
-import React, { useEffect, useState } from 'react';
-import { supabase } from '../lib/supabase';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { useNotification } from '../hooks/useNotification';
 import { Save } from 'lucide-react';
 import { hasPermission } from '../utils/permissions';
 import Notification from './Notification';
+import {
+  PERIODO_AREA_TECNICA,
+  PERIODO_GERAL,
+  usePeriodoDeSolicitacoes,
+  useSalvarPeriodoDeSolicitacoes,
+  type PeriodoDeSolicitacoes,
+} from '../modules/solicitacoes';
+
+/**
+ * Copia o período salvo para o formulário quando ele chega, uma vez só: uma
+ * busca em segundo plano (ao voltar para a aba) não apaga o que está sendo editado.
+ */
+function usePreencherCom(
+  periodo: PeriodoDeSolicitacoes | null | undefined,
+  setInicio: (dia: number) => void,
+  setFim: (dia: number) => void,
+) {
+  const preenchido = useRef(false);
+  useEffect(() => {
+    if (periodo && !preenchido.current) {
+      preenchido.current = true;
+      setInicio(periodo.start_day);
+      setFim(periodo.end_day);
+    }
+  }, [periodo, setInicio, setFim]);
+}
 
 const RequestPeriodConfig: React.FC = () => {
-  const { user, userProfile } = useAuth();
+  const { userProfile } = useAuth();
   const { notification, showSuccess, showError, hideNotification } = useNotification();
   
   // Período geral (para todos os usuários exceto Área Técnica)
@@ -17,107 +42,48 @@ const RequestPeriodConfig: React.FC = () => {
   // Período específico para Área Técnica
   const [techStartDay, setTechStartDay] = useState<number | ''>('');
   const [techEndDay, setTechEndDay] = useState<number | ''>('');
-  
-  const [loading, setLoading] = useState(false);
+
+  const periodoGeral = usePeriodoDeSolicitacoes(PERIODO_GERAL);
+  const periodoTecnico = usePeriodoDeSolicitacoes(PERIODO_AREA_TECNICA);
+  usePreencherCom(periodoGeral.data, setGeneralStartDay, setGeneralEndDay);
+  usePreencherCom(periodoTecnico.data, setTechStartDay, setTechEndDay);
 
   useEffect(() => {
-    const fetchPeriods = async () => {
-      // Buscar período geral
-      const { data: generalData, error: generalError } = await supabase
-        .from('request_periods')
-        .select('*')
-        .eq('department', 'general')
-        .maybeSingle();
-      
-      if (generalError && generalError.code !== 'PGRST116') {
-        console.error('Erro ao carregar período geral:', generalError.message);
-      }
-      
-      if (generalData) {
-        setGeneralStartDay(generalData.start_day);
-        setGeneralEndDay(generalData.end_day);
-      }
+    if (periodoGeral.error) console.error('Erro ao carregar período geral:', periodoGeral.error);
+  }, [periodoGeral.error]);
+  useEffect(() => {
+    if (periodoTecnico.error) console.error('Erro ao carregar período da Área Técnica:', periodoTecnico.error);
+  }, [periodoTecnico.error]);
 
-      // Buscar período da Área Técnica
-      const { data: techData, error: techError } = await supabase
-        .from('request_periods')
-        .select('*')
-        .eq('department', 'Área técnica')
-        .maybeSingle();
-      
-      if (techError && techError.code !== 'PGRST116') {
-        console.error('Erro ao carregar período da Área Técnica:', techError.message);
-      }
-      
-      if (techData) {
-        setTechStartDay(techData.start_day);
-        setTechEndDay(techData.end_day);
-      }
-    };
-
-    fetchPeriods();
-  }, []);
+  const salvar = useSalvarPeriodoDeSolicitacoes();
+  const loading = salvar.isPending;
   
   if (!userProfile || !hasPermission(userProfile.permissions || [], 'canConfigureRequestPeriods')) {
     return <div className="text-red-600 p-4">Acesso restrito.</div>;
   }
 
- const handleGeneralSubmit = async () => {
-  if (!generalStartDay || !generalEndDay) return;
-  setLoading(true);
+  const handleGeneralSubmit = () => {
+    if (!generalStartDay || !generalEndDay) return;
+    salvar.mutate(
+      { departamento: PERIODO_GERAL, start_day: generalStartDay, end_day: generalEndDay },
+      {
+        onSuccess: () => showSuccess('Período geral salvo com sucesso!'),
+        onError: () => showError('Erro ao salvar período geral.'),
+      },
+    );
+  };
 
-  try {
-    const { error } = await supabase
-      .from('request_periods')
-      .upsert({
-        start_day: generalStartDay,
-        end_day: generalEndDay,
-        department: 'general',
-        updated_at: new Date().toISOString(),
-      }, {
-        onConflict: 'department'
-      });
-
-    if (error) {
-      showError('Erro ao salvar período geral.');
-    } else {
-      showSuccess('Período geral salvo com sucesso!');
-    }
-  } catch (error) {
-    showError('Erro ao salvar período geral.');
-  }
-
-  setLoading(false);
-};
-
-const handleTechSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  if (!techStartDay || !techEndDay) return;
-  setLoading(true);
-
-  try {
-    const { error } = await supabase
-      .from('request_periods')
-      .upsert({
-        start_day: techStartDay,
-        end_day: techEndDay,
-        department: 'Área técnica',
-        updated_at: new Date().toISOString(),
-      }, {
-        onConflict: 'department'
-      });
-
-    if (error) {
-      showError('Erro ao salvar período da Área Técnica.');
-    } else {
-      showSuccess('Período da Área Técnica salvo com sucesso!');
-    }
-  } catch (error) {
-    showError('Erro ao salvar período da Área Técnica.');
-  }
-
-  setLoading(false);
-};
+  const handleTechSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!techStartDay || !techEndDay) return;
+    salvar.mutate(
+      { departamento: PERIODO_AREA_TECNICA, start_day: techStartDay, end_day: techEndDay },
+      {
+        onSuccess: () => showSuccess('Período da Área Técnica salvo com sucesso!'),
+        onError: () => showError('Erro ao salvar período da Área Técnica.'),
+      },
+    );
+  };
 
   return (
     <div className="space-y-6">
