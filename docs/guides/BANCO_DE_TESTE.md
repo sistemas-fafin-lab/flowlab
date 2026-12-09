@@ -51,6 +51,10 @@ Em 29/10/2026 o schema `public` foi comparado objeto a objeto com produção (ta
 
 Em 09/12/2026 foram aplicadas e registradas as 17 migrations de `20261127143700` a `20261208120000` (EVA, segurança de RLS de 02/12, CPF dos usuários, LabPoints, Faturamento e Situação de Guias). Algumas tabelas já existiam sem registro no histórico; as migrations usam `IF NOT EXISTS` e só completaram o que faltava. Ficou de fora `20261103120000_fat_acerto_baixas_titulos_9262_9266` (acerto de baixas com IDs de produção, que aborta no teste).
 
+Em 09/12/2026 também:
+- **`20261209150000_request_messages_fechar_anon`** aplicada e registrada (chat das Solicitações fechado para quem não está logado), antes da produção.
+- **Publicação do Realtime igualada à produção.** A `supabase_realtime` do teste existia sem nenhuma tabela, e por isso nenhuma assinatura `postgres_changes` funcionava no teste ("Unable to subscribe to changes"). Foram acrescentadas as mesmas 5 tabelas da produção: `it_requests`, `it_task_comments`, `request_messages`, `requests` e `user_notifications`. Depois de mudar a publicação, o Realtime levou alguns minutos para aceitar as assinaturas.
+
 ## Como aplicar uma migration nova no teste
 
 **Não use `supabase db push --db-url ...`.** O histórico do teste não bate com o repositório, então o CLI recusa o push ou tenta rodar todas as migrations desde o início.
