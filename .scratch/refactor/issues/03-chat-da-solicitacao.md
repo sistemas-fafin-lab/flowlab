@@ -13,10 +13,10 @@ como lidas continua como hoje, só que dentro do hook.
       enviar mensagem e marcar como lidas.
 - [ ] Assinatura do Realtime dentro do hook: INSERT acrescenta a mensagem ao cache e
       UPDATE troca a mensagem no cache. A assinatura é desfeita ao fechar o chat.
-- [ ] Marcar como lidas vai para o hook sem mudar o jeito de gravar (lê e regrava
-      `read_by` de cada mensagem dos outros). Fazer isso de uma vez no banco precisa de
-      uma função nova, que fica para a issue 27.
-- [ ] Sai o hook de mensagens não lidas exportado pelo chat, que ninguém usa.
+- [ ] Marcar como lidas vai para o hook, chamando a função `marcar_mensagens_solicitacao_lidas`
+      que a issue 27 criou (o chat já a usa desde a branch `fix/chat-solicitacoes-rls`).
+- [ ] O contador de não lidas do botão de chat de cada linha passa a vir do cache, em vez
+      de uma consulta e um canal do Realtime por linha (hoje são 25 de cada na lista).
 - [ ] O chat não chama o banco direto.
 - [ ] Conferir com duas abas, com dois usuários na mesma Solicitação: a mensagem enviada
       numa aparece na outra, e o "lida" aparece para quem enviou.
@@ -39,7 +39,10 @@ como lidas continua como hoje, só que dentro do hook.
   `uuid[]`, que é o tipo em produção. A primeira provavelmente nunca foi aplicada como
   está no repositório. Uma função atômica de marcar como lida precisa ser criada de novo,
   com `uuid[]` e o usuário da sessão (issue 27).
-- O hook `useUnreadMessages`, exportado pelo chat, não é importado em lugar nenhum.
+- O hook `useUnreadMessages` é usado pelo `ChatButton`, que a gestão de Solicitações
+  mostra em cada linha: cada linha faz uma consulta e abre um canal do Realtime próprio
+  (25 de cada numa lista de 25). Corrigido em 09/12; a primeira pesquisa disse, errado,
+  que o hook não era usado.
 
 **Atenção à segurança (fora desta issue, ver issue 27).** No banco de teste, a tabela de
 mensagens tem uma política que libera tudo para `public` e o papel anônimo tem todas as
