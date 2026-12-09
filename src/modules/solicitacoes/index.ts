@@ -1,6 +1,5 @@
-// Solicitações (SC/SM). Por enquanto só o Período de solicitações; as telas
-// continuam em src/components até as issues de acesso a dados (03 a 05) e a
-// divisão da gestão (24).
+// Solicitações (SC/SM): o Período de solicitações e o chat. As telas continuam em
+// src/components até as issues de acesso a dados (04 e 05) e a divisão da gestão (24).
 
 export {
   departamentoDoPeriodo,
@@ -11,3 +10,5 @@ export {
   type PeriodoDeSolicitacoes,
 } from './domain/periodo';
 export { usePeriodoDeSolicitacoes, useSalvarPeriodoDeSolicitacoes } from './hooks/usePeriodoDeSolicitacoes';
+export { lidaPorOutros, type MensagemDaSolicitacao } from './domain/mensagens';
+export { useMensagensDaSolicitacao, useNaoLidasPorSolicitacao } from './hooks/useMensagensDaSolicitacao';

@@ -20,4 +20,5 @@ Até aqui o react-query só existia na Qualidade, com um cliente criado em cada 
 - Primeira área no padrão: o Período de solicitações (`src/modules/solicitacoes`).
 - As outras áreas migram uma por issue (`.scratch/refactor/issues/03` a `14`); o cache caseiro sai nas issues 15 e 16. Até lá ele é legado: não usar em código novo.
 - O react-query passa a fazer parte do pacote principal, porque o cliente envolve a moldura (menu), que também vai buscar dados por ele.
+- Cache alimentado pelo Realtime (o chat das Solicitações) é a exceção ao "invalidar no sucesso": o evento, e o envio que o antecede, gravam no cache com `setQueryData` por uma regra pura do domínio (`juntarMensagem`), sem buscar a lista de novo. Se a lista ainda não chegou ou há uma busca em andamento, invalida, para a busca não apagar o que o evento gravou.
 - Dado que precisa estar fresco na hora de gravar (por exemplo as travas contra baixa duplicada) é lido do banco na hora, por função de serviço, e não do cache.

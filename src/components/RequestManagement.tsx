@@ -33,7 +33,7 @@ import { copiarIdentificacaoEpi, type ProdutoComIdentificacaoEpi } from '../modu
 import { camposEpiDaLinha, COLUNAS_EPI_PRODUTO } from '../utils/epi';
 import { canSeeRequest, finalizableStatuses, isApproverOf, requestActions, type RequestViewer } from '../utils/requestActions';
 import { textoFormatadoHtml } from '../utils/textoFormatado';
-import { departamentoDoPeriodo, periodoAberto, usePeriodoDeSolicitacoes } from '../modules/solicitacoes';
+import { departamentoDoPeriodo, periodoAberto, useNaoLidasPorSolicitacao, usePeriodoDeSolicitacoes } from '../modules/solicitacoes';
 
 const ITEMS_PER_PAGE = 25;
 
@@ -240,6 +240,7 @@ const RequestManagement: React.FC = () => {
   });
 
   const [chatRequestId, setChatRequestId] = useState<string | null>(null);
+  const naoLidasPorSolicitacao = useNaoLidasPorSolicitacao(user?.id);
 
   // Estado para controlar o modal de baixa de estoque seguro
   const [showWithdrawalModal, setShowWithdrawalModal] = useState<null | Request>(null);
@@ -2458,8 +2459,7 @@ const handleCompleteRequest = async (request: Request) => {
               </div>
               <div className="text-slate-600 dark:text-slate-300 bg-white/50 dark:bg-slate-900/50 p-3 sm:p-4 rounded-xl border border-slate-100/80 dark:border-slate-700/40 text-xs leading-relaxed break-words italic">{renderFormattedText(request.reason)}</div>
               <ChatButton
-                requestId={request.id}
-                userId={user?.id || ''}
+                unreadCount={naoLidasPorSolicitacao.get(request.id) ?? 0}
                 onClick={() => setChatRequestId(request.id)}
               />
             </div>
