@@ -107,5 +107,6 @@ tela já existiam); suíte com 293 arquivos e 3669 testes. No `npm run dev` cont
 - Achados de antes, fora desta issue: a pesquisa da gestão deixa a tela em branco com item sem nome
   (issue 30). Ao gerar a cotação, convidar os fornecedores dá 400 no banco de teste
   (`quotation_invited_suppliers_status_check`, no `useInventory`), mas a cotação é criada.
-- Registros de teste que ficaram no banco de teste: REQ687 a REQ691 (justificativa "Teste issue 05")
-  e a cotação aberta da REQ689.
+- Registros de teste apagados depois do roteiro (SQL rodado no editor do Supabase de teste):
+  REQ687 a REQ691, a cotação da REQ689 e as 2 movimentações; o saldo do Detergente 500ml voltou a 38.
+  O usuário logado não consegue apagar cotação nem movimentação (a RLS ignora o delete sem erro).
