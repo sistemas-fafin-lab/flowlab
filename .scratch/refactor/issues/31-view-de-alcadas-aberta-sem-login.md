@@ -6,7 +6,7 @@ nenhum código usa, sai do banco (ou passa a respeitar a RLS).
 
 **Blocked by:** None (can start immediately)
 
-**Status:** em andamento (aplicada no teste em 09/12/2026; falta a produção)
+**Status:** done (teste e produção, 09/12/2026)
 
 - [x] Conferir na **produção**, só leitura, se a view existe e se o papel anônimo a lê
       (contagem, sem baixar os dados): lê, 43 linhas (09/12).
@@ -47,4 +47,11 @@ login. A `user_approval_limits_with_details` respondeu 401, como no teste.
 - Aplicada com `COMMIT` e registrada no histórico. Com a chave anônima: a view apagada
   responde 404 e a `with_details` 401.
 - Produção: `supabase db push --dry-run` mostra só esta migration pendente. Não aplicada.
+
+**09/Dez/2026 — produção.** `supabase db push` depois de um `--dry-run` que mostrou só esta
+migration pendente; registrada no histórico. Conferido: com a chave anônima da produção, a
+view apagada responde 404 e a `with_details` 401; pela chave de serviço, as 43 linhas de
+`user_approval_limits` e da `with_details` continuam. A leitura logada da `with_details` não
+foi conferida na produção (sem usuário de teste lá); foi conferida no ensaio do teste. Nenhum
+deploy do app foi preciso.
 
