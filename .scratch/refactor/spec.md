@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-> Fase 1 no ar (PR #44, 09/Dez/2026). Fases 2 a 4 abertas nas issues `01` a `11`.
+> Fase 1 no ar (PR #44, 09/Dez/2026). Fases 2 a 4 abertas nas issues `01` a `26`.
 > O diagnóstico com os números está em `docs/plans/refactor/PLANO_REFACTOR.md`. **Esta
 > spec é a fonte da verdade para o comportamento esperado; o plano guarda os números e a
 > tabela de arquivos.**
@@ -44,9 +44,10 @@ longa que nunca volta para a `main`, e sem trocar de stack antes de organizar o 
      arquivos que a Vercel roda. Rota nova passa a funcionar sem configuração extra.
    - O deploy Docker/VPS, que ninguém usava, foi removido. A Vercel é o único lugar onde
      o sistema roda.
-2. **Fase 2, acesso a dados fora das telas:** primeiro escolher um padrão único de busca
-   de dados; depois levar as consultas das telas de TI, Usuários, Solicitações e das
-   telas com consultas avulsas para hooks ou serviços dos módulos.
+2. **Fase 2, acesso a dados fora das telas:** um só cliente do react-query no app
+   inteiro (hoje só a Qualidade usa, com um cliente por rota); depois as consultas das
+   telas de Solicitações, Estoque, Usuários, TI e das telas com consultas avulsas vão
+   para hooks do react-query, área por área; por fim sai o cache caseiro.
 3. **Fase 3, quebrar os arquivos que mais mudam:** as consultas do Faturamento ao MySQL do
    laboratório, a gestão de Solicitações, o hook de Cotações e a tela de Agendamentos.
 4. **Fase 4, decidir sobre o Next.js** com o código já organizado e números atualizados.
@@ -131,13 +132,22 @@ longa que nunca volta para a `main`, e sem trocar de stack antes de organizar o 
 
 ### Fases 2 a 4 (abertas)
 
-- **Padrão de dados (decisão pendente, issue 01).** react-query, hoje só na Qualidade, ou
-  os hooks próprios com o cache de dados compartilhado. A escolha vira ADR e muda a seção
-  "Data Fetching" da documentação.
+- **Padrão de dados: react-query no app inteiro (decidido em 09/Dez/2026).** A pesquisa
+  mostrou que o react-query só existe na Qualidade, com um cliente criado em cada rota (o
+  cache se perde ao trocar de tela dentro dela), que o cache caseiro serve só a 4 hooks e
+  que os outros cerca de 40 hooks buscam com efeito simples. A troca é em
+  expande-e-contrai: primeiro o cliente único e uma tela de exemplo (issue 01), depois
+  uma área por issue (03 a 14), por fim os hooks do cache caseiro e a saída dele (15 e
+  16). Busca com `useQuery`, gravação com `useMutation` e invalidação das chaves
+  afetadas no sucesso. O padrão vira a ADR 0002.
 - **Acesso a dados.** As telas deixam de chamar o banco. As consultas vão para hooks ou
   serviços do módulo da área. O contexto de autenticação fica como está, porque é o
   próprio login. Para TI, decidir se nasce um módulo de TI ou se reaproveita o que a EVA
   já tem sobre as mesmas tabelas.
+- **Divisão das consultas do Faturamento ao MySQL.** O arquivo já está separado em
+  seções por assunto e tem 56 importadores. A divisão também é em expande-e-contrai: cada
+  assunto vai para um módulo próprio e o arquivo atual reexporta (issues 17 a 20); no fim
+  os importadores mudam e o arquivo único sai (issue 21).
 - **Divisão dos arquivos grandes.** Cada divisão começa com a proposta dos módulos de
   destino (vocabulário de módulos profundos, interface e seam), combinada antes de mover.
   As consultas SQL e a interface que as telas usam não mudam. A gestão de Solicitações só
@@ -205,7 +215,10 @@ longa que nunca volta para a `main`, e sem trocar de stack antes de organizar o 
   idempotentes e só completaram o que faltava, mas vale lembrar que o histórico do teste
   não é a fonte da verdade do schema.
 - Com `node_modules` desatualizado, o dispatcher de uma área falha inteiro no dev,
-  porque importa todos os handlers da área. A issue 10 trata da mensagem.
-- Issues: `01` decisão do padrão de dados (`ready-for-human`); `02` a `05` acesso a
-  dados; `06` a `09` divisão dos arquivos grandes; `10` pendências da Fase 1
-  (`ready-for-agent`); `11` decisão sobre o Next.js.
+  porque importa todos os handlers da área. A issue 02 trata da mensagem.
+- Issues: `01` cliente único do react-query; `02` pendências da Fase 1; `03` a `16`
+  acesso a dados e fim do cache caseiro; `17` a `25` divisão dos arquivos grandes; `26`
+  decisão sobre o Next.js (`ready-for-human`). As outras estão `ready-for-agent`.
+- Ao propor as issues, a pesquisa também achou a validação de CPF copiada dentro da tela
+  de Agendamentos, ao lado da validação comum do sistema (issue 25), e que o detalhe do
+  chamado de TI é usado também pela Home da EVA (issue 10).

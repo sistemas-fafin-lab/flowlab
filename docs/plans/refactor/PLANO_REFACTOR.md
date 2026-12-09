@@ -1,8 +1,8 @@
 # Plano — Refactor da arquitetura do FlowLab
 
-> **Status:** Fase 1 no ar (PR #44, 09/Dez/2026). Fases 2 e 3 começam pela decisão da issue 01.
+> **Status:** Fase 1 no ar (PR #44, 09/Dez/2026). Fase 2 começa pela issue 01 (cliente único do react-query); a Fase 3 pode começar em paralelo.
 > **Criado em:** 09/Dez/2026, a partir da análise feita na branch `refactor/arquitetura`.
-> **Issues:** `.scratch/refactor/spec.md` e `.scratch/refactor/issues/01` a `11`.
+> **Issues:** `.scratch/refactor/spec.md` e `.scratch/refactor/issues/01` a `26`.
 
 ---
 
@@ -54,25 +54,26 @@ não muda.
 - **Fim do deploy Docker/VPS:** não estava em uso (verificado na VPS). A decisão "dois
   runtimes" foi revogada no `ARCHITECTURE.md`.
 
-### Fase 2 — Acesso a dados fora das telas (issues 01 a 05)
+### Fase 2 — Acesso a dados fora das telas (issues 01 e 03 a 16)
 
 Tirar dos componentes as chamadas ao banco e levá-las para hooks ou serviços do módulo.
 Assim a tela só mostra os dados, a regra fica testável e a mesma consulta deixa de ser
 repetida em várias telas.
 
-Começa por uma **decisão** (issue 01): padronizar com react-query, como já faz a
-Qualidade, ou manter os hooks próprios com o `useDataCache`. As issues 02 a 05 dependem
-dela. Cada uma cobre uma área e pode ir ao ar sozinha.
+**Decidido em 09/Dez/2026: react-query no app inteiro.** Hoje ele só existe na
+Qualidade, com um cliente criado em cada rota, e o `useDataCache` serve a só 4 hooks. A
+issue 01 monta o cliente único e migra a primeira tela; as issues 03 a 14 migram uma área
+cada; as 15 e 16 tiram o `useDataCache`. Cada issue pode ir ao ar sozinha.
 
-### Fase 3 — Quebrar os arquivos que mais mudam (issues 06 a 09)
+### Fase 3 — Quebrar os arquivos que mais mudam (issues 17 a 25)
 
 Em ordem de quanto mudam: `bdLab.ts`, `RequestManagement.tsx`, `useQuotation.ts` e
 `AgendamentosPage.tsx`. Cada quebra começa definindo os módulos de destino (vocabulário
 do `/codebase-design`, como nas rodadas de `docs/architecture/oportunidades-melhoria-*`)
 e não muda comportamento. O `RequestManagement.tsx` só entra depois que a Fase 2 tirar as
-consultas de dentro dele (issue 04).
+consultas de dentro dele (issue 05). O `bdLab.ts` é dividido em expande-e-contrai: o arquivo atual reexporta enquanto os assuntos saem (17 a 20) e só some no fim (21).
 
-### Fase 4 — Next.js? (issue 11, decisão)
+### Fase 4 — Next.js? (issue 26, decisão)
 
 O maior ganho do Next.js para este projeto era juntar o dev e a API num servidor só, e
 isso já veio na Fase 1. Como o sistema fica atrás de login, renderizar no servidor ajuda
@@ -88,10 +89,10 @@ Chamadas a `.from()`, `rpc()` e `storage` por arquivo `.tsx` (09/Dez/2026):
 
 | Área | Arquivos (chamadas) | Issue |
 |---|---|---|
-| TI (legado) | `IT/ITTaskDrawer` (19), `IT/ITKanbanBoard` (11), `IT/ITRequestManagement` (10), `IT/ITProjectManager` (8), `IT/KanbanPromoteModal` (6), `pages/IT/ITProjectMindMap` (5), `IT/ITResolucaoModal` (3) | 02 |
-| Usuários | `UserManagement` (18) | 03 |
-| Solicitações | `RequestManagement` (9), `RequestChat` (5), `TemplateManagerModal` (4), `RequestPeriodConfig` (4) | 04 |
-| Avulsos | `Home` (5), `ProductList` (3), `Layout` (3), `NotificationAdminPanel` (3), `AddProduct` (2), `guias/ConfigGuiasModal` (7), `analises-clinicas/LaudosPage` (5), `RecoletasPage` (1), `CulturasPage` (1), `ApoioImportarAgendamentoModal` (1), `faturamento/FiltrosReceber` (2), `rh/EnviarHoleritesSection` (2) | 05 |
+| TI (legado) | `IT/ITTaskDrawer` (19), `IT/ITKanbanBoard` (11), `IT/ITRequestManagement` (10), `IT/ITProjectManager` (8), `IT/KanbanPromoteModal` (6), `pages/IT/ITProjectMindMap` (5), `IT/ITResolucaoModal` (3) | 09, 10, 11 |
+| Usuários | `UserManagement` (18) | 07, 08 |
+| Solicitações | `RequestManagement` (9), `RequestChat` (5), `TemplateManagerModal` (4), `RequestPeriodConfig` (4) | 01, 03, 04, 05 |
+| Avulsos | `Home` (5), `ProductList` (3), `Layout` (3), `NotificationAdminPanel` (3), `AddProduct` (2), `guias/ConfigGuiasModal` (7), `analises-clinicas/LaudosPage` (5), `RecoletasPage` (1), `CulturasPage` (1), `ApoioImportarAgendamentoModal` (1), `faturamento/FiltrosReceber` (2), `rh/EnviarHoleritesSection` (2) | 04, 06, 12, 13, 14 |
 | Fica como está | `contexts/AuthContext` (3) | — é o próprio login |
 
 ## 4. Regras que valem para todas as fases
