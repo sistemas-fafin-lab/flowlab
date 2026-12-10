@@ -24,7 +24,7 @@ import type {
   TituloLote,
   TituloStatus,
 } from '../types';
-import { STATUS_GLOSA_EM_DISPUTA, STATUS_TITULOS_PENDENTES } from '../types';
+import { STATUS_GLOSA_EM_DISPUTA } from '../types';
 import { ALIAS_ENVIO_LOTE, EMBED_ENVIO_LOTE, mesesDoPeriodo } from '../utils/basePeriodoTitulos';
 
 // Títulos a receber, suas baixas e glosas.
@@ -478,9 +478,13 @@ export function useContasReceber(filtros: TitulosFiltros): UseContasReceberResul
         if (status) {
           query = query.eq('status', status);
         } else if (somentePendentes) {
-          // Issue 38: atalho "Somente pendentes" — preset em cima do filtro de Status,
-          // só entra quando não há status manual selecionado (ver conflito em TitulosList).
-          query = query.in('status', STATUS_TITULOS_PENDENTES);
+          // Issue 38: atalho "Somente pendentes" — só entra quando não há status
+          // manual selecionado (ver conflito em TitulosList). Pendente é ter saldo,
+          // não um status: o recorte só por `aberta` (2026-11-26) escondia os
+          // parcialmente recebidos e os glosados com saldo, e a lista ficava vazia
+          // com o card Saldo positivo (relato do setor em 2026-12-10). Mesma conta
+          // do card: cancelado não entra, porque o saldo dele não é zerado.
+          query = query.neq('status', 'cancelada').gt('valor_saldo', 0);
         }
         if (operadoraId) query = query.eq('operadora_id', operadoraId);
         // Os ids vêm da conferência (rota própria, MySQL do apLIS) — recorte no
