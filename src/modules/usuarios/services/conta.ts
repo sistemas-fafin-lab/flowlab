@@ -1,0 +1,230 @@
+// Leituras e gravações de perfis, CPFs e conta na gestão de Usuários.
+// Mantém a ordem e as travas existentes no banco: RPCs de conta conferem permissão
+// no servidor (`assert_can_manage_users` / `assert_can_delete_users`) e devolvem
+// mensagens de erro prontas para exibição via RAISE EXCEPTION.
+
+import { supabase } from '../../../lib/supabase';
+import type { Department, UserProfile } from '../../../types';
+import { definirDepartamentoDoUsuario } from '../../rh/departamentoDoRh';
+import {
+  juntarUsuariosComCpfs,
+  type LinhaCpfUsuario,
+  type LinhaPerfilUsuario,
+} from '../domain/listaDeUsuarios';
+import type { ResultadoDepartamentoRh } from '../domain/mensagemEdicaoUsuario';
+
+/**
+ * Erro com mensagem pronta para o usuário final (RAISE do banco ou recusa de CPF).
+ * Permite à tela distinguir avisos esperados de falhas inesperadas.
+ */
+export class ErroContaUsuario extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ErroContaUsuario';
+  }
+}
+
+/**
+ * Lista perfis com o cargo e junta os CPFs pela RPC `usuarios_cpfs` (exige
+ * `canManageUsers`). Se a RPC de CPFs falhar, registra no console e devolve a lista
+ * sem CPF, sem derrubar a tela.
+ */
+export async function listarUsuariosComCpfs(): Promise<UserProfile[]> {
+  // cpf não é legível por authenticated (20261202190000_user_profiles_sem_cpf_para_todos):
+  // vem da RPC usuarios_cpfs, que exige canManageUsers, a mesma permissão desta tela.
+  const [{ data, error }, cpfs] = await Promise.all([
+    supabase
+      .from('user_profiles')
+      .select(
+        'id, email, name, department, created_at, updated_at, custom_role_id, disabled_at, deleted_at, custom_roles(id, name, permissions)',
+      )
+      .order('created_at', { ascending: false }),
+    supabase.rpc('usuarios_cpfs'),
+  ]);
+
+  if (error) throw error;
+  if (cpfs.error) console.error('Erro ao carregar CPFs dos usuários:', cpfs.error);
+
+  return juntarUsuariosComCpfs(
+    (data ?? []) as unknown as LinhaPerfilUsuario[],
+    cpfs.error ? [] : ((cpfs.data ?? []) as LinhaCpfUsuario[]),
+  );
+}
+
+/** Lê o `login_aplis` de um usuário sob demanda ao abrir a edição. */
+export async function lerLoginAplis(userId: string): Promise<string> {
+  const { data, error } = await supabase
+    .from('user_profiles')
+    .select('login_aplis')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (error) throw error;
+  return (data as { login_aplis?: string | null } | null)?.login_aplis ?? '';
+}
+
+async function executarRpcDeConta(
+  rpc: 'deactivate_user' | 'reactivate_user' | 'soft_delete_user',
+  userId: string,
+  erroPadrao: string,
+  sucessoPadrao: string,
+): Promise<string> {
+  const { data, error } = await supabase.rpc(rpc, { p_user_id: userId });
+  if (error) throw new ErroContaUsuario(error.message || erroPadrao);
+  return (data as string | null) || sucessoPadrao;
+}
+
+export function desativarUsuario(userId: string): Promise<string> {
+  return executarRpcDeConta(
+    'deactivate_user',
+    userId,
+    'Erro ao desativar usuário.',
+    'Usuário desativado com sucesso!',
+  );
+}
+
+export function reativarUsuario(userId: string): Promise<string> {
+  return executarRpcDeConta(
+    'reactivate_user',
+    userId,
+    'Erro ao reativar usuário.',
+    'Usuário reativado com sucesso!',
+  );
+}
+
+export function excluirUsuario(userId: string): Promise<string> {
+  return executarRpcDeConta(
+    'soft_delete_user',
+    userId,
+    'Erro ao excluir usuário.',
+    'Usuário removido com sucesso!',
+  );
+}
+
+export async function alterarEmailDoUsuario(userId: string, novoEmail: string): Promise<void> {
+  const { error } = await supabase.rpc('change_user_email', {
+    p_user_id: userId,
+    p_new_email: novoEmail,
+  });
+  // As mensagens do RAISE EXCEPTION já são escritas para o usuário final.
+  if (error) throw new ErroContaUsuario(error.message || 'Erro ao alterar o e-mail.');
+}
+
+export async function definirLoginAplisDoUsuario(userId: string, login: string | null): Promise<void> {
+  const { error } = await supabase.rpc('definir_login_aplis', {
+    p_user_id: userId,
+    p_login: login || null,
+  });
+  // As mensagens do RAISE já são escritas para o usuário final.
+  if (error) throw new ErroContaUsuario(error.message || 'Erro ao salvar o login do apLIS.');
+}
+
+function enviarAvisoTrocaDeEmail(params: { nome: string; emailAntigo: string; emailNovo: string }): void {
+  // Avisa no endereço novo — sem isso a pessoa só descobre a troca quando o login falha.
+  // Best-effort: a troca já está commitada, uma falha de SMTP não pode derrubar a operação.
+  void supabase.auth
+    .getSession()
+    .then(({ data: { session } }) =>
+      fetch('/api/notifications/email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token ?? ''}`,
+        },
+        body: JSON.stringify({
+          to: params.emailNovo,
+          templateSlug: 'user_email_changed',
+          variables: {
+            name: params.nome,
+            old_email: params.emailAntigo,
+            new_email: params.emailNovo,
+          },
+        }),
+      }),
+    )
+    .catch((err) => console.warn('[UserManagement] Aviso de troca de e-mail não enviado:', err));
+}
+
+export interface EntradaSalvarEdicaoUsuario {
+  userId: string;
+  nome: string;
+  email: string;
+  emailAtual: string;
+  loginAplis: string;
+  loginAplisOriginal: string;
+  customRoleId: string;
+  departamento: Department;
+  departamentoAtual: Department;
+  cpfEditado: { cpf: string | null; mudou: boolean };
+  /**
+   * Gancho temporário para gravar a alçada na mesma posição do envio (após o update
+   * do perfil e antes do departamento no RH). Sai quando a issue 08 assumir alçadas.
+   */
+  gravarAlcada?: () => Promise<void>;
+}
+
+export interface ResultadoSalvarEdicaoUsuario {
+  emailAlterado: boolean;
+  novoEmail: string;
+  departamentoRh: ResultadoDepartamentoRh | null;
+}
+
+/**
+ * Grava a edição do usuário mantendo a ordem sem transação:
+ * 1. E-mail (RPC `change_user_email` + aviso `user_email_changed` best-effort)
+ * 2. Login do apLIS (RPC `definir_login_aplis`)
+ * 3. Update de `user_profiles` (com tratamento de CPF recusado)
+ * 4. Alçada (gancho até a issue 08)
+ * 5. Departamento pelo RH (`definirDepartamentoDoUsuario`)
+ */
+export async function salvarEdicaoUsuario(
+  entrada: EntradaSalvarEdicaoUsuario,
+): Promise<ResultadoSalvarEdicaoUsuario> {
+  const novoEmail = entrada.email.trim().toLowerCase();
+  const emailAlterado = novoEmail !== entrada.emailAtual.trim().toLowerCase();
+
+  if (emailAlterado) {
+    await alterarEmailDoUsuario(entrada.userId, novoEmail);
+    enviarAvisoTrocaDeEmail({
+      nome: entrada.nome,
+      emailAntigo: entrada.emailAtual,
+      emailNovo: novoEmail,
+    });
+  }
+
+  const novoLoginAplis = entrada.loginAplis.trim().toLowerCase();
+  if (novoLoginAplis !== entrada.loginAplisOriginal.trim().toLowerCase()) {
+    await definirLoginAplisDoUsuario(entrada.userId, novoLoginAplis || null);
+  }
+
+  const { error } = await supabase
+    .from('user_profiles')
+    .update({
+      name: entrada.nome,
+      custom_role_id: entrada.customRoleId || null,
+      department: entrada.departamento,
+      ...(entrada.cpfEditado.mudou ? { cpf: entrada.cpfEditado.cpf } : {}),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', entrada.userId);
+
+  if (error && entrada.cpfEditado.mudou && (error.code === '23514' || error.message.includes('user_profiles_cpf_key'))) {
+    throw new ErroContaUsuario(
+      error.code === '23514' ? error.message : 'Este CPF já está cadastrado em outro usuário.',
+    );
+  }
+  if (error) throw error;
+
+  await entrada.gravarAlcada?.();
+
+  let departamentoRh: ResultadoDepartamentoRh | null = null;
+  if (entrada.departamento !== entrada.departamentoAtual) {
+    departamentoRh = await definirDepartamentoDoUsuario(entrada.userId, entrada.departamento);
+  }
+
+  return {
+    emailAlterado,
+    novoEmail,
+    departamentoRh,
+  };
+}

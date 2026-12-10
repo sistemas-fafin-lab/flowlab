@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Users, Edit, Shield, Plus, X, Save, UserCog, User, ShieldCheck, DollarSign, Settings, Check, Trash2, Lock, Search, SlidersHorizontal, UserPlus, KanbanSquare, Ban, UserCheck, Building2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useNotification } from '../hooks/useNotification';
@@ -11,7 +12,17 @@ import Notification from './Notification';
 import ConfirmDialog from './ConfirmDialog';
 import NewUserForm from './NewUserForm';
 import DepartamentosPage from '../modules/rh/components/DepartamentosPage';
-import { definirDepartamentoDoUsuario } from '../modules/rh/departamentoDoRh';
+import {
+  chavesUsuarios,
+  ErroContaUsuario,
+  mensagemAposSalvarUsuario,
+  useDesativarUsuario,
+  useExcluirUsuario,
+  useLoginAplis,
+  useReativarUsuario,
+  useSalvarEdicaoUsuario,
+  useUsuarios,
+} from '../modules/usuarios';
 import { cpfDaEdicao, formatCPF } from '../utils/cpf';
 
 // Type for approval level configuration from database
@@ -53,13 +64,19 @@ const GROUP_COLORS: Record<string, {
 };
 
 const UserManagement: React.FC = () => {
+  const queryClient = useQueryClient();
   const { userProfile } = useAuth();
   const { notification, showSuccess, showError, showWarning, hideNotification } = useNotification();
   const { confirmDialog, showConfirmDialog, hideConfirmDialog, handleConfirmDialogConfirm } = useDialog();
-  const [users, setUsers] = useState<UserProfile[]>([]);
+  const usersQuery = useUsuarios();
+  const users = usersQuery.data ?? [];
+  const loading = usersQuery.isLoading;
+  const desativarUsuarioMutation = useDesativarUsuario();
+  const reativarUsuarioMutation = useReativarUsuario();
+  const excluirUsuarioMutation = useExcluirUsuario();
+  const salvarEdicaoMutation = useSalvarEdicaoUsuario();
   const [userApprovalLimits, setUserApprovalLimits] = useState<Record<string, UserApprovalLimit>>({});
   const [approvalLevels, setApprovalLevels] = useState<ApprovalLevelConfig[]>([]);
-  const [loading, setLoading] = useState(true);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [showNewUserForm, setShowNewUserForm] = useState(false);
@@ -111,16 +128,33 @@ const UserManagement: React.FC = () => {
     canApprove: false,
   });
 
-  // Login do apLIS (Situação de Guias): lido e gravado à parte, pela RPC definir_login_aplis.
+  // Login do apLIS (Situação de Guias): lido sob demanda ao abrir a edição e gravado pela RPC definir_login_aplis.
   const [loginAplis, setLoginAplis] = useState('');
   const [loginAplisOriginal, setLoginAplisOriginal] = useState('');
-  const loginAplisDeQuem = React.useRef<string | null>(null);
+  const loginAplisAplicadoParaRef = React.useRef<string | null>(null);
+  const loginAplisQuery = useLoginAplis(editingUser?.id ?? null);
 
   // State for editing approval level configs
   const [editingLevels, setEditingLevels] = useState<ApprovalLevelConfig[]>([]);
 
   useEffect(() => {
-    fetchUsers();
+    if (!usersQuery.error) return;
+    console.error('Erro ao carregar usuários:', usersQuery.error);
+    showError('Erro ao carregar usuários');
+  }, [usersQuery.error, showError]);
+
+  useEffect(() => {
+    // Resposta atrasada de outro usuário (ou depois de fechar o formulário) é descartada
+    // pela chave do hook, e o que já foi digitado não é sobrescrito.
+    if (!editingUser || !loginAplisQuery.isSuccess || loginAplisQuery.isFetching) return;
+    if (loginAplisAplicadoParaRef.current === editingUser.id) return;
+    loginAplisAplicadoParaRef.current = editingUser.id;
+    const login = loginAplisQuery.data ?? '';
+    setLoginAplis((atual) => atual || login);
+    setLoginAplisOriginal(login);
+  }, [editingUser, loginAplisQuery.isSuccess, loginAplisQuery.isFetching, loginAplisQuery.data]);
+
+  useEffect(() => {
     fetchApprovalLimits();
     fetchApprovalLevelConfig();
     fetchCustomRoles();
@@ -153,51 +187,6 @@ const UserManagement: React.FC = () => {
       console.error('Erro ao carregar cargos:', error);
     } finally {
       setLoadingRoles(false);
-    }
-  };
-
-  const fetchUsers = async () => {
-    try {
-      // cpf não é legível por authenticated (20261202190000_user_profiles_sem_cpf_para_todos):
-      // vem da RPC usuarios_cpfs, que exige canManageUsers, a mesma permissão desta tela.
-      const [{ data, error }, cpfs] = await Promise.all([
-        supabase
-          .from('user_profiles')
-          .select('id, email, name, department, created_at, updated_at, custom_role_id, disabled_at, deleted_at, custom_roles(id, name, permissions)')
-          .order('created_at', { ascending: false }),
-        supabase.rpc('usuarios_cpfs'),
-      ]);
-
-      if (error) throw error;
-      if (cpfs.error) console.error('Erro ao carregar CPFs dos usuários:', cpfs.error);
-      const cpfPorId = new Map<string, string | null>(
-        ((cpfs.data ?? []) as { id: string; cpf: string | null }[]).map((c) => [c.id, c.cpf]),
-      );
-
-      const formattedUsers: UserProfile[] = data.map((user: any) => {
-        const customRole = user.custom_roles;
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          department: user.department,
-          createdAt: user.created_at,
-          updatedAt: user.updated_at,
-          customRoleId: user.custom_role_id,
-          permissions: customRole?.permissions || [],
-          roleName: customRole?.name,
-          disabledAt: user.disabled_at,
-          deletedAt: user.deleted_at,
-          cpf: cpfPorId.get(user.id) ?? null,
-        };
-      });
-
-      setUsers(formattedUsers);
-    } catch (error) {
-      console.error('Erro ao carregar usuários:', error);
-      showError('Erro ao carregar usuários');
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -305,6 +294,7 @@ const UserManagement: React.FC = () => {
 
   const handleEdit = (user: UserProfile) => {
     const userLimit = userApprovalLimits[user.id];
+    const mesmoUsuario = editingUser?.id === user.id;
     setFormData({
       name: user.name,
       email: user.email,
@@ -317,22 +307,12 @@ const UserManagement: React.FC = () => {
     });
     setEditingUser(user);
     setShowAddForm(true);
-    setLoginAplis('');
-    setLoginAplisOriginal('');
-    loginAplisDeQuem.current = user.id;
-    void supabase
-      .from('user_profiles')
-      .select('login_aplis')
-      .eq('id', user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        // Resposta atrasada de outro usuário (ou depois de fechar o formulário) é descartada,
-        // e o que já foi digitado não é sobrescrito.
-        if (loginAplisDeQuem.current !== user.id) return;
-        const login = (data as { login_aplis?: string | null } | null)?.login_aplis ?? '';
-        setLoginAplis((atual) => atual || login);
-        setLoginAplisOriginal(login);
-      });
+    if (!mesmoUsuario) {
+      loginAplisAplicadoParaRef.current = null;
+    }
+    const login = mesmoUsuario && loginAplisQuery.isSuccess ? (loginAplisQuery.data ?? '') : '';
+    setLoginAplis(login);
+    setLoginAplisOriginal(login);
     
     // Scroll suave para o topo onde o formulário é exibido
     setTimeout(() => {
@@ -355,16 +335,13 @@ const UserManagement: React.FC = () => {
       async () => {
         setTogglingUserId(user.id);
         try {
-          const { data, error } = await supabase.rpc('deactivate_user', { p_user_id: user.id });
-
-          if (error) {
-            showError(error.message || 'Erro ao desativar usuário.');
+          const mensagem = await desativarUsuarioMutation.mutateAsync(user.id);
+          showSuccess(mensagem);
+        } catch (error) {
+          if (error instanceof ErroContaUsuario) {
+            showError(error.message);
             return;
           }
-
-          showSuccess(data || 'Usuário desativado com sucesso!');
-          await fetchUsers();
-        } catch (error) {
           console.error('Erro ao desativar usuário:', error);
           showError('Erro ao desativar usuário. Tente novamente.');
         } finally {
@@ -378,16 +355,13 @@ const UserManagement: React.FC = () => {
   const handleReactivateUser = async (user: UserProfile) => {
     setTogglingUserId(user.id);
     try {
-      const { data, error } = await supabase.rpc('reactivate_user', { p_user_id: user.id });
-
-      if (error) {
-        showError(error.message || 'Erro ao reativar usuário.');
+      const mensagem = await reativarUsuarioMutation.mutateAsync(user.id);
+      showSuccess(mensagem);
+    } catch (error) {
+      if (error instanceof ErroContaUsuario) {
+        showError(error.message);
         return;
       }
-
-      showSuccess(data || 'Usuário reativado com sucesso!');
-      await fetchUsers();
-    } catch (error) {
       console.error('Erro ao reativar usuário:', error);
       showError('Erro ao reativar usuário. Tente novamente.');
     } finally {
@@ -412,16 +386,13 @@ const UserManagement: React.FC = () => {
       async () => {
         setDeletingUserId(user.id);
         try {
-          const { data, error } = await supabase.rpc('soft_delete_user', { p_user_id: user.id });
-
-          if (error) {
-            showError(error.message || 'Erro ao excluir usuário.');
+          const mensagem = await excluirUsuarioMutation.mutateAsync(user.id);
+          showSuccess(mensagem);
+        } catch (error) {
+          if (error instanceof ErroContaUsuario) {
+            showError(error.message);
             return;
           }
-
-          showSuccess(data || 'Usuário removido com sucesso!');
-          await fetchUsers();
-        } catch (error) {
           console.error('Erro ao excluir usuário:', error);
           showError('Erro ao excluir usuário. Tente novamente.');
         } finally {
@@ -438,7 +409,7 @@ const UserManagement: React.FC = () => {
 
     try {
       if (editingUser) {
-        // CPF validado antes de gravar qualquer coisa; vai no mesmo UPDATE do perfil, abaixo.
+        // CPF validado antes de confirmar troca de e-mail ou gravar qualquer coisa.
         // Ao ganhar CPF, o trigger do perfil cria (ou vincula) o colaborador do RH; o banco
         // recusa um CPF que diverge do colaborador já ligado ou que é de outra pessoa
         // (user_profiles_cpf_igual_ao_do_rh).
@@ -448,10 +419,6 @@ const UserManagement: React.FC = () => {
           return;
         }
 
-        // O e-mail vive em auth.users (login) e em user_profiles (exibição e
-        // destino das notificações). A RPC troca os dois no mesmo commit — vale na
-        // hora, sem e-mail de confirmação. Precisa vir antes do update abaixo, que
-        // falharia deixando o login já apontando para o endereço novo.
         const novoEmail = formData.email.trim().toLowerCase();
         const emailAlterado = novoEmail !== editingUser.email.trim().toLowerCase();
         if (emailAlterado) {
@@ -460,127 +427,57 @@ const UserManagement: React.FC = () => {
             'A troca vale imediatamente: o acesso pelo endereço antigo deixa de funcionar. A senha não muda.'
           );
           if (!confirmado) {
-            setIsSubmitting(false);
-            return;
-          }
-
-          const { error: emailError } = await supabase.rpc('change_user_email', {
-            p_user_id: editingUser.id,
-            p_new_email: novoEmail,
-          });
-
-          // As mensagens do RAISE EXCEPTION já são escritas para o usuário final.
-          if (emailError) {
-            showError(emailError.message || 'Erro ao alterar o e-mail.');
-            setIsSubmitting(false);
-            return;
-          }
-
-          // Avisa no endereço novo — sem isso a pessoa só descobre a troca quando o
-          // login falha. Best-effort: a troca já está commitada, uma falha de SMTP
-          // não pode derrubar a operação.
-          void supabase.auth.getSession().then(({ data: { session } }) => fetch('/api/notifications/email', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
-            body: JSON.stringify({
-              to: novoEmail,
-              templateSlug: 'user_email_changed',
-              variables: {
-                name: formData.name,
-                old_email: editingUser.email,
-                new_email: novoEmail,
-              },
-            }),
-          })).catch((err) => console.warn('[UserManagement] Aviso de troca de e-mail não enviado:', err));
-        }
-
-        // Login do apLIS antes do resto: uma recusa (login em uso, formato) não deixa a edição salva pela metade.
-        const novoLoginAplis = loginAplis.trim().toLowerCase();
-        if (novoLoginAplis !== loginAplisOriginal.trim().toLowerCase()) {
-          const { error: loginError } = await supabase.rpc('definir_login_aplis', {
-            p_user_id: editingUser.id,
-            p_login: novoLoginAplis || null,
-          });
-          // As mensagens do RAISE já são escritas para o usuário final.
-          if (loginError) {
-            showError(loginError.message || 'Erro ao salvar o login do apLIS.');
-            setIsSubmitting(false);
             return;
           }
         }
 
-        // Update existing user
-        const { error } = await supabase
-          .from('user_profiles')
-          .update({
-            name: formData.name,
-            custom_role_id: formData.customRoleId || null,
-            department: formData.department,
-            ...(cpfEditado.mudou ? { cpf: cpfEditado.cpf } : {}),
-            updated_at: new Date().toISOString()
-          })
-          .eq('id', editingUser.id);
+        const resultado = await salvarEdicaoMutation.mutateAsync({
+          userId: editingUser.id,
+          nome: formData.name,
+          email: formData.email,
+          emailAtual: editingUser.email,
+          loginAplis,
+          loginAplisOriginal,
+          customRoleId: formData.customRoleId,
+          departamento: formData.department,
+          departamentoAtual: editingUser.department,
+          cpfEditado,
+          gravarAlcada: async () => {
+            // Alçada continua aqui até a issue 08, gravada na mesma ordem (após o perfil e antes do RH).
+            const customAmount = formData.customMaxAmount
+              ? parseFloat(String(formData.customMaxAmount))
+              : null;
 
-        if (error && cpfEditado.mudou && (error.code === '23514' || error.message.includes('user_profiles_cpf_key'))) {
-          showError(error.code === '23514' ? error.message : 'Este CPF já está cadastrado em outro usuário.');
-          return;
-        }
-        if (error) throw error;
+            const { error: approvalError } = await supabase
+              .from('user_approval_limits')
+              .upsert({
+                user_id: editingUser.id,
+                approval_level: formData.approvalLevel,
+                custom_max_amount: customAmount,
+                can_approve: formData.canApprove,
+                updated_at: new Date().toISOString()
+              }, {
+                onConflict: 'user_id'
+              });
 
-        // Update approval limits (upsert)
-        // custom_max_amount is optional - if not set, uses the level's default
-        const customAmount = formData.customMaxAmount 
-          ? parseFloat(String(formData.customMaxAmount)) 
-          : null;
-          
-        const { error: approvalError } = await supabase
-          .from('user_approval_limits')
-          .upsert({
-            user_id: editingUser.id,
-            approval_level: formData.approvalLevel,
-            custom_max_amount: customAmount,
-            can_approve: formData.canApprove,
-            updated_at: new Date().toISOString()
-          }, {
-            onConflict: 'user_id'
-          });
+            if (approvalError) {
+              console.error('Erro ao salvar alçada:', approvalError);
+            }
+          },
+        });
 
-        if (approvalError) {
-          console.error('Erro ao salvar alçada:', approvalError);
-          // Don't fail the whole operation, just log
-        }
+        const mensagem = mensagemAposSalvarUsuario({
+          emailAlterado: resultado.emailAlterado,
+          ehProprioUsuario: editingUser.id === userProfile?.id,
+          novoEmail: resultado.novoEmail,
+          departamento: formData.department,
+          departamentoRh: resultado.departamentoRh,
+        });
 
-        // O departamento que vale (quem autoriza os pagamentos, quem aprova as SCs) é o do RH:
-        // a troca vai para o colaborador do usuário (usuario_definir_departamento).
-        let avisoDepartamento: { titulo: string; texto: string } | null = null;
-        let pedidosMovidos: string | undefined;
-        if (formData.department !== editingUser.department) {
-          const { situacao, movidos } = await definirDepartamentoDoUsuario(editingUser.id, formData.department);
-          if (situacao === 'sem_colaborador') {
-            avisoDepartamento = {
-              titulo: 'Usuário atualizado, mas sem colaborador no RH',
-              texto: 'O departamento só passa a valer para quem autoriza os pagamentos e aprova as compras depois que o RH vincular este usuário a um colaborador.',
-            };
-          } else if (situacao === 'sem_departamento') {
-            avisoDepartamento = {
-              titulo: 'Usuário atualizado, mas o departamento não existe no RH',
-              texto: `Não há departamento "${formData.department}" ativo no RH; quem autoriza e aprova continua o do departamento anterior. Crie-o na aba Departamentos ou escolha outro.`,
-            };
-          } else if (movidos > 0) {
-            pedidosMovidos = `${movidos === 1 ? 'O pedido de pagamento que aguardava autorização foi' : `Os ${movidos} pedidos de pagamento que aguardavam autorização foram`} para o gestor do novo departamento, que recebe um e-mail.`;
-          }
-        }
-
-        if (avisoDepartamento) {
-          showWarning(avisoDepartamento.titulo, avisoDepartamento.texto);
-        } else if (emailAlterado && editingUser.id === userProfile?.id) {
-          // A sessão atual continua válida (o UUID não mudou), mas o e-mail no JWT
-          // em memória é o antigo até o próximo refresh.
-          showSuccess(`Usuário atualizado! Você alterou o próprio e-mail — refaça o login com ${novoEmail}.`);
-        } else if (emailAlterado) {
-          showSuccess(`Usuário atualizado! O login agora é ${novoEmail}.`);
+        if (mensagem.tipo === 'warning') {
+          showWarning(mensagem.titulo, mensagem.texto);
         } else {
-          showSuccess('Usuário atualizado com sucesso!', pedidosMovidos);
+          showSuccess(mensagem.titulo, mensagem.texto);
         }
       } else {
         // For new users, we would need to handle auth.users creation
@@ -589,10 +486,13 @@ const UserManagement: React.FC = () => {
         return;
       }
 
-      await fetchUsers();
       await fetchApprovalLimits();
       handleCancel();
     } catch (error) {
+      if (error instanceof ErroContaUsuario) {
+        showError(error.message);
+        return;
+      }
       console.error('Erro ao salvar usuário:', error);
       showError('Erro ao salvar usuário. Tente novamente.');
     } finally {
@@ -613,7 +513,7 @@ const UserManagement: React.FC = () => {
     });
     setEditingUser(null);
     setShowAddForm(false);
-    loginAplisDeQuem.current = null;
+    loginAplisAplicadoParaRef.current = null;
     setLoginAplis('');
     setLoginAplisOriginal('');
   };
@@ -629,7 +529,7 @@ const UserManagement: React.FC = () => {
   // `semFlow`: só o apLIS e/ou o LabPoints foram criados, sem conta nova no Flow nem e-mail de boas-vindas dele.
   const handleUserCreated = async (warnings: string[], aplisCriado?: string | null, semFlow?: boolean) => {
     setShowNewUserForm(false);
-    await fetchUsers();
+    await queryClient.invalidateQueries({ queryKey: chavesUsuarios.lista });
     const aplis = aplisCriado ? ` ${aplisCriado}` : '';
     if (semFlow) {
       showSuccess(
@@ -737,7 +637,7 @@ const UserManagement: React.FC = () => {
       if (error) throw error;
       showSuccess('Cargo excluído com sucesso!');
       await fetchCustomRoles();
-      await fetchUsers();
+      await queryClient.invalidateQueries({ queryKey: chavesUsuarios.lista });
     } catch (error) {
       console.error('Erro ao excluir cargo:', error);
       showError('Erro ao excluir cargo.');
