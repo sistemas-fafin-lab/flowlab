@@ -2,6 +2,8 @@
 
 ## Purpose
 TBD - created by archiving change situacao-de-guias. Update Purpose after archive.
+> **Revisão 09/12/2026** (migration `20261209120000_guia_envio_setor_supervisor.sql`; protótipo `.design-sync/ProtocoloGuias_Fat.html`): do sistema de Admissão só entram requisições com `enviada_faturamento` verdadeiro (view de contrato atualizada; a leitura relê os últimos 3 dias porque a confirmação não tem data). Guia nova de quem é do Atendimento (setor no apLIS/cargo no FlowLab) não entra sozinha: entra pelo envio bipado (`guia_registrar_envio`). Cada guia guarda clínica (Local de Origem) e setor; `data_referencia` passa a ser a data de envio.
+
 ## Requirements
 ### Requirement: Uma guia por requisição
 O sistema SHALL manter exatamente uma guia por requisição do apLIS, identificada pelo nº da requisição de 13 dígitos (`CodRequisicao`), com: paciente, fonte pagadora (id e nome), convênio (id e nome), data/hora da admissão, login e nome de quem admitiu, origem da entrada (sistema de Admissão, apLIS, pedido externo ou bipagem) e status atual. As guias SHALL ser mantidas indefinidamente, sem exclusão.

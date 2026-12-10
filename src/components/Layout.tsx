@@ -531,7 +531,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const enviosAtrasados = useContadorAtrasados(podeVerCalendarioEnvios, location.pathname);
   // Situação de Guias: badge "aguardando" no Recebimento de guias e "precisam de atenção" na consulta.
   const podeConferirGuias = hasPermission(userPermissions, 'canConferirGuias');
-  const podeVerGuias = ['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias'].some((p) => hasPermission(userPermissions, p));
+  const podeVerGuias = ['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias', 'canEnviarGuias'].some((p) => hasPermission(userPermissions, p));
   const contadoresGuias = useContadoresGuias(podeVerGuias, location.pathname);
 
   // ─── Persist collapsed state ────────────────────────────────────────────────
@@ -674,7 +674,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         name: 'Situação das guias',
         href: SITUACAO_GUIAS_PATH,
         icon: FileSearch,
-        anyOf: ['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias'],
+        anyOf: ['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias', 'canEnviarGuias'],
         category: 'OPERAÇÕES',
         contador: contadoresGuias.atencao,
         rotuloContador: 'precisam de atenção',

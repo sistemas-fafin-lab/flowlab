@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inicioDaLeitura, mapearLinhaAdmissao, SOBREPOSICAO_MS } from './bancoAdmissao.js';
+import { inicioDaLeitura, JANELA_CONFIRMACAO_MS, mapearLinhaAdmissao, SOBREPOSICAO_MS } from './bancoAdmissao.js';
 import { dataDoBackupParaIso, isoParaDataDoBackup, mapearLinhaBackup } from './backupAplis.js';
 
 describe('mapearLinhaAdmissao (view flowlab.guias_admitidas)', () => {
@@ -15,6 +15,7 @@ describe('mapearLinhaAdmissao (view flowlab.guias_admitidas)', () => {
       fonte_pagadora: 'Medigest',
       id_convenio: 1000,
       convenio_nome: 'BRADESCO',
+      id_local_origem: 412,
     });
     expect(a).toEqual({
       codRequisicao: '0085012345678',
@@ -27,6 +28,7 @@ describe('mapearLinhaAdmissao (view flowlab.guias_admitidas)', () => {
       admitidaEm: '2026-10-13T16:46:56.733Z',
       admitidaPorLogin: 'maria.silva',
       admitidaPorNome: 'Maria Silva',
+      clinicaId: 412,
       salvaEm: '2026-10-13T16:46:50.000Z',
     });
   });
@@ -43,8 +45,11 @@ describe('mapearLinhaAdmissao (view flowlab.guias_admitidas)', () => {
 
   it('a leitura recomeça 10 min antes da marca d\'água', () => {
     const padrao = new Date('2026-12-01T00:00:00Z');
-    expect(inicioDaLeitura(null, padrao)).toBe(padrao);
-    expect(inicioDaLeitura('2026-12-07T12:00:00Z', padrao).getTime()).toBe(Date.parse('2026-12-07T12:00:00Z') - SOBREPOSICAO_MS);
+    const agora = new Date('2026-12-07T12:00:00Z');
+    expect(inicioDaLeitura(null, padrao, agora)).toBe(padrao);
+    expect(inicioDaLeitura('2026-12-03T12:00:00Z', padrao, agora).getTime()).toBe(Date.parse('2026-12-03T12:00:00Z') - SOBREPOSICAO_MS);
+    // Confirmação de envio tardia: relê sempre os últimos 3 dias.
+    expect(inicioDaLeitura('2026-12-07T11:59:00Z', padrao, agora).getTime()).toBe(agora.getTime() - JANELA_CONFIRMACAO_MS);
   });
 });
 
@@ -61,12 +66,12 @@ describe('backup do apLIS', () => {
       mapearLinhaBackup({
         IdRequisicao: '987', CodRequisicao: '0085012345678', IdFontePagadora: 1009, NomFontePagadora: 'CASSI',
         IdConvenio: '55', NomConvenio: 'CASSI', NomPaciente: 'Fulano', DtaEvento: '2026-12-04 07:41:53',
-        LoginUsuario: 'maria', NomUsuario: 'Maria',
+        LoginUsuario: 'maria', NomUsuario: 'Maria', IdLocalOrigem: 412, NomLocalOrigem: 'CLAFS',
       }),
     ).toEqual({
       codRequisicao: '0085012345678', idRequisicaoAplis: 987, pacienteNome: 'Fulano', idFontePagadora: 1009,
       fontePagadoraNome: 'CASSI', idConvenio: 55, convenioNome: 'CASSI', admitidaEm: '2026-12-04T10:41:53.000Z',
-      admitidaPorLogin: 'maria', admitidaPorNome: 'Maria',
+      admitidaPorLogin: 'maria', admitidaPorNome: 'Maria', clinicaId: 412, clinicaNome: 'CLAFS',
     });
     expect(mapearLinhaBackup({ CodRequisicao: '' })).toBeNull();
   });

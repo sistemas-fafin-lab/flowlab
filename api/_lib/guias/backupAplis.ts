@@ -22,7 +22,7 @@ export const SOBREPOSICAO_DIAS = 2;
 
 const COLUNAS = `
   r.IdRequisicao, r.CodRequisicao, r.IdFontePagadora, fp.NomFantasia AS NomFontePagadora,
-  r.IdConvenio, c.NomConvenio, p.NomPaciente,
+  r.IdConvenio, c.NomConvenio, p.NomPaciente, NULLIF(r.IdLocalOrigem, 0) AS IdLocalOrigem, lo.NomFantasia AS NomLocalOrigem,
   DATE_FORMAT(h.DtaEvento, '%Y-%m-%d %H:%i:%s') AS DtaEvento, u.LoginUsuario, u.NomUsuario`;
 
 const JUNCOES = `
@@ -30,6 +30,7 @@ const JUNCOES = `
   JOIN requisicao r ON r.IdRequisicao = pr.IdRequisicao
   LEFT JOIN fatinstituicao fp ON fp.IdInstituicao = r.IdFontePagadora
   LEFT JOIN fatconvenio c ON c.IdConvenio = r.IdConvenio
+  LEFT JOIN fatinstituicao lo ON lo.IdInstituicao = r.IdLocalOrigem
   LEFT JOIN paciente p ON p.CodPaciente = r.CodPaciente
   LEFT JOIN autusuario u ON u.IdUsuario = h.IdUsuario`;
 
@@ -95,6 +96,8 @@ export function mapearLinhaBackup(linha: Record<string, unknown>): AdmissaoLida 
     admitidaEm: dataDoBackupParaIso(linha.DtaEvento),
     admitidaPorLogin: texto(linha.LoginUsuario),
     admitidaPorNome: texto(linha.NomUsuario),
+    clinicaId: inteiro(linha.IdLocalOrigem),
+    clinicaNome: texto(linha.NomLocalOrigem),
   };
 }
 

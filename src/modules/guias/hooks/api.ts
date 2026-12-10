@@ -3,7 +3,7 @@
 
 import { supabase } from '../../../lib/supabase';
 import type { Guia } from '../types';
-import type { EscolhaDestino, StatusGuia } from '../utils/dominio';
+import type { EscolhaDestino, SetorGuia, StatusGuia } from '../utils/dominio';
 
 /** Disparado depois de cada ação, para as telas e os contadores do menu recarregarem. */
 export const EVENTO_GUIAS_ALTERADAS = 'flowlab:guias-alteradas';
@@ -103,4 +103,40 @@ export async function importarGuias(fonte: 'admissao' | 'aplis' | 'ambas', desde
   const r = await postar<{ resumos: (ResumoSincronizacao & { fonte: string; lidas: number })[] }>('guias-importar', { fonte, desde, ate });
   avisar();
   return r.resumos;
+}
+
+export interface PreviaEnvio {
+  cod: string;
+  paciente: string | null;
+  convenio: string | null;
+  clinica: string | null;
+  reenvio: boolean;
+}
+
+/** Um bipe no envio do Atendimento: a guia pode entrar? Não grava nada. */
+export async function previaEnvio(codRequisicao: string): Promise<{ ok: true; previa: PreviaEnvio } | { ok: false; mensagem: string }> {
+  const r = await postar<{ resultado: { ok: true; previa: PreviaEnvio } | { ok: false; mensagem: string } }>('guias-envio-previa', { codRequisicao });
+  return r.resultado;
+}
+
+export async function enviarGuias(codsRequisicao: string[]): Promise<{ enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }> {
+  const r = await postar<{ enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }>('guias-enviar', { codsRequisicao });
+  avisar();
+  return r;
+}
+
+export interface ComparacaoSetor {
+  login: string;
+  nomeAplis: string | null;
+  setoresAplis: string[];
+  nomeFlow: string | null;
+  cargoFlow: string | null;
+  setorAplis: SetorGuia | null;
+  setorFlow: SetorGuia | null;
+  setor: SetorGuia | null;
+  diverge: boolean;
+}
+
+export async function compararSetores(): Promise<{ usuarios: ComparacaoSetor[]; aplisDisponivel: boolean }> {
+  return postar<{ usuarios: ComparacaoSetor[]; aplisDisponivel: boolean }>('guias-setores-usuarios', {});
 }

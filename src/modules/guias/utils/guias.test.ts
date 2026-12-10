@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { EventoGuia, Guia } from '../types';
-import { formatarDataHora, intervaloDoPeriodo, mesesAnteriores, rotuloPeriodo } from './datas';
-import { ROTULO_TAREFA, ehCodRequisicao, motivoTransicaoInvalida, semAcento } from './dominio';
+import { atalhosDeData, diaLab, formatarDataHora, intervaloDeDias, resumoDias } from './datas';
+import { ROTULO_TAREFA, avaliarEnvio, ehCodRequisicao, lerBipe, motivoTransicaoInvalida, semAcento, setorDoUsuario } from './dominio';
 import { colunasDaVisao, gerarCsv, nomeArquivo, tabelaGuias, tabelaHistorico } from './exportacao';
-import { casaBusca, contarPorAba, conveniosDaLista, filtrarSemAba, nomeConvenio, precisamDeAtencao } from './filtros';
+import { agruparPorEnvio, casaBusca, contarPorAba, FILTROS_VAZIOS, filtrarSemAba, NAO_CONFERIDAS, nomeConvenio, opcoes, placarPorSetor, precisamDeAtencao } from './filtros';
 import { montarMensagemTarefa, montarObsConclusao } from './mensagemTarefa';
 
 function guia(p: Partial<Guia> = {}): Guia {
@@ -25,6 +25,11 @@ function guia(p: Partial<Guia> = {}): Guia {
     conferida_por_nome: null,
     tarefa_cod_aplis: null,
     tarefa_situacao: 'nenhuma',
+    clinica_nome: 'CLAFS',
+    setor: 'admissao',
+    envio_id: null,
+    enviada_em: null,
+    enviada_por_nome: null,
     data_referencia: '2026-12-07T13:00:00Z',
     created_at: '2026-12-07T13:00:00Z',
     ...p,
@@ -38,33 +43,22 @@ describe('datas (relógio de Brasília)', () => {
     expect(formatarDataHora('lixo')).toBe('');
   });
 
-  it('"hoje" começa à meia-noite de Brasília, não UTC', () => {
-    const { inicio, fim } = intervaloDoPeriodo('hoje', new Date('2026-12-07T02:00:00Z'));
-    expect(inicio.toISOString()).toBe('2026-12-06T03:00:00.000Z');
-    expect(fim.toISOString()).toBe('2026-12-07T03:00:00.000Z');
+  it('dias contam no relógio de Brasília, não UTC', () => {
+    expect(diaLab(0, new Date('2026-12-07T02:00:00Z'))).toBe('2026-12-06');
+    expect(diaLab(-6, new Date('2026-12-07T15:00:00Z'))).toBe('2026-12-01');
+    const { inicio, fim } = intervaloDeDias('2026-12-06', '2026-12-06');
+    expect(inicio?.toISOString()).toBe('2026-12-06T03:00:00.000Z');
+    expect(fim?.toISOString()).toBe('2026-12-07T03:00:00.000Z');
+    expect(intervaloDeDias('', '')).toEqual({ inicio: null, fim: null });
   });
 
-  it('7 dias inclui hoje e os 6 anteriores', () => {
-    const { inicio, fim } = intervaloDoPeriodo('7dias', new Date('2026-12-07T15:00:00Z'));
-    expect(inicio.toISOString()).toBe('2026-12-01T03:00:00.000Z');
-    expect(fim.toISOString()).toBe('2026-12-08T03:00:00.000Z');
-  });
-
-  it('mês específico e virada de ano', () => {
-    const { inicio, fim } = intervaloDoPeriodo('mes:2026-12');
-    expect(inicio.toISOString()).toBe('2026-12-01T03:00:00.000Z');
-    expect(fim.toISOString()).toBe('2027-01-01T03:00:00.000Z');
-    expect(() => intervaloDoPeriodo('mes:xx' as never)).toThrow();
-  });
-
-  it('meses anteriores, do mais recente ao mais antigo', () => {
-    const meses = mesesAnteriores(2, new Date('2026-01-15T12:00:00Z'));
-    expect(meses).toEqual([
-      { valor: 'mes:2025-12', rotulo: 'dezembro/2025' },
-      { valor: 'mes:2025-11', rotulo: 'novembro/2025' },
-    ]);
-    expect(rotuloPeriodo('mes:2026-03')).toBe('março/2026');
-    expect(rotuloPeriodo('7dias')).toBe('Últimos 7 dias');
+  it('atalhos e resumo do filtro de data', () => {
+    const atalhos = atalhosDeData(new Date('2026-12-03T15:00:00Z'));
+    expect(atalhos.map((a) => a.rotulo)).toEqual(['Qualquer data', 'Hoje', 'Ontem', 'Últimos 7 dias', 'Este mês']);
+    expect(atalhos[4]).toEqual({ rotulo: 'Este mês', de: '2026-12-01', ate: '2026-12-03' });
+    expect(resumoDias('', '')).toBe('Qualquer data');
+    expect(resumoDias('2026-12-03', '2026-12-03')).toBe('Em 03/12');
+    expect(resumoDias('2026-12-01', '2026-12-03')).toBe('De 01/12 a 03/12');
   });
 });
 
@@ -86,21 +80,58 @@ describe('domínio', () => {
     expect(motivoTransicaoInvalida('devolvido', 'nao_recebido', 'falhou')).toBeNull();
     expect(motivoTransicaoInvalida('recebido', 'recebido', 'nenhuma')).toMatch(/já está/);
   });
+
+  it('Recebido só é desmarcado pelo supervisor do Faturamento', () => {
+    expect(motivoTransicaoInvalida('recebido', 'aguardando', 'nenhuma')).toMatch(/supervisor/);
+    expect(motivoTransicaoInvalida('recebido', 'devolvido', 'nenhuma')).toMatch(/supervisor/);
+    expect(motivoTransicaoInvalida('recebido', 'aguardando', 'nenhuma', true)).toBeNull();
+    expect(motivoTransicaoInvalida('aguardando', 'recebido', 'nenhuma')).toBeNull();
+  });
+
+  it('bipe: 13 dígitos com ou sem separadores é código; letra é busca', () => {
+    expect(lerBipe(' 0200063117008\r')).toEqual({ tipo: 'codigo', cod: '0200063117008' });
+    expect(lerBipe('*0200063117008*')).toEqual({ tipo: 'codigo', cod: '0200063117008' });
+    expect(lerBipe('200063117008')).toEqual({ tipo: 'digitos', digitos: '200063117008' });
+    expect(lerBipe('João')).toEqual({ tipo: 'texto' });
+    expect(lerBipe('')).toEqual({ tipo: 'texto' });
+  });
+
+  it('setor do usuário: apLIS manda, cargo do FlowLab desempata', () => {
+    expect(setorDoUsuario([2], 'Atendimento')).toBe('admissao');
+    expect(setorDoUsuario([24, 5], null)).toBe('atendimento');
+    expect(setorDoUsuario([2, 24], 'Atendimento - Recepção')).toBe('atendimento');
+    expect(setorDoUsuario([], 'Admissão')).toBe('admissao');
+    expect(setorDoUsuario([5], 'Faturamento')).toBeNull();
+  });
+
+  it('envio do Atendimento: nova, reenvio ou recusa', () => {
+    const base = { status: 'aguardando' as const, setor: null, envio_id: null, enviada_por_nome: null };
+    expect(avaliarEnvio(null)).toEqual({ ok: true, reenvio: false });
+    expect(avaliarEnvio(base)).toEqual({ ok: true, reenvio: false });
+    expect(avaliarEnvio({ ...base, setor: 'admissao' })).toMatchObject({ ok: false });
+    expect(avaliarEnvio({ ...base, status: 'recebido' })).toMatchObject({ ok: false });
+    expect(avaliarEnvio({ ...base, setor: 'atendimento', envio_id: 'e1', enviada_por_nome: 'Camila' })).toMatchObject({ ok: false, motivo: expect.stringMatching(/Camila/) });
+    expect(avaliarEnvio({ ...base, status: 'devolvido', setor: 'atendimento', envio_id: 'e1' })).toEqual({ ok: true, reenvio: true });
+  });
 });
 
 describe('filtros', () => {
-  const intervalo = intervaloDoPeriodo('hoje', new Date('2026-12-07T15:00:00Z'));
-  const filtros = { busca: '', convenio: '', intervalo, soDoLogin: null };
+  const filtros = FILTROS_VAZIOS;
 
-  it('pendências ficam sempre visíveis; o período só limita Recebido', () => {
-    const antiga = '2026-10-01T12:00:00Z';
+  it('filtra por clínica, quem enviou, quem recebeu e setor', () => {
     const lista = [
-      guia({ id: 'a', status: 'aguardando', data_referencia: antiga }),
-      guia({ id: 'b', status: 'devolvido', data_referencia: antiga }),
-      guia({ id: 'c', status: 'recebido', data_referencia: antiga }),
-      guia({ id: 'd', status: 'recebido' }),
+      guia({ id: 'a', clinica_nome: 'Ecomed' }),
+      guia({ id: 'b', enviada_por_nome: 'Camila', setor: 'atendimento', envio_id: 'e1' }),
+      guia({ id: 'c', status: 'recebido', conferida_por_nome: 'Raquel', setor: null }),
     ];
-    expect(filtrarSemAba(lista, filtros).map((g) => g.id)).toEqual(['a', 'b', 'd']);
+    const ids = (f: Partial<typeof filtros>) => filtrarSemAba(lista, { ...filtros, ...f }).map((g) => g.id);
+    expect(ids({ clinica: 'Ecomed' })).toEqual(['a']);
+    expect(ids({ enviadoPor: 'Camila' })).toEqual(['b']);
+    expect(ids({ enviadoPor: 'Maria' })).toEqual(['a', 'c']);
+    expect(ids({ recebidoPor: 'Raquel' })).toEqual(['c']);
+    expect(ids({ recebidoPor: NAO_CONFERIDAS })).toEqual(['a', 'b']);
+    expect(ids({ setor: 'sem' })).toEqual(['c']);
+    expect(ids({ setor: 'atendimento' })).toEqual(['b']);
   });
 
   it('busca por dígitos casa o nº; texto casa o paciente sem acento', () => {
@@ -117,13 +148,30 @@ describe('filtros', () => {
   it('convênio cai na fonte pagadora quando falta', () => {
     expect(nomeConvenio({ convenio_nome: null, fonte_pagadora_nome: 'FONTE X' })).toBe('FONTE X');
     expect(nomeConvenio({ convenio_nome: ' ', fonte_pagadora_nome: null })).toBe('Sem convênio');
-    expect(conveniosDaLista([guia({ convenio_nome: 'Unimed' }), guia({ convenio_nome: 'Amil' }), guia()])).toEqual(['Amil', 'Unimed']);
+    expect(opcoes([guia({ convenio_nome: 'Unimed' }), guia({ convenio_nome: 'Amil' }), guia()], nomeConvenio)).toEqual(['Amil', 'Unimed']);
   });
 
-  it('contadores por aba e precisam de atenção', () => {
-    const lista = [guia({ status: 'aguardando' }), guia({ status: 'devolvido' }), guia({ status: 'nao_recebido' })];
+  it('contadores por aba, por setor e precisam de atenção', () => {
+    const lista = [guia({ status: 'aguardando' }), guia({ status: 'devolvido', setor: 'atendimento' }), guia({ status: 'nao_recebido', setor: null })];
     expect(contarPorAba(lista)).toEqual({ todas: 3, aguardando: 1, recebido: 0, nao_recebido: 1, devolvido: 1 });
+    const p = placarPorSetor([...lista, guia({ status: 'recebido' })]);
+    expect(p.todos).toMatchObject({ enviadas: 4, recebidas: 1 });
+    expect(p.admissao).toMatchObject({ enviadas: 2, recebidas: 1, aguardando: 1 });
+    expect(p.atendimento).toMatchObject({ enviadas: 1, devolvidas: 1 });
+    expect(p.sem).toMatchObject({ enviadas: 1, naoRecebidas: 1 });
     expect(precisamDeAtencao(lista)).toHaveLength(2);
+  });
+
+  it('agrupa por envio bipado e, sem envio, por quem admitiu e dia', () => {
+    const grupos = agruparPorEnvio([
+      guia({ id: 'a', cod_requisicao: '0000000000002' }),
+      guia({ id: 'b', cod_requisicao: '0000000000001' }),
+      guia({ id: 'c', envio_id: 'e1', setor: 'atendimento', enviada_por_nome: 'Camila', enviada_em: '2026-12-08T12:10:00Z', data_referencia: '2026-12-08T12:10:00Z' }),
+      guia({ id: 'd', data_referencia: '2026-12-06T13:00:00Z' }),
+    ]);
+    expect(grupos.map((g) => g.titulo)).toEqual(['Envio de Camila', 'Aprovadas na admissão por Maria', 'Aprovadas na admissão por Maria']);
+    expect(grupos[0]).toMatchObject({ bipado: true, setor: 'atendimento', quando: '08/12/2026 09:10' });
+    expect(grupos[1].guias.map((g) => g.id)).toEqual(['b', 'a']);
   });
 });
 
@@ -156,8 +204,8 @@ describe('texto da tarefa no apLIS', () => {
 
 describe('exportação', () => {
   it('colunas seguem a ordem de cada tela', () => {
-    expect(colunasDaVisao('recebimento').map((c) => c.titulo).slice(0, 5)).toEqual(['Requisição', 'Paciente', 'Data de envio', 'Convênio', 'Status']);
-    expect(colunasDaVisao('consulta').map((c) => c.titulo).slice(0, 5)).toEqual(['Requisição', 'Paciente', 'Convênio', 'Admitida', 'Status no Faturamento']);
+    expect(colunasDaVisao('recebimento').map((c) => c.titulo).slice(0, 5)).toEqual(['Requisição', 'Paciente', 'Data de envio', 'Convênio', 'Clínica']);
+    expect(colunasDaVisao('consulta').map((c) => c.titulo).slice(0, 5)).toEqual(['Requisição', 'Paciente', 'Convênio', 'Clínica', 'Setor']);
   });
 
   it('exporta só as guias passadas (já filtradas)', () => {

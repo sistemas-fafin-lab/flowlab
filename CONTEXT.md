@@ -63,8 +63,15 @@ A requisição admitida no apLIS cuja fonte pagadora não é uma Fonte excluída
 _Avoid_: guia TISS (o formulário do convênio), autorização, requisição (toda guia é uma requisição, mas nem toda requisição é guia)
 
 **Conferência de guia**:
-O ato do Faturamento de registrar o status de uma Guia na tela Recebimento de guias, bipando o nº da requisição (vira Recebido) ou marcando Não recebido/Devolvido com motivo. Substitui as tarefas 34, 37/44 abertas à mão no apLIS.
+O ato do Faturamento de registrar o status de uma Guia na tela Recebimento de guias, bipando o nº da requisição (vira Recebido) ou marcando Não recebido/Devolvido com motivo. Substitui as tarefas 34, 37/44 abertas à mão no apLIS. Um Recebido só é desmarcado pelo Supervisor do Faturamento (`canSupervisionarGuias`).
 _Avoid_: protocolo, recebimento (é o Contas a Receber), baixa
+
+**Envio de guias**:
+A passagem das Guias de um setor ao Faturamento. Da Admissão, a guia entra sozinha quando o sistema de Admissão a marca como enviada ao Faturamento (`requisicao.enviada_faturamento`). Do Atendimento, só quando alguém bipa as requisições na Situação das guias e clica em Enviar (`canEnviarGuias`): cada clique é um envio (`envio_id`), e a data de envio é a do clique.
+_Avoid_: lote (é o lote de faturamento), protocolo
+
+**Setor da guia**:
+Admissão, Atendimento ou Sem setor: o setor de quem enviou. O que vem do sistema de Admissão é sempre Admissão. Nas outras entradas automáticas (backup do apLIS) é o setor de quem admitiu no apLIS (setores 2/24 do usuário), com o cargo do FlowLab como desempate; no envio bipado é sempre Atendimento. Guia nova de quem é do Atendimento não entra sozinha. A comparação apLIS × FlowLab fica na Configuração da Situação de Guias.
 
 **Fonte excluída**:
 Fonte pagadora do apLIS cujas requisições não entram na fila de Guias (`guia_fontes_excluidas`: NEXUS, Medigest, ANGELO BOZA e MATER CLINICA). Toda outra fonte entra, inclusive as cadastradas depois; requisição sem fonte fica de fora. A bipagem também recusa uma requisição de fonte excluída.

@@ -11,6 +11,7 @@ import type { OrigemGuia } from '../../../src/modules/guias/utils/dominio.js';
 import { describeError } from '../errors.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 import { bancoAdmissaoConfigurado, inicioDaLeitura, lerAdmissoes, type LeituraAdmissao } from './bancoAdmissao.js';
+import { completarClinicas } from './clinicas.js';
 import { lerBackupAplis, SOBREPOSICAO_DIAS, type LeituraBackup } from './backupAplis.js';
 import { registrarAdmissoes, type AdmissaoLida, type ResumoRegistro } from './registrarAdmissoes.js';
 
@@ -39,6 +40,18 @@ export interface DependenciasSincronizacao {
   lerAdmissoes(desde: Date, ate: Date): Promise<LeituraAdmissao>;
   lerBackup(desde: Date, ate: Date): Promise<LeituraBackup>;
   registrar(admissoes: AdmissaoLida[], origem: OrigemGuia): Promise<ResumoRegistro>;
+  /** Preenche a Clínica das guias sem nome (backup do apLIS); devolve quantas preencheu. */
+  completarClinicas?(): Promise<number>;
+}
+
+/** Falha aqui não derruba a leitura: a próxima tenta de novo. */
+async function completarSemFalhar(deps: DependenciasSincronizacao): Promise<void> {
+  if (!deps.completarClinicas || !deps.configurado('aplis')) return;
+  try {
+    await deps.completarClinicas();
+  } catch (e) {
+    console.error('[guias/completarClinicas]', describeError(e));
+  }
 }
 
 const vazio = (fonte: Fonte, status: ResumoSincronizacao['status'], erro?: string): ResumoSincronizacao => ({
@@ -76,7 +89,7 @@ export async function sincronizarAdmissao(
 
   const agora = deps.agora();
   const ate = opcoes.ate ?? agora;
-  const desde = opcoes.desde ?? inicioDaLeitura(reserva.marcaDagua, new Date(agora.getTime() - PRIMEIRA_LEITURA_MS));
+  const desde = opcoes.desde ?? inicioDaLeitura(reserva.marcaDagua, new Date(agora.getTime() - PRIMEIRA_LEITURA_MS), agora);
   const log = await deps.abrirLog('admissao', opcoes.disparo, opcoes.usuarioId ?? null, desde, ate);
   let resumo: ResumoSincronizacao;
   try {
@@ -84,6 +97,7 @@ export async function sincronizarAdmissao(
     const registro = await deps.registrar(leitura.admissoes, 'admissao');
     await deps.concluir('admissao', leitura.novaMarca);
     resumo = { fonte: 'admissao', status: 'ok', ...registro, truncado: leitura.truncado };
+    await completarSemFalhar(deps);
   } catch (e) {
     console.error('[guias/sincronizarAdmissao]', describeError(e));
     resumo = vazio('admissao', 'erro', 'Não foi possível ler o banco do sistema de Admissão.');
@@ -113,6 +127,7 @@ export async function reconciliarBackup(
     const ext = await deps.registrar(leitura.pedidosExternos, 'pedido_externo');
     await deps.concluir('aplis', leitura.dadoAte);
     resumo = { fonte: 'aplis', status: 'ok', ...somar(adm, ext) };
+    await completarSemFalhar(deps);
   } catch (e) {
     console.error('[guias/reconciliarBackup]', describeError(e));
     resumo = vazio('aplis', 'erro', 'Não foi possível ler o backup do apLIS.');
@@ -171,5 +186,6 @@ export function dependenciasPadrao(cliente: SupabaseClient = getSupabaseAdminCli
     lerAdmissoes,
     lerBackup: lerBackupAplis,
     registrar: (admissoes, origem) => registrarAdmissoes(admissoes, origem),
+    completarClinicas: () => completarClinicas(cliente),
   };
 }

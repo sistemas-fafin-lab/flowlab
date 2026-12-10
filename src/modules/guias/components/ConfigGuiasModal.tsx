@@ -2,15 +2,17 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { supabase } from '../../../lib/supabase';
-import { importarGuias } from '../hooks/api';
+import { compararSetores, importarGuias, type ComparacaoSetor } from '../hooks/api';
+import { ROTULO_SETOR, type SetorGuia } from '../utils/dominio';
 import type { FonteExcluida, MotivoSugerido } from '../types';
 import { BOTAO_SEC, CAMPO, CARD } from './compartilhados';
 
 // Configuração da Situação de Guias (canGerenciarGuias; RLS de guia_fontes_excluidas e
 // guia_motivos_sugeridos): quais fontes pagadoras ficam fora da fila, as sugestões de motivo e o
-// reprocessamento manual de um período (guias-importar).
+// reprocessamento manual de um período (guias-importar). "Setores dos usuários" compara o setor
+// no apLIS com o cargo no FlowLab (guias-setores-usuarios), que decide o setor das guias.
 
-type Aba = 'fontes' | 'motivos' | 'importar';
+type Aba = 'fontes' | 'motivos' | 'importar' | 'setores';
 
 const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
   const [aba, setAba] = useState<Aba>('fontes');
@@ -39,6 +41,7 @@ const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
               ['fontes', 'Fontes excluídas'],
               ['motivos', 'Motivos sugeridos'],
               ['importar', 'Importar período'],
+              ['setores', 'Setores dos usuários'],
             ] as const
           ).map(([id, rotulo]) => (
             <button
@@ -57,6 +60,7 @@ const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
           {aba === 'fontes' && <Fontes />}
           {aba === 'motivos' && <Motivos />}
           {aba === 'importar' && <Importar />}
+          {aba === 'setores' && <Setores />}
         </div>
       </div>
     </div>
@@ -259,3 +263,56 @@ const Importar: React.FC = () => {
 };
 
 export default ConfigGuiasModal;
+
+const rotulo = (s: SetorGuia | null) => (s ? ROTULO_SETOR[s] : '—');
+
+/** Setor no apLIS × cargo no FlowLab de quem admite guias; o que vale e onde os dois não batem. */
+const Setores: React.FC = () => {
+  const [dados, setDados] = useState<{ usuarios: ComparacaoSetor[]; aplisDisponivel: boolean } | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => {
+    compararSetores().then(setDados, (e: unknown) => setErro(e instanceof Error ? e.message : 'Não foi possível carregar.'));
+  }, []);
+  if (erro) return <p className="text-sm text-red-600">{erro}</p>;
+  if (!dados) return <Loader2 className="mx-auto my-8 h-6 w-6 animate-spin text-gray-400" />;
+  const divergentes = dados.usuarios.filter((u) => u.diverge).length;
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-gray-600 dark:text-gray-400">
+        O setor da guia é o de quem a admitiu: vale o setor no apLIS (2 Admissão, 24 Atendimento); com os dois ou nenhum, o cargo no FlowLab. Guias de quem é do
+        Atendimento só entram quando o Atendimento bipa o envio. Ajuste o cadastro onde os dois não batem.
+      </p>
+      {!dados.aplisDisponivel && <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">O backup do apLIS não respondeu: só o cargo do FlowLab aparece.</p>}
+      {divergentes > 0 && <p className="font-semibold text-amber-700">{divergentes} {divergentes === 1 ? 'usuário com setores que não batem' : 'usuários com setores que não batem'}</p>}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[620px] text-left text-xs">
+          <thead className="text-gray-500">
+            <tr>
+              <th className="py-1.5 pr-2">Usuário (FlowLab · cargo)</th>
+              <th className="py-1.5 pr-2">apLIS (login · setores)</th>
+              <th className="py-1.5 pr-2">Setor das guias</th>
+            </tr>
+          </thead>
+          <tbody>
+            {dados.usuarios.map((u) => (
+              <tr key={u.login} className={`border-t border-gray-100 dark:border-gray-700 ${u.diverge ? 'bg-amber-50 dark:bg-amber-900/20' : ''}`}>
+                <td className="py-1.5 pr-2">
+                  {u.nomeFlow ?? <span className="text-gray-400">sem usuário vinculado</span>}
+                  {u.cargoFlow && <span className="block text-gray-500">{u.cargoFlow} → {rotulo(u.setorFlow)}</span>}
+                </td>
+                <td className="py-1.5 pr-2">
+                  {u.nomeAplis ?? u.login} <span className="text-gray-500">· {u.login}</span>
+                  <span className="block text-gray-500">{u.setoresAplis.length ? u.setoresAplis.join(', ') : 'sem setor'} → {rotulo(u.setorAplis)}</span>
+                </td>
+                <td className="py-1.5 pr-2 font-semibold">
+                  {rotulo(u.setor)}
+                  {u.diverge && <span className="block font-normal text-amber-700">não bate</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};

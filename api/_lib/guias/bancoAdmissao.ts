@@ -9,7 +9,9 @@
 // role. Env: ADMISSAO_DB_URL.
 //
 // Leitura incremental por `salva_em` (marca d'água), com sobreposição de 10 min: a mesma
-// requisição pode voltar e a gravação é idempotente.
+// requisição pode voltar e a gravação é idempotente. A view só traz o que a Admissão confirmou
+// como enviado ao Faturamento (`requisicao.enviada_faturamento`, booleano, sem data): como a
+// confirmação pode vir depois do `salva_em`, cada leitura relê também os últimos 3 dias.
 
 import pg from 'pg';
 import type { AdmissaoLida } from './registrarAdmissoes.js';
@@ -17,6 +19,8 @@ import type { AdmissaoLida } from './registrarAdmissoes.js';
 const CONEXAO_MS = 8_000;
 const CONSULTA_MS = 15_000;
 export const SOBREPOSICAO_MS = 10 * 60 * 1000;
+/** Confirmação de envio feita até 3 dias depois do cadastro ainda é lida. */
+export const JANELA_CONFIRMACAO_MS = 3 * 24 * 60 * 60 * 1000;
 export const MAX_LINHAS = 5_000;
 
 export function bancoAdmissaoConfigurado(): boolean {
@@ -54,7 +58,7 @@ export interface AdmissaoDoBanco extends AdmissaoLida {
 
 const SQL = `
   SELECT cod_requisicao, admitida_em, salva_em, admitida_por_nome, admitida_por_login_aplis,
-         paciente_nome, id_fonte_pagadora, fonte_pagadora, id_convenio, convenio_nome
+         paciente_nome, id_fonte_pagadora, fonte_pagadora, id_convenio, convenio_nome, id_local_origem
     FROM flowlab.guias_admitidas
    WHERE salva_em > $1 AND salva_em <= $2
    ORDER BY salva_em
@@ -94,15 +98,17 @@ export function mapearLinhaAdmissao(linha: Record<string, unknown>): AdmissaoDoB
     admitidaEm: iso(linha.admitida_em) ?? salvaEm,
     admitidaPorLogin: texto(linha.admitida_por_login_aplis),
     admitidaPorNome: texto(linha.admitida_por_nome),
+    clinicaId: inteiro(linha.id_local_origem) || null,
     salvaEm,
   };
 }
 
-/** Início da leitura: a marca d'água menos a sobreposição. */
-export function inicioDaLeitura(marcaDagua: string | null, padrao: Date): Date {
+/** Início da leitura: a marca d'água menos a sobreposição, e no máximo 3 dias atrás (confirmações tardias). */
+export function inicioDaLeitura(marcaDagua: string | null, padrao: Date, agora: Date = new Date()): Date {
   if (!marcaDagua) return padrao;
   const t = Date.parse(marcaDagua);
-  return Number.isNaN(t) ? padrao : new Date(t - SOBREPOSICAO_MS);
+  if (Number.isNaN(t)) return padrao;
+  return new Date(Math.min(t - SOBREPOSICAO_MS, agora.getTime() - JANELA_CONFIRMACAO_MS));
 }
 
 export interface LeituraAdmissao {

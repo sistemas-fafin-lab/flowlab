@@ -72,7 +72,7 @@ describe('erroDaRpc', () => {
 describe('fichaDosDados (dadosRequisicao)', () => {
   it('lê fonte, convênio e paciente da ficha ao vivo', () => {
     expect(
-      fichaDosDados('0085012345678', { IdRequisicao: '9', CodRequisicao: '0085012345678', NomPaciente: 'Fulano', IdFontePagadora: '1009', NomFontePagadora: 'CASSI', IdConvenio: 3, NomConvenio: '' }),
-    ).toEqual({ idRequisicao: 9, codRequisicao: '0085012345678', paciente: 'Fulano', idFontePagadora: 1009, fontePagadora: 'CASSI', idConvenio: 3, convenio: null });
+      fichaDosDados('0085012345678', { IdRequisicao: '9', CodRequisicao: '0085012345678', NomPaciente: 'Fulano', IdFontePagadora: '1009', NomFontePagadora: 'CASSI', IdConvenio: 3, NomConvenio: '', IdLocalOrigem: '412', NomLocalOrigem: 'CLAFS' }),
+    ).toEqual({ idRequisicao: 9, codRequisicao: '0085012345678', paciente: 'Fulano', idFontePagadora: 1009, fontePagadora: 'CASSI', idConvenio: 3, convenio: null, clinicaId: 412, clinica: 'CLAFS' });
   });
 });

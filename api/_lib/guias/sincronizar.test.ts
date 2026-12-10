@@ -33,7 +33,7 @@ describe('sincronizarAdmissao', () => {
     const d = deps();
     const r = await sincronizarAdmissao({ disparo: 'rotina' }, d);
     expect(d.reservar).toHaveBeenCalledWith('admissao', 0);
-    expect(d.lerAdmissoes).toHaveBeenCalledWith(new Date('2026-12-07T13:50:00.000Z'), AGORA);
+    expect(d.lerAdmissoes).toHaveBeenCalledWith(new Date('2026-12-04T15:00:00.000Z'), AGORA);
     expect(d.concluir).toHaveBeenCalledWith('admissao', '2026-12-07T14:58:00.000Z');
     expect(r.status).toBe('ok');
     expect(d.logs).toHaveLength(1);

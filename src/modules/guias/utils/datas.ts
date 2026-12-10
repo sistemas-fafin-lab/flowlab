@@ -75,48 +75,51 @@ export function formatarHora(iso: string | Date | null | undefined): string {
   return `${dois(p.hora)}:${dois(p.minuto)}`;
 }
 
-/** Período das telas: Hoje, Últimos 7 dias, Este mês ou um mês específico ('2026-10'). */
-export type Periodo = 'hoje' | '7dias' | 'mes' | `mes:${string}`;
-
 export interface Intervalo {
-  inicio: Date;
-  /** Exclusivo. */
-  fim: Date;
+  /** null = sem limite. */
+  inicio: Date | null;
+  /** Exclusivo; null = sem limite. */
+  fim: Date | null;
 }
 
-/** Início (inclusivo) e fim (exclusivo) do período, em instantes UTC, contados no relógio de Brasília. */
-export function intervaloDoPeriodo(periodo: Periodo, agora: Date = new Date()): Intervalo {
+const isoDia = (ano: number, mes: number, dia: number) => {
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  return `${d.getUTCFullYear()}-${dois(d.getUTCMonth() + 1)}-${dois(d.getUTCDate())}`;
+};
+
+/** 'AAAA-MM-DD' de hoje (+ `n` dias) no relógio de Brasília. */
+export function diaLab(n = 0, agora: Date = new Date()): string {
   const p = partes(agora);
-  const amanha = meiaNoiteLab(p.ano, p.mes, p.dia + 1);
-  if (periodo === 'hoje') return { inicio: meiaNoiteLab(p.ano, p.mes, p.dia), fim: amanha };
-  if (periodo === '7dias') return { inicio: meiaNoiteLab(p.ano, p.mes, p.dia - 6), fim: amanha };
-  if (periodo === 'mes') return { inicio: meiaNoiteLab(p.ano, p.mes, 1), fim: meiaNoiteLab(p.ano, p.mes + 1, 1) };
-  const m = /^mes:(\d{4})-(\d{2})$/.exec(periodo);
-  if (!m) throw new Error(`Período inválido: ${periodo}`);
-  const ano = Number(m[1]);
-  const mes = Number(m[2]);
-  return { inicio: meiaNoiteLab(ano, mes, 1), fim: meiaNoiteLab(ano, mes + 1, 1) };
+  return isoDia(p.ano, p.mes, p.dia + n);
 }
 
-const NOMES_MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-
-/** Meses anteriores ao atual, do mais recente ao mais antigo, para o seletor ("outubro/2026"). */
-export function mesesAnteriores(quantidade: number, agora: Date = new Date()): { valor: Periodo; rotulo: string }[] {
-  const p = partes(agora);
-  const lista: { valor: Periodo; rotulo: string }[] = [];
-  for (let i = 1; i <= quantidade; i += 1) {
-    const d = new Date(Date.UTC(p.ano, p.mes - 1 - i, 1));
-    const ano = d.getUTCFullYear();
-    const mes = d.getUTCMonth() + 1;
-    lista.push({ valor: `mes:${ano}-${dois(mes)}`, rotulo: `${NOMES_MES[mes - 1]}/${ano}` });
-  }
-  return lista;
+/** De/Até ('AAAA-MM-DD', '' = sem limite) → instantes: da meia-noite do "De" à do dia seguinte ao "Até". */
+export function intervaloDeDias(de: string, ate: string): Intervalo {
+  const meia = (iso: string, mais: number) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    return m ? meiaNoiteLab(Number(m[1]), Number(m[2]), Number(m[3]) + mais) : null;
+  };
+  return { inicio: meia(de, 0), fim: meia(ate, 1) };
 }
 
-export function rotuloPeriodo(periodo: Periodo): string {
-  if (periodo === 'hoje') return 'Hoje';
-  if (periodo === '7dias') return 'Últimos 7 dias';
-  if (periodo === 'mes') return 'Este mês';
-  const m = /^mes:(\d{4})-(\d{2})$/.exec(periodo);
-  return m ? `${NOMES_MES[Number(m[2]) - 1]}/${m[1]}` : periodo;
+/** Atalhos dos filtros de data (protótipo .design-sync/ProtocoloGuias_Fat.html). */
+export function atalhosDeData(agora: Date = new Date()): { rotulo: string; de: string; ate: string }[] {
+  const hoje = diaLab(0, agora);
+  return [
+    { rotulo: 'Qualquer data', de: '', ate: '' },
+    { rotulo: 'Hoje', de: hoje, ate: hoje },
+    { rotulo: 'Ontem', de: diaLab(-1, agora), ate: diaLab(-1, agora) },
+    { rotulo: 'Últimos 7 dias', de: diaLab(-6, agora), ate: hoje },
+    { rotulo: 'Este mês', de: `${hoje.slice(0, 8)}01`, ate: hoje },
+  ];
+}
+
+const curta = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/** "Qualquer data", "Em 03/12", "De 01/12 a 03/12", "A partir de 01/12", "Até 03/12". */
+export function resumoDias(de: string, ate: string): string {
+  if (de && ate) return de === ate ? `Em ${curta(de)}` : `De ${curta(de)} a ${curta(ate)}`;
+  if (de) return `A partir de ${curta(de)}`;
+  if (ate) return `Até ${curta(ate)}`;
+  return 'Qualquer data';
 }

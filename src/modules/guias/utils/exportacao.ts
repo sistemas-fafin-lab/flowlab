@@ -4,8 +4,8 @@
 
 import type { EventoGuia, Guia } from '../types';
 import { formatarDataHora } from './datas';
-import { ROTULO_ORIGEM, ROTULO_STATUS, ROTULO_TAREFA, type StatusGuia } from './dominio';
-import { nomeConvenio } from './filtros';
+import { ROTULO_ORIGEM, ROTULO_SETOR, ROTULO_STATUS, ROTULO_TAREFA, type StatusGuia } from './dominio';
+import { chaveSetor, enviadoPor, nomeClinica, nomeConvenio } from './filtros';
 
 export type Visao = 'recebimento' | 'consulta';
 
@@ -14,7 +14,7 @@ export interface Coluna {
   valor(g: Guia): string;
 }
 
-const admissao = (g: Guia) => [formatarDataHora(g.admitida_em), g.admitida_por_nome ? `por ${g.admitida_por_nome}` : ''].filter(Boolean).join(' ');
+const envio = (g: Guia) => `${formatarDataHora(g.data_referencia)} por ${enviadoPor(g)}`;
 const conferencia = (g: Guia) => [formatarDataHora(g.conferida_em), g.conferida_por_nome ?? ''].filter(Boolean).join(' · ');
 
 /** As colunas visíveis de cada tela, na mesma ordem. */
@@ -23,8 +23,12 @@ export function colunasDaVisao(visao: Visao): Coluna[] {
     { titulo: 'Requisição', valor: (g) => g.cod_requisicao },
     { titulo: 'Paciente', valor: (g) => g.paciente_nome ?? '' },
   ];
-  const envio: Coluna = { titulo: visao === 'recebimento' ? 'Data de envio' : 'Admitida', valor: admissao };
-  const convenio: Coluna = { titulo: 'Convênio', valor: (g) => nomeConvenio(g) };
+  const dataEnvio: Coluna = { titulo: 'Data de envio', valor: envio };
+  const convenio: Coluna[] = [
+    { titulo: 'Convênio', valor: (g) => nomeConvenio(g) },
+    { titulo: 'Clínica', valor: (g) => nomeClinica(g) },
+    { titulo: 'Setor', valor: (g) => ROTULO_SETOR[chaveSetor(g)] },
+  ];
   const resto: Coluna[] = [
     { titulo: visao === 'recebimento' ? 'Status' : 'Status no Faturamento', valor: (g) => ROTULO_STATUS[g.status] },
     { titulo: 'Conferência', valor: conferencia },
@@ -32,7 +36,7 @@ export function colunasDaVisao(visao: Visao): Coluna[] {
     { titulo: 'Tarefa no apLIS', valor: (g) => [ROTULO_TAREFA[g.tarefa_situacao], g.tarefa_cod_aplis ?? ''].filter(Boolean).join(' ') },
     { titulo: 'Origem', valor: (g) => ROTULO_ORIGEM[g.origem] },
   ];
-  return visao === 'recebimento' ? [...base, envio, convenio, ...resto] : [...base, convenio, envio, ...resto];
+  return visao === 'recebimento' ? [...base, dataEnvio, ...convenio, ...resto] : [...base, ...convenio, dataEnvio, ...resto];
 }
 
 export function tabelaGuias(guias: Guia[], colunas: Coluna[]): string[][] {
@@ -41,6 +45,8 @@ export function tabelaGuias(guias: Guia[], colunas: Coluna[]): string[][] {
 
 const ROTULO_EVENTO: Record<string, string> = {
   entrada: 'Entrou na fila',
+  envio: 'Enviada pelo Atendimento',
+  reenvio: 'Reenviada pelo Atendimento',
   readmissao: 'Readmissão',
   complemento: 'Dados da admissão completados',
   status: 'Mudança de status',

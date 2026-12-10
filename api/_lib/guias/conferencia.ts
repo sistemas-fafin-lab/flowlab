@@ -43,6 +43,11 @@ export interface GuiaLinha {
   conferida_por_nome: string | null;
   tarefa_situacao: string;
   tarefa_cod_aplis: string | null;
+  clinica_nome: string | null;
+  setor: 'admissao' | 'atendimento' | null;
+  envio_id: string | null;
+  enviada_em: string | null;
+  enviada_por_nome: string | null;
 }
 
 /** Erro com status HTTP, para o handler devolver direto. */
@@ -75,13 +80,15 @@ export interface FichaAplis {
   fontePagadora: string | null;
   idConvenio: number | null;
   convenio: string | null;
+  clinicaId: number | null;
+  clinica: string | null;
 }
 
 export function dependenciasPadrao(cliente: SupabaseClient = getSupabaseAdminClient()): DependenciasConferencia {
   return { cliente, tarefas: dependenciasTarefasPadrao(cliente), fichaAoVivo };
 }
 
-const COLUNAS = 'id, cod_requisicao, paciente_nome, id_fonte_pagadora, convenio_nome, fonte_pagadora_nome, admitida_em, admitida_por_login, admitida_por_nome, status, motivo, conferida_em, conferida_por_nome, tarefa_situacao, tarefa_cod_aplis';
+export const COLUNAS = 'id, cod_requisicao, paciente_nome, id_fonte_pagadora, convenio_nome, fonte_pagadora_nome, admitida_em, admitida_por_login, admitida_por_nome, status, motivo, conferida_em, conferida_por_nome, tarefa_situacao, tarefa_cod_aplis, clinica_nome, setor, envio_id, enviada_em, enviada_por_nome';
 
 async function lerGuia(cliente: SupabaseClient, filtro: { id?: string; cod?: string }): Promise<GuiaLinha | null> {
   let q = cliente.from('guias').select(COLUNAS);
@@ -212,8 +219,8 @@ export type ResultadoBipagem =
   | { tipo: 'nao_elegivel'; mensagem: string }
   | { tipo: 'aplis_indisponivel'; mensagem: string };
 
-const resumoGuia = (g: { cod_requisicao: string; paciente_nome: string | null; convenio_nome: string | null; fonte_pagadora_nome?: string | null }) =>
-  [g.cod_requisicao, g.paciente_nome, g.convenio_nome ?? g.fonte_pagadora_nome].filter(Boolean).join(' · ');
+const resumoGuia = (g: { cod_requisicao: string; paciente_nome: string | null; convenio_nome: string | null; fonte_pagadora_nome?: string | null; clinica_nome?: string | null }) =>
+  [g.cod_requisicao, g.paciente_nome, g.convenio_nome ?? g.fonte_pagadora_nome, g.clinica_nome].filter(Boolean).join(' · ');
 
 function mensagemRecebida(guia: GuiaLinha, anterior: StatusGuia, incluida: boolean, tarefa: ResultadoTarefa | null): string {
   let m = `${resumoGuia(guia)}: marcada como Recebido.`;
@@ -259,6 +266,8 @@ export async function bipar(
         admitidaEm: null,
         admitidaPorLogin: null,
         admitidaPorNome: null,
+        clinicaId: ficha.clinicaId,
+        clinicaNome: ficha.clinica,
       }],
       'bipagem',
       dependenciasRegistro(deps.cliente),
@@ -369,13 +378,26 @@ export function destinoGravado(v: unknown): DestinoTarefa | null {
   return null;
 }
 
+async function lerFicha(s: SessaoAplisSite, codRequisicao: string): Promise<FichaAplis> {
+  const resp = await s.post('/areas/admissao/admissao-ajax.php', 'dadosRequisicao', { codBarra: codRequisicao, pesqID: '' });
+  const corpo = (await resp.json().catch(() => null)) as { sucesso?: boolean; msg?: string; dados?: Record<string, unknown> } | null;
+  if (!corpo?.sucesso || !corpo.dados) throw new Error(`dadosRequisicao: ${String(corpo?.msg ?? 'sem dados').slice(0, 200)}`);
+  return fichaDosDados(codRequisicao, corpo.dados);
+}
+
 /** admissao-ajax?f=dadosRequisicao com a conta de serviço do site (só leitura). */
 export async function fichaAoVivo(codRequisicao: string): Promise<FichaAplis> {
+  return SessaoAplisSite.com((s) => lerFicha(s, codRequisicao));
+}
+
+/** Várias fichas numa sessão só; a que falhar volta como Error (as outras seguem). */
+export async function fichasAoVivo(cods: string[]): Promise<Map<string, FichaAplis | Error>> {
   return SessaoAplisSite.com(async (s) => {
-    const resp = await s.post('/areas/admissao/admissao-ajax.php', 'dadosRequisicao', { codBarra: codRequisicao, pesqID: '' });
-    const corpo = (await resp.json().catch(() => null)) as { sucesso?: boolean; msg?: string; dados?: Record<string, unknown> } | null;
-    if (!corpo?.sucesso || !corpo.dados) throw new Error(`dadosRequisicao: ${String(corpo?.msg ?? 'sem dados').slice(0, 200)}`);
-    return fichaDosDados(codRequisicao, corpo.dados);
+    const saida = new Map<string, FichaAplis | Error>();
+    for (const cod of cods) {
+      saida.set(cod, await lerFicha(s, cod).catch((e: unknown) => (e instanceof Error ? e : new Error(String(e)))));
+    }
+    return saida;
   });
 }
 
@@ -390,5 +412,7 @@ export function fichaDosDados(codRequisicao: string, d: Record<string, unknown>)
     fontePagadora: t(d.NomFontePagadora),
     idConvenio: n(d.IdConvenio),
     convenio: t(d.NomConvenio),
+    clinicaId: n(d.IdLocalOrigem) || null,
+    clinica: t(d.NomLocalOrigem),
   };
 }

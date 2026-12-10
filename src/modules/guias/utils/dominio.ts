@@ -94,15 +94,81 @@ export function semAcento(texto: string | null | undefined): string {
 }
 
 /**
- * A guia pode mudar de `atual` para `novo`? Espelha a RPC guia_marcar_status: com tarefa criada,
- * pendente ou incerta no apLIS, só sai para Recebido. Devolve o motivo da recusa, ou null.
+ * O que o leitor (ou a pessoa) digitou no campo de bipe. Leitores mandam os 13 dígitos com ou
+ * sem Enter, às vezes com espaço ou símbolo em volta: só dígitos e separadores viram código;
+ * com letra é busca por nome.
+ */
+export type LeituraBipe =
+  | { tipo: 'codigo'; cod: string }
+  | { tipo: 'digitos'; digitos: string }
+  | { tipo: 'texto' };
+
+export function lerBipe(texto: string): LeituraBipe {
+  const t = texto.trim();
+  if (!t || /[a-zA-ZÀ-ÿ]/.test(t)) return { tipo: 'texto' };
+  const digitos = t.replace(/\D/g, '');
+  return digitos.length === 13 ? { tipo: 'codigo', cod: digitos } : { tipo: 'digitos', digitos };
+}
+
+/** Setor de quem enviou a guia; null = sem setor. */
+export type SetorGuia = 'admissao' | 'atendimento';
+
+export const ROTULO_SETOR: Record<SetorGuia | 'sem', string> = {
+  admissao: 'Admissão',
+  atendimento: 'Atendimento',
+  sem: 'Sem setor',
+};
+
+/**
+ * Setor de um usuário: o do apLIS (setores 2 = Admissão, 24 = Atendimento) manda; com os dois ou
+ * nenhum, o cargo do FlowLab desempata; sem nada, null.
+ */
+export function setorDoUsuario(codSetoresAplis: number[], cargoFlow: string | null | undefined): SetorGuia | null {
+  const adm = codSetoresAplis.includes(SETORES_DESTINO.admissao.codSetor);
+  const atd = codSetoresAplis.includes(SETORES_DESTINO.atendimento.codSetor);
+  if (adm !== atd) return adm ? 'admissao' : 'atendimento';
+  return setorDoCargo(cargoFlow);
+}
+
+export function setorDoCargo(cargoFlow: string | null | undefined): SetorGuia | null {
+  const c = semAcento(cargoFlow);
+  if (c.includes('atendimento')) return 'atendimento';
+  if (c.includes('admissao')) return 'admissao';
+  return null;
+}
+
+/**
+ * A requisição pode entrar num envio do Atendimento? Espelha a RPC guia_registrar_envio.
+ * `guia` null = ainda não está na fila (entra nova, com a ficha do apLIS).
+ */
+export function avaliarEnvio(
+  guia: { status: StatusGuia; setor: SetorGuia | null; envio_id: string | null; enviada_por_nome: string | null } | null,
+): { ok: true; reenvio: boolean } | { ok: false; motivo: string } {
+  if (!guia) return { ok: true, reenvio: false };
+  const ocorrencia = ehOcorrencia(guia.status);
+  if (guia.envio_id) {
+    return ocorrencia
+      ? { ok: true, reenvio: true }
+      : { ok: false, motivo: `Já foi enviada por ${guia.enviada_por_nome ?? 'Atendimento'} (${ROTULO_STATUS[guia.status]}).` };
+  }
+  if (guia.status === 'recebido') return { ok: false, motivo: 'O Faturamento já recebeu esta guia.' };
+  if (guia.setor === 'admissao') return { ok: false, motivo: 'Já foi enviada sozinha quando a Admissão aprovou: não precisa bipar.' };
+  return { ok: true, reenvio: ocorrencia };
+}
+
+/**
+ * A guia pode mudar de `atual` para `novo`? Espelha a RPC guia_marcar_status: Recebido só é
+ * desmarcado pelo supervisor do Faturamento; com tarefa criada, pendente ou incerta no apLIS, só
+ * sai para Recebido. Devolve o motivo da recusa, ou null.
  */
 export function motivoTransicaoInvalida(
   atual: StatusGuia,
   novo: StatusGuia,
   tarefa: SituacaoTarefa,
+  supervisor = false,
 ): string | null {
   if (atual === novo) return `A guia já está como ${ROTULO_STATUS[atual]}.`;
+  if (atual === 'recebido' && !supervisor) return 'Guia já recebida: só o supervisor do Faturamento pode desmarcar.';
   if ((tarefa === 'criada' || tarefa === 'pendente' || tarefa === 'incerta') && novo !== 'recebido') {
     return `Esta guia tem tarefa no apLIS: ela só sai de ${ROTULO_STATUS[atual]} ao ser recebida.`;
   }
