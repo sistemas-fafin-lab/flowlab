@@ -116,11 +116,12 @@ const PendenciasParticulares: React.FC<Props> = ({ podeEditar }) => {
 
       <div>
         <p className="text-xs text-gray-500 dark:text-gray-400">
-          Requisições particulares sem nota fiscal/RPS emitida
+          Requisições particulares sem NF-e emitida (RPS rejeitado pela prefeitura conta como sem nota)
           {meta?.limite ? <>, solicitadas até {formatData(meta.limite)}</> : null} — dados até ontem
           (D-1), porque o apLIS chega com cerca de um dia de atraso. Inclui as que nunca chegaram a
           entrar num lote do apLIS e deixa de fora exame cancelado, amostra devolvida, aguardando
-          devolução/retirada e material descartado.{' '}
+          devolução/retirada e material descartado. "Requisição para pagamento no particular" entra na
+          lista.{' '}
           {incluirSemNf
             ? 'As requisições de clínicas sem NF estão incluídas na lista e no total.'
             : 'As requisições de clínicas sem NF ficam de fora da lista e do total.'}

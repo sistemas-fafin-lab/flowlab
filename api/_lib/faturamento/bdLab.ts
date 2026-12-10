@@ -40,6 +40,7 @@ import type { EnvioMensalConvenio } from '../../../src/modules/faturamento/utils
 import type { LinhaSlaRequisicao } from '../../../src/modules/faturamento/utils/slaFaturamento.js';
 import {
   EVENTOS_NAO_COBRAVEIS,
+  EVENTOS_NAO_COBRAVEIS_PARTICULAR,
   ID_FONTE_PAGADORA_CORTESIA,
   ID_FONTE_PAGADORA_PARTICULAR,
   STATUS_LOTE_NAO_FATURADO,
@@ -2355,13 +2356,23 @@ async function limiteEAteEfetivoHoje(
 // pelo convênio, que ainda pode ser corrigida e reenviada.
 // A lista fica em regrasCobranca.ts, compartilhada com a conversão da aba Comparativos.
 
-function sqlEventoCobravel(alias: string): string {
-  return `(${alias}.CodEvento IS NULL OR ${alias}.CodEvento NOT IN (${EVENTOS_NAO_COBRAVEIS.join(', ')}))`;
+function sqlEventoCobravel(alias: string, eventos: number[] = EVENTOS_NAO_COBRAVEIS): string {
+  return `(${alias}.CodEvento IS NULL OR ${alias}.CodEvento NOT IN (${eventos.join(', ')}))`;
 }
 
 const SQL_EVENTO_COBRAVEL = sqlEventoCobravel('r');
 
 const SQL_EVENTO_NAO_COBRAVEL = `r.CodEvento IN (${EVENTOS_NAO_COBRAVEIS.join(', ')})`;
+
+// Na lista de Particulares o 1040 ("Requisição para pagamento no particular") é
+// COBRÁVEL: o corte dele foi pensado para o convênio (a guia não vai para o lote
+// do convênio porque o paciente paga), mas com fonte pagadora 1102 é exatamente a
+// requisição que precisa de NF. Conferido com a planilha do faturamento
+// (10/12/2026): 7 das 10 particulares sem NF de novembro estavam no 1040 e caíam
+// no resumo `naoFaturaveis` em vez da lista.
+const SQL_EVENTO_COBRAVEL_PARTICULAR = sqlEventoCobravel('r', EVENTOS_NAO_COBRAVEIS_PARTICULAR);
+
+const SQL_EVENTO_NAO_COBRAVEL_PARTICULAR = `r.CodEvento IN (${EVENTOS_NAO_COBRAVEIS_PARTICULAR.join(', ')})`;
 
 // Lote cujas requisições são TODAS não faturáveis não é pendência — só aparece no
 // resumo `naoFaturaveis`. Lote sem requisição nenhuma continua (é o comportamento
@@ -2871,11 +2882,16 @@ function chaveParticularesPendentes(params: ListarParticularesPendentesParams): 
 // out/2026). O histórico antigo (2020–2025) sem RPS também volta, por decisão
 // do usuário.
 //
-// O `NOT EXISTS` procura o RPS/NFe da própria requisição —
-// `rps.DataCancelamento IS NULL` porque um RPS cancelado não é "já cobrado".
+// O `NOT EXISTS` procura a NF-e da própria requisição —
+// `rps.DataCancelamento IS NULL` porque um RPS cancelado não é "já cobrado", e
+// `rps.NFeNumero IS NOT NULL` porque RPS sem número de NF-e é nota que a
+// prefeitura rejeitou (ex. E232, PNFe0006) ou que ainda não foi processada: o
+// faturamento precisa reemitir. Até 10/12/2026 bastava existir o RPS, o que
+// escondia esses casos (planilha do faturamento, nov/2026: requisições
+// 0040002952006 e 0040002956004). No banco, `NFeNumero` nunca vem vazio nem '0'.
 //
 // Não há exigência de laudo liberado (issue 19), só o corte dos status
-// não faturáveis (`EVENTOS_NAO_COBRAVEIS`), aplicado em `listarParticularesPendentes`.
+// não faturáveis (`EVENTOS_NAO_COBRAVEIS_PARTICULAR`: todos menos o 1040), aplicado em `listarParticularesPendentes`.
 //
 // Dividida em base + corte de status para o resumo `naoFaturaveis` contar as
 // requisições não faturáveis com o MESMO recorte da lista.
@@ -2889,6 +2905,7 @@ const SQL_PARTICULARES_BASE_WHERE = `
   AND NOT EXISTS (
     SELECT 1 FROM fatrpsrequisicao frr JOIN fatrps rps ON rps.IdRPS = frr.IdRps
     WHERE frr.IdRequisicao = r.IdRequisicao AND rps.DataCancelamento IS NULL
+      AND rps.NFeNumero IS NOT NULL
   )`;
 
 function normalizarParticularPendencia(
@@ -2947,7 +2964,7 @@ export async function listarParticularesPendentes(
       valores.push(...idsClinicasSemNf);
     }
     const whereRecorte = condicoes.join(' AND ');
-    const where = `${whereRecorte} AND ${SQL_EVENTO_COBRAVEL}`;
+    const where = `${whereRecorte} AND ${SQL_EVENTO_COBRAVEL_PARTICULAR}`;
 
     // Mesma troca de subconsulta correlacionada por LEFT JOIN + GROUP BY de
     // listarLotesPendentes acima, e pelo mesmo motivo: o total ignora LIMIT.
@@ -2973,7 +2990,7 @@ export async function listarParticularesPendentes(
          LEFT JOIN fatlote l ON l.IdLote = r.Lote
          JOIN fatrequisicaoprocedimento frp ON frp.IdRequisicao = r.IdRequisicao
          LEFT JOIN evento ev ON ev.CodEvento = r.CodEvento
-        WHERE ${whereRecorte} AND ${SQL_EVENTO_NAO_COBRAVEL}
+        WHERE ${whereRecorte} AND ${SQL_EVENTO_NAO_COBRAVEL_PARTICULAR}
         GROUP BY r.CodEvento, ev.DesEvento
         ORDER BY Valor DESC`,
       valores,
