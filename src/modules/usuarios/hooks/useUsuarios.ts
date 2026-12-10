@@ -15,11 +15,7 @@ import {
   salvarEdicaoUsuario,
   type EntradaSalvarEdicaoUsuario,
 } from '../services/conta';
-
-export const chavesUsuarios = {
-  lista: ['usuarios', 'lista'] as const,
-  loginAplis: (userId: string) => ['usuarios', userId, 'login-aplis'] as const,
-};
+import { chavesUsuarios } from './chaves';
 
 /** Lista completa de usuários com cargo e CPF (uso exclusivo de telas com `canManageUsers`). */
 export function useUsuarios() {
@@ -90,6 +86,7 @@ export function useSalvarEdicaoUsuario() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: chavesUsuarios.lista }),
         queryClient.invalidateQueries({ queryKey: chavesUsuarios.loginAplis(entrada.userId) }),
+        queryClient.invalidateQueries({ queryKey: chavesUsuarios.alcadas }),
       ]),
   });
 }

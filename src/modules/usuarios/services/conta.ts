@@ -12,6 +12,7 @@ import {
   type LinhaPerfilUsuario,
 } from '../domain/listaDeUsuarios';
 import type { ResultadoDepartamentoRh } from '../domain/mensagemEdicaoUsuario';
+import { salvarAlcadaDoUsuario, type DadosAlcadaUsuario } from './alcadas';
 
 /**
  * Erro com mensagem pronta para o usuário final (RAISE do banco ou recusa de CPF).
@@ -156,11 +157,8 @@ export interface EntradaSalvarEdicaoUsuario {
   departamento: Department;
   departamentoAtual: Department;
   cpfEditado: { cpf: string | null; mudou: boolean };
-  /**
-   * Gancho temporário para gravar a alçada na mesma posição do envio (após o update
-   * do perfil e antes do departamento no RH). Sai quando a issue 08 assumir alçadas.
-   */
-  gravarAlcada?: () => Promise<void>;
+  /** Alçada gravada por upsert na mesma posição do envio (erro apenas no console). */
+  alcada?: DadosAlcadaUsuario;
 }
 
 export interface ResultadoSalvarEdicaoUsuario {
@@ -174,7 +172,7 @@ export interface ResultadoSalvarEdicaoUsuario {
  * 1. E-mail (RPC `change_user_email` + aviso `user_email_changed` best-effort)
  * 2. Login do apLIS (RPC `definir_login_aplis`)
  * 3. Update de `user_profiles` (com tratamento de CPF recusado)
- * 4. Alçada (gancho até a issue 08)
+ * 4. Alçada (upsert em `user_approval_limits`; erro apenas no console)
  * 5. Departamento pelo RH (`definirDepartamentoDoUsuario`)
  */
 export async function salvarEdicaoUsuario(
@@ -215,7 +213,9 @@ export async function salvarEdicaoUsuario(
   }
   if (error) throw error;
 
-  await entrada.gravarAlcada?.();
+  if (entrada.alcada) {
+    await salvarAlcadaDoUsuario(entrada.userId, entrada.alcada);
+  }
 
   let departamentoRh: ResultadoDepartamentoRh | null = null;
   if (entrada.departamento !== entrada.departamentoAtual) {

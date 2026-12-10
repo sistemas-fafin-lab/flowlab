@@ -1,6 +1,18 @@
-// Usuários: perfis com CPF, login do apLIS e ações de conta (desativar, reativar,
-// excluir, trocar e-mail e salvar edição). Cargos e alçadas entram na issue 08.
+// Usuários: perfis com CPF, login do apLIS, ações de conta (desativar, reativar,
+// excluir, trocar e-mail e salvar edição), cargos, níveis de alçada e alçadas por usuário.
 
+export {
+  LIMITE_ILIMITADO,
+  SEM_ALCADA,
+  calcularLimiteEfetivo,
+  normalizarValorAlcada,
+  type AlcadaEfetiva,
+  type EntradaAlcada,
+} from './domain/alcada';
+export {
+  cargosQuePodeDar,
+  type CargoComPermissoes,
+} from './domain/cargosPermitidos';
 export {
   juntarUsuariosComCpfs,
   type LinhaCargoPerfil,
@@ -13,8 +25,19 @@ export {
   type MensagemAposSalvarUsuario,
   type ResultadoDepartamentoRh,
 } from './domain/mensagemEdicaoUsuario';
+export { chavesUsuarios } from './hooks/chaves';
 export {
-  chavesUsuarios,
+  useAlcadas,
+  useNiveisDeAlcada,
+  useSalvarNiveisDeAlcada,
+} from './hooks/useAlcadas';
+export {
+  useCargos,
+  useCriarCargo,
+  useEditarCargo,
+  useExcluirCargo,
+} from './hooks/useCargos';
+export {
   useAlterarEmailUsuario,
   useDefinirLoginAplis,
   useDesativarUsuario,
@@ -24,6 +47,22 @@ export {
   useSalvarEdicaoUsuario,
   useUsuarios,
 } from './hooks/useUsuarios';
+export {
+  listarAlcadasDosUsuarios,
+  listarNiveisDeAlcada,
+  salvarAlcadaDoUsuario,
+  salvarNiveisDeAlcada,
+  type AlcadaUsuario,
+  type DadosAlcadaUsuario,
+  type NivelAlcada,
+} from './services/alcadas';
+export {
+  criarCargo,
+  editarCargo,
+  excluirCargo,
+  listarCargos,
+  type DadosCargo,
+} from './services/cargos';
 export {
   ErroContaUsuario,
   alterarEmailDoUsuario,
