@@ -24,7 +24,7 @@ import {
   criarTesteContingencia,
   listarTestesContingencia,
 } from '../../contingencias.js';
-import { DrawerLateral } from '../ui/DrawerLateral.js';
+import { DrawerLateral } from '../../../../components/ui/DrawerLateral.js';
 import { ExcluirPlanoContingenciaModal } from './ExcluirPlanoContingenciaModal.js';
 import { PlanoContingenciaFormDrawer } from './PlanoContingenciaFormDrawer.js';
 import { ErrorState } from '../ui/ErrorState.js';

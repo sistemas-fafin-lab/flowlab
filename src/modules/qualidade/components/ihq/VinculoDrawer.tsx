@@ -3,7 +3,7 @@ import type { StatusCuradoriaIhq } from '../../types';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { buscarIhqItem, confirmarVinculoIhq, salvarCuradoriaIhq } from '../../ihq.js';
-import { DrawerLateral } from '../ui/DrawerLateral.js';
+import { DrawerLateral } from '../../../../components/ui/DrawerLateral.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Skeleton } from '../ui/Skeleton.js';
 

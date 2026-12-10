@@ -13,7 +13,7 @@ import {
   criarPlanoContingencia,
 } from '../../contingencias.js';
 import { ComboboxBusca } from '../ui/ComboboxBusca.js';
-import { DrawerLateral } from '../ui/DrawerLateral.js';
+import { DrawerLateral } from '../../../../components/ui/DrawerLateral.js';
 import { campoInput, campoLabel } from './rotulos.js';
 
 interface PlanoContingenciaFormDrawerProps {

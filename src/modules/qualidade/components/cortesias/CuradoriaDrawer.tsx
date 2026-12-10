@@ -10,7 +10,7 @@ import {
   salvarCuradoriaCortesia,
 } from '../../cortesias.js';
 import { ComboboxBusca } from '../ui/ComboboxBusca.js';
-import { DrawerLateral } from '../ui/DrawerLateral.js';
+import { DrawerLateral } from '../../../../components/ui/DrawerLateral.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Skeleton } from '../ui/Skeleton.js';
 
