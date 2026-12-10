@@ -1,4 +1,4 @@
-// Tipos e cores compartilhados pela tela de Usuários e pelos drawers de edição.
+// Tipos e cores compartilhados pela tela de Usuários e pelos modais de edição.
 
 export interface ApprovalLevelConfig {
   id: string;

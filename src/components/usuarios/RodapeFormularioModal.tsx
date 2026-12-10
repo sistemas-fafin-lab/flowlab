@@ -1,8 +1,8 @@
 import React from 'react';
 import { Save } from 'lucide-react';
 
-interface RodapeFormularioDrawerProps {
-  /** `id` do `<form>` no corpo do drawer: o botão Salvar fica fora dele, no rodapé fixo. */
+interface RodapeFormularioModalProps {
+  /** `id` do `<form>` no corpo do modal: o botão Salvar fica fora dele, no rodapé fixo. */
   formId: string;
   salvando: boolean;
   textoSalvar: string;
@@ -13,8 +13,8 @@ interface RodapeFormularioDrawerProps {
   aoDescartar: () => void;
 }
 
-/** Rodapé fixo dos drawers de Usuários: Cancelar/Salvar, ou a confirmação de descarte. */
-export const RodapeFormularioDrawer: React.FC<RodapeFormularioDrawerProps> = ({
+/** Rodapé fixo dos modais de Usuários: Cancelar/Salvar, ou a confirmação de descarte. */
+export const RodapeFormularioModal: React.FC<RodapeFormularioModalProps> = ({
   formId, salvando, textoSalvar, confirmandoDescarte, aoCancelar, aoContinuarEditando, aoDescartar,
 }) => (
   <div className="border-t border-gray-100 px-4 py-3 dark:border-white/10 sm:px-6">

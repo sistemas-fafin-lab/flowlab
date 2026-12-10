@@ -3,19 +3,19 @@ import { Check } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { CustomRole } from '../../types';
 import { ALL_PERMISSION_KEYS } from '../../utils/permissions';
-import { DrawerLateral } from '../ui/DrawerLateral';
+import { ModalAmplo } from '../ui/ModalAmplo';
 import { formularioAlterado } from './formularioAlterado';
-import { RodapeFormularioDrawer } from './RodapeFormularioDrawer';
+import { RodapeFormularioModal } from './RodapeFormularioModal';
 import { useFecharComDescarte } from './useFecharComDescarte';
 import { GROUP_COLORS, type Notificar } from './tipos';
 
-interface CargoFormDrawerProps {
+interface CargoFormModalProps {
   /** `null` = novo cargo. */
   cargo: CustomRole | null;
   boards: { id: string; label: string }[];
   notificar: Notificar;
   aoFechar: () => void;
-  /** Recarrega a lista depois de salvar; o drawer fecha em seguida. */
+  /** Recarrega a lista depois de salvar; o modal fecha em seguida. */
   aoSalvar: () => Promise<void>;
 }
 
@@ -30,7 +30,7 @@ const PERMISSOES_POR_GRUPO = Object.entries(
 
 const inputClasse = 'w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100';
 
-const CargoFormDrawer: React.FC<CargoFormDrawerProps> = ({ cargo, boards, notificar, aoFechar, aoSalvar }) => {
+const CargoFormModal: React.FC<CargoFormModalProps> = ({ cargo, boards, notificar, aoFechar, aoSalvar }) => {
   const [inicial] = useState(() => ({
     name: cargo?.name ?? '',
     description: cargo?.description || '',
@@ -100,13 +100,12 @@ const CargoFormDrawer: React.FC<CargoFormDrawerProps> = ({ cargo, boards, notifi
   };
 
   return (
-    <DrawerLateral
+    <ModalAmplo
       titulo={cargo ? 'Editar Cargo' : 'Novo Cargo'}
       subtitulo={cargo ? `${cargo.name}${cargo.isSystem ? ' · cargo do sistema' : ''}` : undefined}
       aoFechar={tentarFechar}
-      fecharComEsc
       footer={
-        <RodapeFormularioDrawer
+        <RodapeFormularioModal
           formId={FORM_ID}
           salvando={salvando}
           textoSalvar={cargo ? 'Atualizar Cargo' : 'Criar Cargo'}
@@ -118,7 +117,7 @@ const CargoFormDrawer: React.FC<CargoFormDrawerProps> = ({ cargo, boards, notifi
       }
     >
       <form id={FORM_ID} onSubmit={handleSaveRole} className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Nome do Cargo *
@@ -145,7 +144,7 @@ const CargoFormDrawer: React.FC<CargoFormDrawerProps> = ({ cargo, boards, notifi
               placeholder="Descrição das responsabilidades"
             />
           </div>
-          <div className="md:col-span-2">
+          <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Board (Kanban Setorial)
             </label>
@@ -183,7 +182,7 @@ const CargoFormDrawer: React.FC<CargoFormDrawerProps> = ({ cargo, boards, notifi
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {PERMISSOES_POR_GRUPO.map(([group, perms]) => {
               const style = GROUP_COLORS[group] || GROUP_COLORS['Administração'];
               const activeCount = perms.filter(p => dados.permissions.includes(p.key)).length;
@@ -229,8 +228,8 @@ const CargoFormDrawer: React.FC<CargoFormDrawerProps> = ({ cargo, boards, notifi
           </div>
         </div>
       </form>
-    </DrawerLateral>
+    </ModalAmplo>
   );
 };
 
-export default CargoFormDrawer;
+export default CargoFormModal;

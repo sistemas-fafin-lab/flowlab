@@ -11,8 +11,8 @@ import Notification from './Notification';
 import ConfirmDialog from './ConfirmDialog';
 import NewUserForm from './NewUserForm';
 import DepartamentosPage from '../modules/rh/components/DepartamentosPage';
-import UsuarioEdicaoDrawer from './usuarios/UsuarioEdicaoDrawer';
-import CargoFormDrawer from './usuarios/CargoFormDrawer';
+import UsuarioEdicaoModal from './usuarios/UsuarioEdicaoModal';
+import CargoFormModal from './usuarios/CargoFormModal';
 import { GROUP_COLORS, type ApprovalLevelConfig, type UserApprovalLimit } from './usuarios/tipos';
 
 const UserManagement: React.FC = () => {
@@ -50,7 +50,7 @@ const UserManagement: React.FC = () => {
     ? customRoles
     : customRoles.filter((cargo) => (cargo.permissions || []).every((p) => minhasPermissoes.includes(p)));
   const [loadingRoles, setLoadingRoles] = useState(true);
-  // Drawer de cargo: 'novo' = criar.
+  // Modal de cargo: 'novo' = criar.
   const [cargoEmEdicao, setCargoEmEdicao] = useState<CustomRole | 'novo' | null>(null);
   const { boards } = useBoards();
 
@@ -618,7 +618,7 @@ const UserManagement: React.FC = () => {
       )}
 
       {usuarioEmEdicao && (
-        <UsuarioEdicaoDrawer
+        <UsuarioEdicaoModal
           key={usuarioEmEdicao.id}
           usuario={usuarioEmEdicao}
           limite={userApprovalLimits[usuarioEmEdicao.id]}
@@ -632,7 +632,7 @@ const UserManagement: React.FC = () => {
       )}
 
       {cargoEmEdicao && (
-        <CargoFormDrawer
+        <CargoFormModal
           key={cargoEmEdicao === 'novo' ? 'novo' : cargoEmEdicao.id}
           cargo={cargoEmEdicao === 'novo' ? null : cargoEmEdicao}
           boards={boards}

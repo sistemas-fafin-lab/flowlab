@@ -6,13 +6,13 @@ import { UserProfile, Department, CustomRole } from '../../types';
 import { DEPARTMENTS, getDepartmentLabel, ALL_PERMISSION_KEYS, hasPermission } from '../../utils/permissions';
 import { definirDepartamentoDoUsuario } from '../../modules/rh/departamentoDoRh';
 import { cpfDaEdicao, formatCPF } from '../../utils/cpf';
-import { DrawerLateral } from '../ui/DrawerLateral';
+import { ModalAmplo } from '../ui/ModalAmplo';
 import { formularioAlterado } from './formularioAlterado';
-import { RodapeFormularioDrawer } from './RodapeFormularioDrawer';
+import { RodapeFormularioModal } from './RodapeFormularioModal';
 import { useFecharComDescarte } from './useFecharComDescarte';
 import { GROUP_COLORS, type ApprovalLevelConfig, type Notificar, type UserApprovalLimit } from './tipos';
 
-interface UsuarioEdicaoDrawerProps {
+interface UsuarioEdicaoModalProps {
   usuario: UserProfile;
   limite: UserApprovalLimit | undefined;
   cargos: CustomRole[];
@@ -20,7 +20,7 @@ interface UsuarioEdicaoDrawerProps {
   rotuloNivel: (nivel: string) => string;
   notificar: Notificar;
   aoFechar: () => void;
-  /** Recarrega usuários e alçadas depois de salvar; o drawer fecha em seguida. */
+  /** Recarrega usuários e alçadas depois de salvar; o modal fecha em seguida. */
   aoSalvar: () => Promise<void>;
 }
 
@@ -28,7 +28,7 @@ const FORM_ID = 'form-editar-usuario';
 
 const inputClasse = 'w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100';
 
-const UsuarioEdicaoDrawer: React.FC<UsuarioEdicaoDrawerProps> = ({
+const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
   usuario, limite, cargos, niveis, rotuloNivel, notificar, aoFechar, aoSalvar,
 }) => {
   const { userProfile } = useAuth();
@@ -59,7 +59,7 @@ const UsuarioEdicaoDrawer: React.FC<UsuarioEdicaoDrawerProps> = ({
       .eq('id', usuario.id)
       .maybeSingle()
       .then(({ data }) => {
-        // Resposta depois de fechar o drawer é descartada, e o que já foi digitado não é sobrescrito.
+        // Resposta depois de fechar o modal é descartada, e o que já foi digitado não é sobrescrito.
         if (!ativo) return;
         const login = (data as { login_aplis?: string | null } | null)?.login_aplis ?? '';
         setLoginAplis((atual) => atual || login);
@@ -227,13 +227,12 @@ const UsuarioEdicaoDrawer: React.FC<UsuarioEdicaoDrawerProps> = ({
   };
 
   return (
-    <DrawerLateral
+    <ModalAmplo
       titulo="Editar Usuário"
       subtitulo={usuario.email}
       aoFechar={tentarFechar}
-      fecharComEsc
       footer={
-        <RodapeFormularioDrawer
+        <RodapeFormularioModal
           formId={FORM_ID}
           salvando={isSubmitting}
           textoSalvar="Atualizar"
@@ -244,7 +243,7 @@ const UsuarioEdicaoDrawer: React.FC<UsuarioEdicaoDrawerProps> = ({
         />
       }
     >
-      <form id={FORM_ID} onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 grid grid-cols-1 md:grid-cols-2 gap-6 content-start">
+      <form id={FORM_ID} onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 content-start">
         <div>
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             Nome Completo *
@@ -328,11 +327,11 @@ const UsuarioEdicaoDrawer: React.FC<UsuarioEdicaoDrawerProps> = ({
           </select>
         </div>
 
-        <div className="md:col-span-2">
+        <div className="md:col-span-2 lg:col-span-3">
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             Cargo *
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
             {cargos.map(role => {
               const isSelected = formData.customRoleId === role.id;
               const coveragePct = Math.round((role.permissions.length / ALL_PERMISSION_KEYS.length) * 100);
@@ -447,7 +446,7 @@ const UsuarioEdicaoDrawer: React.FC<UsuarioEdicaoDrawerProps> = ({
           </>
         )}
 
-        <div className="md:col-span-2">
+        <div className="md:col-span-2 lg:col-span-3">
           <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/30 dark:to-indigo-900/30 p-4 rounded-xl border border-blue-100 dark:border-blue-800">
             <h4 className="text-sm font-medium text-blue-800 dark:text-blue-200 mb-2">Permissões do Cargo Selecionado:</h4>
             <div className="text-xs text-blue-700 dark:text-blue-300">
@@ -480,8 +479,8 @@ const UsuarioEdicaoDrawer: React.FC<UsuarioEdicaoDrawerProps> = ({
           </div>
         </div>
       </form>
-    </DrawerLateral>
+    </ModalAmplo>
   );
 };
 
-export default UsuarioEdicaoDrawer;
+export default UsuarioEdicaoModal;
