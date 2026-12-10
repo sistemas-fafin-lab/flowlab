@@ -23,6 +23,7 @@ function deps(existentes: Record<string, unknown>[], rpcSaida: unknown[] = []) {
       return new Map(cods.map((c) => [c, c === '0000000000009' ? new Error('sem dados') : ficha(c, c === '0000000000008' ? 1290 : 1009)]));
     },
     fontesExcluidas: async () => new Set([1290]),
+    setorDoEnvio: async () => 'admissao',
   };
   return { d, chamadas };
 }
@@ -40,7 +41,8 @@ describe('envio do Atendimento', () => {
     const linhas = chamadas.rpc?.p_linhas as { cod_requisicao: string; clinica_nome?: string }[];
     expect(linhas.map((l) => l.cod_requisicao)).toEqual(['0000000000001', '0000000000002']);
     expect(linhas[1].clinica_nome).toBe('CLAFS');
-    expect(r).toMatchObject({ enviadas: 1, reenviadas: 1 });
+    expect(chamadas.rpc?.p_setor).toBe('admissao');
+    expect(r).toMatchObject({ setor: 'admissao', enviadas: 1, reenviadas: 1 });
     expect(r.recusadas.map((x) => x.cod)).toEqual(['0000000000008', '0000000000009']);
   });
 

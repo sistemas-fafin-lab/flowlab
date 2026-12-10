@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { inicioDaLeitura, JANELA_CONFIRMACAO_MS, mapearLinhaAdmissao, SOBREPOSICAO_MS } from './bancoAdmissao.js';
-import { dataDoBackupParaIso, isoParaDataDoBackup, mapearLinhaBackup } from './backupAplis.js';
 
 describe('mapearLinhaAdmissao (view flowlab.guias_admitidas)', () => {
   it('mapeia as colunas do contrato', () => {
@@ -50,30 +49,6 @@ describe('mapearLinhaAdmissao (view flowlab.guias_admitidas)', () => {
     expect(inicioDaLeitura('2026-12-03T12:00:00Z', padrao, agora).getTime()).toBe(Date.parse('2026-12-03T12:00:00Z') - SOBREPOSICAO_MS);
     // Confirmação de envio tardia: relê sempre os últimos 3 dias.
     expect(inicioDaLeitura('2026-12-07T11:59:00Z', padrao, agora).getTime()).toBe(agora.getTime() - JANELA_CONFIRMACAO_MS);
-  });
-});
-
-describe('backup do apLIS', () => {
-  it('DtaEvento (Brasília, sem fuso) ↔ ISO', () => {
-    expect(dataDoBackupParaIso('2026-12-04 07:41:53')).toBe('2026-12-04T10:41:53.000Z');
-    expect(dataDoBackupParaIso('')).toBeNull();
-    expect(dataDoBackupParaIso('04/12/2026')).toBeNull();
-    expect(isoParaDataDoBackup(new Date('2026-12-04T03:00:00Z'))).toBe('2026-12-04 00:00:00');
-  });
-
-  it('mapeia a linha do evento de admissão', () => {
-    expect(
-      mapearLinhaBackup({
-        IdRequisicao: '987', CodRequisicao: '0085012345678', IdFontePagadora: 1009, NomFontePagadora: 'CASSI',
-        IdConvenio: '55', NomConvenio: 'CASSI', NomPaciente: 'Fulano', DtaEvento: '2026-12-04 07:41:53',
-        LoginUsuario: 'maria', NomUsuario: 'Maria', IdLocalOrigem: 412, NomLocalOrigem: 'CLAFS',
-      }),
-    ).toEqual({
-      codRequisicao: '0085012345678', idRequisicaoAplis: 987, pacienteNome: 'Fulano', idFontePagadora: 1009,
-      fontePagadoraNome: 'CASSI', idConvenio: 55, convenioNome: 'CASSI', admitidaEm: '2026-12-04T10:41:53.000Z',
-      admitidaPorLogin: 'maria', admitidaPorNome: 'Maria', clinicaId: 412, clinicaNome: 'CLAFS',
-    });
-    expect(mapearLinhaBackup({ CodRequisicao: '' })).toBeNull();
   });
 });
 

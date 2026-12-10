@@ -82,22 +82,17 @@ describe('registrarAdmissoes', () => {
     expect(r).toEqual({ lidas: 1202, importadas: 1201, atualizadas: 0, readmissoes: 0, ignoradas: 1 });
   });
 
-  it('leva o setor de quem admitiu em cada linha', async () => {
-    let enviadas: { admitida_por_login: string | null; setor: string | null }[] = [];
+  it('tudo o que vem do sistema de Admissão é do setor de Admissão', async () => {
+    let enviadas: { setor: string | null }[] = [];
     const deps: DependenciasRegistro = {
       fontesExcluidas: async () => excluidas,
-      setores: async (logins) => new Map(logins.map((l) => [l, l === 'maria.silva' ? 'atendimento' : null])),
       async registrar(linhas) {
         enviadas = linhas;
         return { importadas: 0, atualizadas: 0, readmissoes: 0, ignoradas: 0 };
       },
     };
-    await registrarAdmissoes([adm('0000000000001', CASSI, '2026-12-01T10:00:00Z'), { ...adm('0000000000002', CASSI, null), admitidaPorLogin: 'outra' }], 'aplis', deps);
-    expect(enviadas.map((l) => [l.admitida_por_login, l.setor])).toEqual([['maria.silva', 'atendimento'], ['outra', null]]);
-
-    // Do sistema de Admissão é sempre Admissão, sem consultar o usuário.
-    await registrarAdmissoes([adm('0000000000001', CASSI, '2026-12-01T10:00:00Z')], 'admissao', { ...deps, setores: async () => { throw new Error('não deveria'); } });
-    expect(enviadas.map((l) => l.setor)).toEqual(['admissao']);
+    await registrarAdmissoes([adm('0000000000001', CASSI, '2026-12-01T10:00:00Z'), { ...adm('0000000000002', CASSI, null), admitidaPorLogin: 'outra' }], 'admissao', deps);
+    expect(enviadas.map((l) => l.setor)).toEqual(['admissao', 'admissao']);
   });
 
   it('lista vazia não consulta nada', async () => {

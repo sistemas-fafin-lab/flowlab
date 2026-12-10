@@ -17,7 +17,6 @@ import { montarMensagemTarefa, montarObsConclusao } from '../../../src/modules/g
 import { SessaoAplisSite } from '../aplisSite/sessao.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 import type { OperadorGuias } from './autorizacao.js';
-import { dependenciasPadrao as dependenciasRegistro, entraNaFila, lerFontesExcluidas, registrarAdmissoes } from './registrarAdmissoes.js';
 import {
   criarTarefaGuia,
   finalizarTarefaGuia,
@@ -68,8 +67,6 @@ export function erroDaRpc(error: { code?: string; message?: string }): ErroConfe
 export interface DependenciasConferencia {
   cliente: SupabaseClient;
   tarefas: DependenciasTarefas;
-  /** Ficha da requisição ao vivo no apLIS (bipagem de guia fora da fila). */
-  fichaAoVivo(codRequisicao: string): Promise<FichaAplis>;
 }
 
 export interface FichaAplis {
@@ -85,7 +82,7 @@ export interface FichaAplis {
 }
 
 export function dependenciasPadrao(cliente: SupabaseClient = getSupabaseAdminClient()): DependenciasConferencia {
-  return { cliente, tarefas: dependenciasTarefasPadrao(cliente), fichaAoVivo };
+  return { cliente, tarefas: dependenciasTarefasPadrao(cliente) };
 }
 
 export const COLUNAS = 'id, cod_requisicao, paciente_nome, id_fonte_pagadora, convenio_nome, fonte_pagadora_nome, admitida_em, admitida_por_login, admitida_por_nome, status, motivo, conferida_em, conferida_por_nome, tarefa_situacao, tarefa_cod_aplis, clinica_nome, setor, envio_id, enviada_em, enviada_por_nome';
@@ -214,18 +211,16 @@ export async function marcarRecebidas(
 }
 
 export type ResultadoBipagem =
-  | { tipo: 'recebida'; guia: GuiaLinha; statusAnterior: StatusGuia; tarefa: ResultadoTarefa | null; incluida: boolean; mensagem: string }
+  | { tipo: 'recebida'; guia: GuiaLinha; statusAnterior: StatusGuia; tarefa: ResultadoTarefa | null; mensagem: string }
   | { tipo: 'ja_recebida'; guia: GuiaLinha; mensagem: string }
-  | { tipo: 'nao_elegivel'; mensagem: string }
-  | { tipo: 'aplis_indisponivel'; mensagem: string };
+  | { tipo: 'nao_enviada'; mensagem: string };
 
 const resumoGuia = (g: { cod_requisicao: string; paciente_nome: string | null; convenio_nome: string | null; fonte_pagadora_nome?: string | null; clinica_nome?: string | null }) =>
   [g.cod_requisicao, g.paciente_nome, g.convenio_nome ?? g.fonte_pagadora_nome, g.clinica_nome].filter(Boolean).join(' · ');
 
-function mensagemRecebida(guia: GuiaLinha, anterior: StatusGuia, incluida: boolean, tarefa: ResultadoTarefa | null): string {
+function mensagemRecebida(guia: GuiaLinha, anterior: StatusGuia, tarefa: ResultadoTarefa | null): string {
   let m = `${resumoGuia(guia)}: marcada como Recebido.`;
-  if (incluida) m = `${resumoGuia(guia)}: incluída na hora e marcada como Recebido.`;
-  else if (anterior === 'devolvido') m = `${resumoGuia(guia)}: a guia voltou corrigida e foi marcada como Recebido.`;
+  if (anterior === 'devolvido') m = `${resumoGuia(guia)}: a guia voltou corrigida e foi marcada como Recebido.`;
   else if (anterior === 'nao_recebido') m = `${resumoGuia(guia)}: a guia chegou e foi marcada como Recebido.`;
   if (tarefa && tarefa.desfecho !== 'CRIADO') m += ` A tarefa do apLIS não foi concluída: ${tarefa.mensagem}`;
   return m;
@@ -239,42 +234,10 @@ export async function bipar(
   const cod = codRequisicao.trim();
   if (!/^\d{13}$/.test(cod)) throw new ErroConferencia(422, 'O nº da requisição tem 13 dígitos.');
 
-  let guia = await lerGuia(deps.cliente, { cod });
-  let incluida = false;
+  // A fila só recebe pelo sistema de Admissão e pelo envio bipado: o Recebimento não cria guia.
+  const guia = await lerGuia(deps.cliente, { cod });
   if (!guia) {
-    let ficha: FichaAplis;
-    try {
-      ficha = await deps.fichaAoVivo(cod);
-    } catch (e) {
-      console.error('[guias/bipar] apLIS:', e instanceof Error ? e.message : e);
-      return { tipo: 'aplis_indisponivel', mensagem: `A requisição ${cod} não está na fila e o apLIS não respondeu. Tente de novo em instantes.` };
-    }
-    const excluidas = await lerFontesExcluidas(deps.cliente);
-    if (!entraNaFila(ficha.idFontePagadora, excluidas)) {
-      const fonte = ficha.fontePagadora ? ` (${ficha.fontePagadora})` : '';
-      return { tipo: 'nao_elegivel', mensagem: `A requisição ${cod}${fonte} não precisa de conferência de guia: a fonte pagadora não exige.` };
-    }
-    await registrarAdmissoes(
-      [{
-        codRequisicao: cod,
-        idRequisicaoAplis: ficha.idRequisicao,
-        pacienteNome: ficha.paciente,
-        idFontePagadora: ficha.idFontePagadora,
-        fontePagadoraNome: ficha.fontePagadora,
-        idConvenio: ficha.idConvenio,
-        convenioNome: ficha.convenio,
-        admitidaEm: null,
-        admitidaPorLogin: null,
-        admitidaPorNome: null,
-        clinicaId: ficha.clinicaId,
-        clinicaNome: ficha.clinica,
-      }],
-      'bipagem',
-      dependenciasRegistro(deps.cliente),
-    );
-    guia = await lerGuia(deps.cliente, { cod });
-    if (!guia) throw new ErroConferencia(500, 'Não foi possível incluir a guia.');
-    incluida = guia.status === 'aguardando';
+    return { tipo: 'nao_enviada', mensagem: `A requisição ${cod} ainda não foi enviada ao Faturamento (nem pelo sistema de Admissão, nem pelo envio da Situação das guias).` };
   }
 
   if (guia.status === 'recebido') {
@@ -286,8 +249,7 @@ export async function bipar(
     guia: r.guia,
     statusAnterior: r.statusAnterior,
     tarefa: r.tarefa,
-    incluida,
-    mensagem: mensagemRecebida(r.guia, r.statusAnterior, incluida, r.tarefa),
+    mensagem: mensagemRecebida(r.guia, r.statusAnterior, r.tarefa),
   };
 }
 
@@ -385,12 +347,7 @@ async function lerFicha(s: SessaoAplisSite, codRequisicao: string): Promise<Fich
   return fichaDosDados(codRequisicao, corpo.dados);
 }
 
-/** admissao-ajax?f=dadosRequisicao com a conta de serviço do site (só leitura). */
-export async function fichaAoVivo(codRequisicao: string): Promise<FichaAplis> {
-  return SessaoAplisSite.com((s) => lerFicha(s, codRequisicao));
-}
-
-/** Várias fichas numa sessão só; a que falhar volta como Error (as outras seguem). */
+/** Fichas ao vivo (admissao-ajax?f=dadosRequisicao, conta de serviço do site, só leitura), numa sessão só; a que falhar volta como Error (as outras seguem). */
 export async function fichasAoVivo(cods: string[]): Promise<Map<string, FichaAplis | Error>> {
   return SessaoAplisSite.com(async (s) => {
     const saida = new Map<string, FichaAplis | Error>();

@@ -206,7 +206,6 @@ const hojeIso = () => new Date().toISOString().slice(0, 10);
 const diasAtras = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
 const Importar: React.FC = () => {
-  const [fonte, setFonte] = useState<'ambas' | 'admissao' | 'aplis'>('ambas');
   const [desde, setDesde] = useState(diasAtras(7));
   const [ate, setAte] = useState(hojeIso());
   const [rodando, setRodando] = useState(false);
@@ -217,10 +216,10 @@ const Importar: React.FC = () => {
     setResultado(null);
     try {
       // Dias inteiros no relógio de Brasília: 00h do início até 00h do dia seguinte ao fim.
-      const resumos = await importarGuias(fonte, `${desde}T00:00:00-03:00`, new Date(Date.parse(`${ate}T00:00:00-03:00`) + 86_400_000).toISOString());
+      const resumos = await importarGuias(`${desde}T00:00:00-03:00`, new Date(Date.parse(`${ate}T00:00:00-03:00`) + 86_400_000).toISOString());
       setResultado(
         resumos
-          .map((r) => `${r.fonte === 'admissao' ? 'Sistema de Admissão' : 'Backup do apLIS'}: ${r.status === 'ok' ? `${r.lidas} lidas, ${r.importadas} novas na fila` : r.erro ?? r.status}`)
+          .map((r) => `Sistema de Admissão: ${r.status === 'ok' ? `${r.lidas} lidas, ${r.importadas} novas na fila` : r.erro ?? r.status}`)
           .join(' · '),
       );
     } catch (e) {
@@ -233,17 +232,9 @@ const Importar: React.FC = () => {
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-600 dark:text-gray-400">
-        Relê um período (até 31 dias) e inclui na fila o que falta. Nenhuma guia existente muda de status. Use para a carga inicial ou para recuperar uma falha de leitura.
+        Relê no sistema de Admissão um período (até 31 dias) e inclui na fila o que foi confirmado como enviado ao Faturamento e ainda falta. Nenhuma guia existente muda de status. Use para a carga inicial ou para recuperar uma falha de leitura.
       </p>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
-          Fonte
-          <select className={CAMPO} value={fonte} onChange={(e) => setFonte(e.target.value as typeof fonte)}>
-            <option value="ambas">Sistema de Admissão e backup do apLIS</option>
-            <option value="admissao">Só o sistema de Admissão</option>
-            <option value="aplis">Só o backup do apLIS</option>
-          </select>
-        </label>
         <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
           De
           <input type="date" className={CAMPO} value={desde} max={ate} onChange={(e) => setDesde(e.target.value)} />
@@ -279,8 +270,8 @@ const Setores: React.FC = () => {
   return (
     <div className="space-y-3 text-sm">
       <p className="text-gray-600 dark:text-gray-400">
-        O setor da guia é o de quem a admitiu: vale o setor no apLIS (2 Admissão, 24 Atendimento); com os dois ou nenhum, o cargo no FlowLab. Guias de quem é do
-        Atendimento só entram quando o Atendimento bipa o envio. Ajuste o cadastro onde os dois não batem.
+        Conferência de cadastro: o setor de cada usuário no apLIS (2 Admissão, 24 Atendimento) e o cargo no FlowLab. Não decide o setor das guias: o que vem do
+        sistema de Admissão é sempre Admissão, e o envio bipado é Admissão se quem bipa usa o sistema de Admissão, senão Atendimento.
       </p>
       {!dados.aplisDisponivel && <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">O backup do apLIS não respondeu: só o cargo do FlowLab aparece.</p>}
       {divergentes > 0 && <p className="font-semibold text-amber-700">{divergentes} {divergentes === 1 ? 'usuário com setores que não batem' : 'usuários com setores que não batem'}</p>}

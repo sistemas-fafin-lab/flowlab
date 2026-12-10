@@ -67,11 +67,11 @@ O ato do Faturamento de registrar o status de uma Guia na tela Recebimento de gu
 _Avoid_: protocolo, recebimento (é o Contas a Receber), baixa
 
 **Envio de guias**:
-A passagem das Guias de um setor ao Faturamento. Da Admissão, a guia entra sozinha quando o sistema de Admissão a marca como enviada ao Faturamento (`requisicao.enviada_faturamento`). Do Atendimento, só quando alguém bipa as requisições na Situação das guias e clica em Enviar (`canEnviarGuias`): cada clique é um envio (`envio_id`), e a data de envio é a do clique.
+A passagem das Guias de um setor ao Faturamento. Da Admissão, a guia entra sozinha quando o sistema de Admissão a marca como enviada ao Faturamento (`requisicao.enviada_faturamento`). Pelo envio bipado, quando alguém bipa as requisições na Situação das guias e clica em Enviar (`canEnviarGuias`): cada clique é um envio (`envio_id`), e a data de envio é a do clique.
 _Avoid_: lote (é o lote de faturamento), protocolo
 
 **Setor da guia**:
-Admissão, Atendimento ou Sem setor: o setor de quem enviou. O que vem do sistema de Admissão é sempre Admissão. Nas outras entradas automáticas (backup do apLIS) é o setor de quem admitiu no apLIS (setores 2/24 do usuário), com o cargo do FlowLab como desempate; no envio bipado é sempre Atendimento. Guia nova de quem é do Atendimento não entra sozinha. A comparação apLIS × FlowLab fica na Configuração da Situação de Guias.
+Admissão, Atendimento ou Sem setor: o setor de quem enviou. O que vem do sistema de Admissão é sempre Admissão; no envio bipado na Situação das guias é Admissão se quem bipa usa o sistema de Admissão (aparece como autor de entradas nele, pelo login do apLIS ou pelo nome), senão Atendimento. Quem usa o sistema de Admissão é, por definição, do setor de Admissão. O backup do apLIS não cria guias (só completa o nome da clínica).
 
 **Fonte excluída**:
 Fonte pagadora do apLIS cujas requisições não entram na fila de Guias (`guia_fontes_excluidas`: NEXUS, Medigest, ANGELO BOZA e MATER CLINICA). Toda outra fonte entra, inclusive as cadastradas depois; requisição sem fonte fica de fora. A bipagem também recusa uma requisição de fonte excluída.

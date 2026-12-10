@@ -83,9 +83,9 @@ export async function marcarRecebidas(ids: string[]): Promise<{ marcadas: number
 }
 
 export type ResultadoBipagem =
-  | { tipo: 'recebida'; guia: Guia; mensagem: string; tarefa: ResultadoTarefa | null; incluida: boolean }
+  | { tipo: 'recebida'; guia: Guia; mensagem: string; tarefa: ResultadoTarefa | null }
   | { tipo: 'ja_recebida'; guia: Guia; mensagem: string }
-  | { tipo: 'nao_elegivel' | 'aplis_indisponivel'; mensagem: string };
+  | { tipo: 'nao_enviada'; mensagem: string };
 
 export async function biparGuia(codRequisicao: string): Promise<ResultadoBipagem> {
   const r = await postar<{ resultado: ResultadoBipagem }>('guias-bipar', { codRequisicao });
@@ -99,8 +99,8 @@ export async function retentarTarefa(guiaId: string, confirmoNoAplis = false): P
   return r;
 }
 
-export async function importarGuias(fonte: 'admissao' | 'aplis' | 'ambas', desde: string, ate: string) {
-  const r = await postar<{ resumos: (ResumoSincronizacao & { fonte: string; lidas: number })[] }>('guias-importar', { fonte, desde, ate });
+export async function importarGuias(desde: string, ate: string) {
+  const r = await postar<{ resumos: (ResumoSincronizacao & { fonte: string; lidas: number })[] }>('guias-importar', { desde, ate });
   avisar();
   return r.resumos;
 }
@@ -114,13 +114,15 @@ export interface PreviaEnvio {
 }
 
 /** Um bipe no envio do Atendimento: a guia pode entrar? Não grava nada. */
-export async function previaEnvio(codRequisicao: string): Promise<{ ok: true; previa: PreviaEnvio } | { ok: false; mensagem: string }> {
-  const r = await postar<{ resultado: { ok: true; previa: PreviaEnvio } | { ok: false; mensagem: string } }>('guias-envio-previa', { codRequisicao });
-  return r.resultado;
+/** Prévia de um bipe e o setor do envio de quem bipa (Admissão se a pessoa usa o sistema de Admissão). */
+export async function previaEnvio(
+  codRequisicao: string,
+): Promise<{ resultado: { ok: true; previa: PreviaEnvio } | { ok: false; mensagem: string }; setor: SetorGuia }> {
+  return postar('guias-envio-previa', { codRequisicao });
 }
 
-export async function enviarGuias(codsRequisicao: string[]): Promise<{ enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }> {
-  const r = await postar<{ enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }>('guias-enviar', { codsRequisicao });
+export async function enviarGuias(codsRequisicao: string[]): Promise<{ setor: SetorGuia; enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }> {
+  const r = await postar<{ setor: SetorGuia; enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }>('guias-enviar', { codsRequisicao });
   avisar();
   return r;
 }

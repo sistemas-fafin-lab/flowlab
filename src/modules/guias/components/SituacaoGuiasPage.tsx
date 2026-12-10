@@ -6,7 +6,7 @@ import { enviarGuias, previaEnvio, type PreviaEnvio } from '../hooks/api';
 import { useBipador } from '../hooks/useBipador';
 import { datasPadrao, useGuias, useLoginAplis, type FiltroDatas } from '../hooks/useGuias';
 import { formatarDataHora, resumoDias } from '../utils/datas';
-import { ROTULO_SETOR, ROTULO_STATUS } from '../utils/dominio';
+import { ROTULO_SETOR, ROTULO_STATUS, type SetorGuia } from '../utils/dominio';
 import {
   agruparPorEnvio,
   contarPorAba,
@@ -42,7 +42,7 @@ import { exportarGuias } from './exportarGuias';
 // ============================================================================
 // Operações → Situação das guias (spec situacao-guias-consulta; protótipo
 // .design-sync/ProtocoloGuias_Fat (2).html). Dois blocos bem separados:
-//   - "Enviar ao Faturamento" (só com canEnviarGuias): o Atendimento bipa as requisições, confere
+//   - "Enviar ao Faturamento" (só com canEnviarGuias): quem envia bipa as requisições, confere
 //     a lista e clica em Enviar. Nada é gravado antes do Enviar; a lista fica guardada no navegador.
 //   - "Consulta" (só leitura): o que todos os setores enviaram e o que o Faturamento conferiu, com
 //     os mesmos filtros e a mesma divisão por setor do Recebimento de guias.
@@ -82,6 +82,7 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
   });
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [enviando, setEnviando] = useState(false);
+  const [setor, setSetor] = useState<SetorGuia | null>(null);
   const avisar = useCallback((a: Aviso) => setAvisos((l) => [a, ...l].slice(0, 4)), []);
 
   useEffect(() => {
@@ -96,7 +97,8 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
         return;
       }
       try {
-        const r = await previaEnvio(cod);
+        const { resultado: r, setor: doEnvio } = await previaEnvio(cod);
+        setSetor(doEnvio);
         if ('mensagem' in r) {
           avisar({ tipo: 'erro', texto: r.mensagem });
           return;
@@ -116,8 +118,9 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
     setEnviando(true);
     try {
       const r = await enviarGuias(rascunho.map((x) => x.cod));
+      setSetor(r.setor);
       const total = r.enviadas + r.reenviadas;
-      let texto = `Envio de ${total} ${total === 1 ? 'guia registrado' : 'guias registrado'}${r.reenviadas ? ` (${r.reenviadas} reenvio${r.reenviadas === 1 ? '' : 's'})` : ''}. Elas já aparecem na Consulta como Aguardando.`;
+      let texto = `Envio de ${total} ${total === 1 ? 'guia registrado' : 'guias registrado'} como ${ROTULO_SETOR[r.setor]}${r.reenviadas ? ` (${r.reenviadas} reenvio${r.reenviadas === 1 ? '' : 's'})` : ''}. Elas já aparecem na Consulta como Aguardando.`;
       if (r.recusadas.length) texto += ` Não entraram: ${r.recusadas.map((x) => `${x.cod} (${x.motivo})`).join('; ')}`;
       avisar({ tipo: r.recusadas.length ? 'erro' : 'ok', texto });
       setRascunho([]);
@@ -138,7 +141,9 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
           </span>
           <div>
             <h2 id="envio-titulo" className="text-lg font-bold text-gray-900 dark:text-gray-100">Enviar ao Faturamento</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-400">Setor de origem: Atendimento · Destino: Faturamento</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400">
+              Setor de origem: {setor ? ROTULO_SETOR[setor] : 'Admissão se você usa o sistema de Admissão, senão Atendimento'} · Destino: Faturamento
+            </p>
           </div>
         </div>
         <span className="rounded-full bg-blue-600 px-3 py-1 text-xs font-bold text-white">Só o que você bipa aqui é enviado</span>
@@ -146,7 +151,7 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
 
       <div className="flex flex-col gap-2">
         <CampoBusca bipe rotulo="Bipar requisição para enviar" placeholder="Bipe ou digite o número da requisição" valor={bipador.valor} ocupado={bipador.naFila > 0} onMudar={bipador.mudar} onEnter={bipador.enter} />
-        <p className="text-xs text-gray-500">Paciente, convênio e clínica vêm do apLIS. As guias que a Admissão aprova já vão sozinhas: não precisa bipar.</p>
+        <p className="text-xs text-gray-500">Paciente, convênio e clínica vêm do apLIS. O que o sistema de Admissão confirma como enviado já vai sozinho: não precisa bipar.</p>
         <Avisos avisos={avisos} />
       </div>
 
@@ -276,7 +281,7 @@ const SituacaoGuiasPage: React.FC = () => {
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Situação das guias</h1>
           <p className="mt-1 max-w-3xl text-sm text-gray-600 dark:text-gray-400">
             {podeEnviar
-              ? 'Em cima você bipa e envia as guias do Atendimento. Embaixo você só consulta o que o Faturamento já conferiu.'
+              ? 'Em cima você bipa e envia guias ao Faturamento. Embaixo você só consulta o que o Faturamento já conferiu.'
               : 'Veja o que foi enviado ao Faturamento e o que ele já conferiu.'}
           </p>
         </div>
@@ -320,7 +325,7 @@ const SituacaoGuiasPage: React.FC = () => {
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <div className="flex flex-col gap-1">
                 <p className="font-semibold">
-                  {atencao.length} {atencao.length === 1 ? 'guia precisa' : 'guias precisam'} de atenção{podeEnviar ? ' do Atendimento' : ''}
+                  {atencao.length} {atencao.length === 1 ? 'guia precisa' : 'guias precisam'} de atenção
                 </p>
                 {atencao.map((a) => (
                   <p key={a.id}>

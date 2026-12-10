@@ -1,8 +1,9 @@
 // api/_lib/guias/envio.ts
-// Envio de guias pelo Atendimento (Situação das guias → "Enviar ao Faturamento"): cada bipe passa
+// Envio bipado (Situação das guias → "Enviar ao Faturamento"): cada bipe passa
 // pela prévia (a guia pode entrar? paciente, convênio e clínica para a lista), e o "Enviar" grava
 // tudo de uma vez pela RPC guia_registrar_envio, com um envio_id só. A RPC repete as regras da
-// prévia (avaliarEnvio): a prévia é só para a tela.
+// prévia (avaliarEnvio): a prévia é só para a tela. O setor do envio é o de quem bipa: Admissão se
+// a pessoa aparece no sistema de Admissão, senão Atendimento (setores.ts, setorDoEnvio).
 
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -11,6 +12,7 @@ import { getSupabaseAdminClient } from '../supabase.js';
 import type { OperadorGuias } from './autorizacao.js';
 import { COLUNAS, erroDaRpc, ErroConferencia, fichasAoVivo, type FichaAplis, type GuiaLinha } from './conferencia.js';
 import { entraNaFila, lerFontesExcluidas } from './registrarAdmissoes.js';
+import { setorDoEnvio } from './setores.js';
 
 export const MAX_ENVIO = 300;
 
@@ -18,10 +20,11 @@ export interface DependenciasEnvio {
   cliente: SupabaseClient;
   fichas(cods: string[]): Promise<Map<string, FichaAplis | Error>>;
   fontesExcluidas(): Promise<Set<number>>;
+  setorDoEnvio(usuarioId: string): Promise<SetorGuia>;
 }
 
 export function dependenciasPadrao(cliente: SupabaseClient = getSupabaseAdminClient()): DependenciasEnvio {
-  return { cliente, fichas: fichasAoVivo, fontesExcluidas: () => lerFontesExcluidas(cliente) };
+  return { cliente, fichas: fichasAoVivo, fontesExcluidas: () => lerFontesExcluidas(cliente), setorDoEnvio: (id) => setorDoEnvio(id, cliente) };
 }
 
 export interface PreviaEnvio {
@@ -67,6 +70,7 @@ export async function previaEnvio(cod: string, deps: DependenciasEnvio = depende
 
 export interface ResultadoEnvio {
   envioId: string;
+  setor: SetorGuia;
   enviadas: number;
   reenviadas: number;
   recusadas: { cod: string; motivo: string }[];
@@ -110,9 +114,10 @@ export async function enviar(operador: OperadorGuias, codsPedidos: string[], dep
   }
 
   const envioId = randomUUID();
-  const r: ResultadoEnvio = { envioId, enviadas: 0, reenviadas: 0, recusadas };
+  const setor = await deps.setorDoEnvio(operador.id);
+  const r: ResultadoEnvio = { envioId, setor, enviadas: 0, reenviadas: 0, recusadas };
   if (!linhas.length) return r;
-  const { data, error } = await deps.cliente.rpc('guia_registrar_envio', { p_usuario_id: operador.id, p_envio_id: envioId, p_linhas: linhas });
+  const { data, error } = await deps.cliente.rpc('guia_registrar_envio', { p_usuario_id: operador.id, p_envio_id: envioId, p_linhas: linhas, p_setor: setor });
   if (error) throw erroDaRpc(error);
   for (const l of (data ?? []) as { cod_requisicao: string; resultado: string; motivo: string | null }[]) {
     if (l.resultado === 'enviada') r.enviadas += 1;

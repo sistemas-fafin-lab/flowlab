@@ -119,8 +119,8 @@ export interface LeituraAdmissao {
   truncado: boolean;
 }
 
-/** Admissões com salva_em em (desde, ate]. Lança em falha de conexão ou consulta. */
-export async function lerAdmissoes(desde: Date, ate: Date = new Date()): Promise<LeituraAdmissao> {
+/** Uma consulta só de leitura no banco da Admissão; conexão aberta e fechada aqui. */
+async function consultar(sql: string, params: unknown[]): Promise<pg.QueryResult> {
   const url = (process.env.ADMISSAO_DB_URL ?? '').trim();
   if (!url) throw new Error('ADMISSAO_DB_URL não configurada no servidor.');
   const cliente = new pg.Client({
@@ -134,12 +134,24 @@ export async function lerAdmissoes(desde: Date, ate: Date = new Date()): Promise
   await cliente.connect();
   try {
     await cliente.query('BEGIN READ ONLY');
-    const r = await cliente.query(SQL, [desde.toISOString(), ate.toISOString()]);
+    const r = await cliente.query(sql, params);
     await cliente.query('COMMIT');
-    const admissoes = r.rows.map(mapearLinhaAdmissao).filter((a): a is AdmissaoDoBanco => a !== null);
-    const novaMarca = admissoes.reduce<string | null>((mx, a) => (!mx || a.salvaEm > mx ? a.salvaEm : mx), null);
-    return { admissoes, novaMarca, truncado: r.rows.length >= MAX_LINHAS };
+    return r;
   } finally {
     await cliente.end().catch(() => undefined);
   }
+}
+
+/** Admissões com salva_em em (desde, ate]. Lança em falha de conexão ou consulta. */
+export async function lerAdmissoes(desde: Date, ate: Date = new Date()): Promise<LeituraAdmissao> {
+  const r = await consultar(SQL, [desde.toISOString(), ate.toISOString()]);
+  const admissoes = r.rows.map(mapearLinhaAdmissao).filter((a): a is AdmissaoDoBanco => a !== null);
+  const novaMarca = admissoes.reduce<string | null>((mx, a) => (!mx || a.salvaEm > mx ? a.salvaEm : mx), null);
+  return { admissoes, novaMarca, truncado: r.rows.length >= MAX_LINHAS };
+}
+
+/** Quem já teve entrada no sistema de Admissão (nome e login do apLIS). Lança em falha. */
+export async function lerAutoresAdmissao(): Promise<{ nome: string | null; login: string | null }[]> {
+  const r = await consultar('SELECT DISTINCT admitida_por_nome, admitida_por_login_aplis FROM flowlab.guias_admitidas', []);
+  return r.rows.map((l) => ({ nome: texto(l.admitida_por_nome), login: texto(l.admitida_por_login_aplis) }));
 }

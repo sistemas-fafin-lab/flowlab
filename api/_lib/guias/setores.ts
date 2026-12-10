@@ -1,14 +1,16 @@
 // api/_lib/guias/setores.ts
-// Setor de quem admitiu a requisição (Admissão ou Atendimento): os setores do usuário no apLIS
-// (backup MySQL, autusuariosetor: 2 = Admissão, 24 = Atendimento) comparados com o cargo do
-// FlowLab (user_profiles.login_aplis → custom_roles.name). A regra está em
-// src/modules/guias/utils/dominio.ts (setorDoUsuario). O backup atrasa ~1 dia: usuário criado
-// hoje no apLIS só tem setor amanhã (até lá vale o cargo do FlowLab).
+// Setores de quem mexe nas guias:
+//   - setorDoEnvio: o envio bipado na Situação das guias é da Admissão se quem bipa usa o sistema
+//     de Admissão (aparece como autor de entradas nele), senão do Atendimento;
+//   - compararSetores: lista da Configuração com o setor no apLIS (backup MySQL, autusuariosetor:
+//     2 = Admissão, 24 = Atendimento) e o cargo no FlowLab (pelo login_aplis vinculado ou pelo nome),
+//     só para conferência de cadastro: não decide o setor de nenhuma guia.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type mysql from 'mysql2/promise';
-import { setorDoCargo, setorDoUsuario, type SetorGuia } from '../../../src/modules/guias/utils/dominio.js';
+import { semAcento, setorDoCargo, setorDoUsuario, type SetorGuia } from '../../../src/modules/guias/utils/dominio.js';
 import { comConexao } from '../faturamento/bdLab.js';
+import { lerAutoresAdmissao } from './bancoAdmissao.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 
 export interface UsuarioAplis {
@@ -51,51 +53,35 @@ export async function lerUsuariosAplis(logins: string[]): Promise<Map<string, Us
   return saida;
 }
 
-/** Usuários do FlowLab com login do apLIS vinculado, pelo login (minúsculo). */
-export async function lerUsuariosFlow(cliente: SupabaseClient): Promise<Map<string, UsuarioFlow>> {
-  const { data, error } = await cliente
-    .from('user_profiles')
-    .select('name, login_aplis, custom_roles(name)')
-    .not('login_aplis', 'is', null)
-    .is('deleted_at', null);
+export interface UsuariosFlow {
+  porLogin: Map<string, UsuarioFlow>;
+  /** Pelo nome sem acento e caixa; null = nome repetido no FlowLab (não dá para escolher). */
+  porNome: Map<string, UsuarioFlow | null>;
+}
+
+const normNome = (nome: string | null | undefined) => semAcento(nome).replace(/\s+/g, ' ').trim();
+
+/** Usuários do FlowLab ativos, pelo login do apLIS vinculado e pelo nome. */
+export async function lerUsuariosFlow(cliente: SupabaseClient): Promise<UsuariosFlow> {
+  const { data, error } = await cliente.from('user_profiles').select('name, login_aplis, custom_roles(name)').is('deleted_at', null);
   if (error) throw new Error(`user_profiles: ${error.message}`);
-  const saida = new Map<string, UsuarioFlow>();
-  for (const p of (data ?? []) as { name: string | null; login_aplis: string; custom_roles: { name?: string } | null }[]) {
-    const login = norm(p.login_aplis);
-    saida.set(login, { login, nome: (p.name ?? '').trim(), cargo: p.custom_roles?.name ?? null });
+  const porLogin = new Map<string, UsuarioFlow>();
+  const porNome = new Map<string, UsuarioFlow | null>();
+  for (const p of (data ?? []) as { name: string | null; login_aplis: string | null; custom_roles: { name?: string } | null }[]) {
+    const u = { login: p.login_aplis ? norm(p.login_aplis) : '', nome: (p.name ?? '').trim(), cargo: p.custom_roles?.name ?? null };
+    if (u.login) porLogin.set(u.login, u);
+    const chave = normNome(u.nome);
+    if (chave) porNome.set(chave, porNome.has(chave) ? null : u);
   }
-  return saida;
+  return { porLogin, porNome };
+}
+
+/** O perfil do FlowLab de quem tem este login no apLIS: pelo login vinculado, senão pelo nome. */
+export function usuarioFlowDe(flow: UsuariosFlow, login: string, nomeAplis: string | null | undefined): UsuarioFlow | null {
+  return flow.porLogin.get(login) ?? flow.porNome.get(normNome(nomeAplis)) ?? null;
 }
 
 const VALIDADE_MS = 60 * 60 * 1000;
-const cache = new Map<string, { setor: SetorGuia | null; ate: number }>();
-
-/**
- * Setor de cada login. Fica em memória 1 h por instância; com o backup fora do ar vale só o
- * cargo do FlowLab e nada é guardado (a próxima leitura tenta de novo).
- */
-export async function resolverSetores(
-  logins: string[],
-  cliente: SupabaseClient = getSupabaseAdminClient(),
-  agora = Date.now(),
-): Promise<Map<string, SetorGuia | null>> {
-  const lista = [...new Set(logins.map(norm).filter(Boolean))];
-  const saida = new Map<string, SetorGuia | null>();
-  const faltam = lista.filter((l) => {
-    const c = cache.get(l);
-    if (c && c.ate > agora) saida.set(l, c.setor);
-    return !(c && c.ate > agora);
-  });
-  if (!faltam.length) return saida;
-  const [aplis, flow] = await Promise.all([lerUsuariosAplis(faltam), lerUsuariosFlow(cliente)]);
-  for (const l of faltam) {
-    const setor = setorDoUsuario(aplis?.get(l)?.setores.map((s) => s.id) ?? [], flow.get(l)?.cargo);
-    saida.set(l, setor);
-    if (aplis) cache.set(l, { setor, ate: agora + VALIDADE_MS });
-  }
-  return saida;
-}
-
 export interface ComparacaoSetor {
   login: string;
   nomeAplis: string | null;
@@ -120,12 +106,12 @@ export async function compararSetores(cliente: SupabaseClient = getSupabaseAdmin
   const { data, error } = await cliente.from('guias').select('admitida_por_login').gte('data_referencia', desde).not('admitida_por_login', 'is', null).limit(10000);
   if (error) throw new Error(`guias: ${error.message}`);
   const flow = await lerUsuariosFlow(cliente);
-  const logins = [...new Set([...((data ?? []) as { admitida_por_login: string }[]).map((g) => norm(g.admitida_por_login)), ...flow.keys()])];
+  const logins = [...new Set([...((data ?? []) as { admitida_por_login: string }[]).map((g) => norm(g.admitida_por_login)), ...flow.porLogin.keys()])];
   const aplis = await lerUsuariosAplis(logins);
   const usuarios = logins
     .map((login): ComparacaoSetor => {
       const a = aplis?.get(login);
-      const f = flow.get(login);
+      const f = usuarioFlowDe(flow, login, a?.nome);
       const ids = a?.setores.map((s) => s.id) ?? [];
       const setorAplis = setorDoUsuario(ids, null);
       const setorFlow = setorDoCargo(f?.cargo);
@@ -143,4 +129,57 @@ export async function compararSetores(cliente: SupabaseClient = getSupabaseAdmin
     })
     .sort((x, y) => Number(y.diverge) - Number(x.diverge) || (x.nomeFlow ?? x.nomeAplis ?? x.login).localeCompare(y.nomeFlow ?? y.nomeAplis ?? y.login, 'pt-BR'));
   return { usuarios, aplisDisponivel: aplis !== null };
+}
+
+// ─── Setor de quem bipa o envio na Situação das guias ────────────────────────────────────────
+// Quem usa o sistema de Admissão é do setor de Admissão: se quem envia aparece como autor de
+// entradas no sistema de Admissão (pelo login do apLIS ou pelo nome), o envio é da Admissão;
+// senão, do Atendimento.
+
+export interface AutorAdmissao {
+  nome: string | null;
+  login: string | null;
+}
+
+/** A pessoa (login do apLIS vinculado e nome no FlowLab) está entre os autores do sistema de Admissão? */
+export function ehAutorDaAdmissao(pessoa: { nome: string | null; login: string | null }, autores: AutorAdmissao[]): boolean {
+  const login = pessoa.login ? norm(pessoa.login) : '';
+  const nome = normNome(pessoa.nome);
+  return autores.some((a) => (login && a.login && norm(a.login) === login) || (nome && normNome(a.nome) === nome));
+}
+
+let autoresCache: { autores: AutorAdmissao[]; ate: number } | null = null;
+
+/**
+ * Autores do sistema de Admissão: o banco da Admissão (todas as entradas) somado ao que já está
+ * na fila com origem admissao (vale também com o banco fora do ar). Fica 1 h em memória.
+ */
+async function autoresAdmissao(cliente: SupabaseClient, lerDoBanco: () => Promise<AutorAdmissao[]>, agora: number): Promise<AutorAdmissao[]> {
+  if (autoresCache && autoresCache.ate > agora) return autoresCache.autores;
+  const { data, error } = await cliente.from('guias').select('admitida_por_nome, admitida_por_login').eq('origem', 'admissao').limit(10000);
+  if (error) throw new Error(`guias: ${error.message}`);
+  const daFila = ((data ?? []) as { admitida_por_nome: string | null; admitida_por_login: string | null }[]).map((g) => ({ nome: g.admitida_por_nome, login: g.admitida_por_login }));
+  let doBanco: AutorAdmissao[] = [];
+  try {
+    doBanco = await lerDoBanco();
+  } catch (e) {
+    console.error('[guias/autoresAdmissao]', e instanceof Error ? e.message : e);
+    return [...daFila]; // sem cache: a próxima tenta o banco de novo
+  }
+  autoresCache = { autores: [...doBanco, ...daFila], ate: agora + VALIDADE_MS };
+  return autoresCache.autores;
+}
+
+/** Setor do envio bipado por este usuário do FlowLab. */
+export async function setorDoEnvio(
+  usuarioId: string,
+  cliente: SupabaseClient = getSupabaseAdminClient(),
+  lerDoBanco: () => Promise<AutorAdmissao[]> = lerAutoresAdmissao,
+  agora = Date.now(),
+): Promise<SetorGuia> {
+  const { data, error } = await cliente.from('user_profiles').select('name, login_aplis').eq('id', usuarioId).single();
+  if (error) throw new Error(`user_profiles: ${error.message}`);
+  const p = data as { name: string | null; login_aplis: string | null };
+  const autores = await autoresAdmissao(cliente, lerDoBanco, agora);
+  return ehAutorDaAdmissao({ nome: p.name, login: p.login_aplis }, autores) ? 'admissao' : 'atendimento';
 }
