@@ -118,7 +118,7 @@ export async function enviar(operador: OperadorGuias, codsPedidos: string[], dep
   const r: ResultadoEnvio = { envioId, setor, enviadas: 0, reenviadas: 0, recusadas };
   if (!linhas.length) return r;
   const { data, error } = await deps.cliente.rpc('guia_registrar_envio', { p_usuario_id: operador.id, p_envio_id: envioId, p_linhas: linhas, p_setor: setor });
-  if (error) throw erroDaRpc(error);
+  if (error) throw erroDaRpc(error, 'Não foi possível registrar o envio. Nada foi enviado: tente de novo ou avise o suporte.');
   for (const l of (data ?? []) as { cod_requisicao: string; resultado: string; motivo: string | null }[]) {
     if (l.resultado === 'enviada') r.enviadas += 1;
     else if (l.resultado === 'reenviada') r.reenviadas += 1;

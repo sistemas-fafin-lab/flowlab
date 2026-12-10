@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Eye, Info, Loader2, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { hasPermission } from '../../../utils/permissions';
-import { enviarGuias, previaEnvio, type PreviaEnvio } from '../hooks/api';
+import { enviarGuias, previaEnvio, setorDoMeuEnvio, type PreviaEnvio } from '../hooks/api';
 import { useBipador } from '../hooks/useBipador';
 import { datasPadrao, useGuias, useLoginAplis, type FiltroDatas } from '../hooks/useGuias';
 import { formatarDataHora, resumoDias } from '../utils/datas';
@@ -89,6 +89,10 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
     localStorage.setItem(chave, JSON.stringify(rascunho));
   }, [chave, rascunho]);
 
+  useEffect(() => {
+    setorDoMeuEnvio().then(setSetor, () => undefined);
+  }, []);
+
   const bipador = useBipador(
     async (cod) => {
       const linha = rascunho.findIndex((r) => r.cod === cod);
@@ -142,7 +146,7 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
           <div>
             <h2 id="envio-titulo" className="text-lg font-bold text-gray-900 dark:text-gray-100">Enviar ao Faturamento</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              Setor de origem: {setor ? ROTULO_SETOR[setor] : 'Admissão se você usa o sistema de Admissão, senão Atendimento'} · Destino: Faturamento
+              Setor de origem: {setor ? ROTULO_SETOR[setor] : '…'} · Destino: Faturamento
             </p>
           </div>
         </div>
@@ -159,7 +163,7 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
         <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">
           Neste envio <span className="font-normal text-gray-500">· ainda não enviado</span>
         </h3>
-        <span className="text-xs text-gray-600">
+        <span className="text-xs text-gray-600 dark:text-gray-400">
           {n} {n === 1 ? 'guia bipada' : 'guias bipadas'}
         </span>
       </div>
@@ -180,17 +184,17 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
                 </th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="text-gray-900 dark:text-gray-100">
               {rascunho.map((r, i) => (
                 <tr key={r.cod} className="border-t border-gray-100 dark:border-gray-700">
                   <td className="px-3 py-2 text-gray-500">{i + 1}</td>
                   <td className="py-2 pr-3 font-semibold tabular-nums">{r.cod}</td>
                   <td className="py-2 pr-3">
                     {r.paciente ?? '—'}
-                    {r.reenvio && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Reenvio</span>}
+                    {r.reenvio && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">Reenvio</span>}
                   </td>
-                  <td className="py-2 pr-3">{r.convenio ?? '—'}</td>
-                  <td className="py-2 pr-3">{r.clinica ?? '—'}</td>
+                  <td className="py-2 pr-3 text-gray-700 dark:text-gray-300">{r.convenio ?? '—'}</td>
+                  <td className="py-2 pr-3 text-gray-700 dark:text-gray-300">{r.clinica ?? '—'}</td>
                   <td className="py-2 pr-3 text-right">
                     <button
                       type="button"

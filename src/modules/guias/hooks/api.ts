@@ -121,6 +121,12 @@ export async function previaEnvio(
   return postar('guias-envio-previa', { codRequisicao });
 }
 
+/** Setor dos envios de quem está logado (prévia sem requisição). */
+export async function setorDoMeuEnvio(): Promise<SetorGuia> {
+  const r = await postar<{ setor: SetorGuia }>('guias-envio-previa', {});
+  return r.setor;
+}
+
 export async function enviarGuias(codsRequisicao: string[]): Promise<{ setor: SetorGuia; enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }> {
   const r = await postar<{ setor: SetorGuia; enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }>('guias-enviar', { codsRequisicao });
   avisar();

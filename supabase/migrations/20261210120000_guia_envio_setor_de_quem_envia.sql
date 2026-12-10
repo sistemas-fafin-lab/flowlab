@@ -10,7 +10,7 @@
 
 DROP FUNCTION IF EXISTS public.guia_registrar_envio(uuid, uuid, jsonb);
 
-CREATE FUNCTION public.guia_registrar_envio(p_usuario_id uuid, p_envio_id uuid, p_linhas jsonb, p_setor text DEFAULT 'atendimento')
+CREATE OR REPLACE FUNCTION public.guia_registrar_envio(p_usuario_id uuid, p_envio_id uuid, p_linhas jsonb, p_setor text DEFAULT 'atendimento')
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER

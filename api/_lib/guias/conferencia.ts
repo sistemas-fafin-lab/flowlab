@@ -57,9 +57,9 @@ export class ErroConferencia extends Error {
 }
 
 /** SQLSTATE das RPCs guia_* → HTTP. */
-export function erroDaRpc(error: { code?: string; message?: string }): ErroConferencia {
+export function erroDaRpc(error: { code?: string; message?: string }, generica = 'Não foi possível gravar a conferência.'): ErroConferencia {
   const status = { PT409: 409, '42501': 403, P0002: 404, '22023': 422 }[error.code ?? ''] ?? 500;
-  const mensagem = status === 500 ? 'Não foi possível gravar a conferência.' : (error.message ?? 'Erro');
+  const mensagem = status === 500 ? generica : (error.message ?? 'Erro');
   if (status === 500) console.error('[guias/conferencia] RPC:', error.code, error.message);
   return new ErroConferencia(status, mensagem);
 }
