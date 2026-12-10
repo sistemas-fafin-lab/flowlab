@@ -1,13 +1,121 @@
 # 15: Estoque e solicitações no react-query
 
-**What to build:** o hook central de estoque e solicitações deixa o cache caseiro e passa ao react-query, mantendo o que devolve às telas. É o maior usuário do cache caseiro.
+**What to build:** o hook central de estoque e solicitações (`src/hooks/useInventory.ts`,
+1343 linhas) deixa o cache caseiro (`useDataCache`) e passa ao react-query, mantendo a
+mesma interface de retorno (38 propriedades) para todos os 13 consumidores. Os 7 datasets
+passam a ser queries independentes controladas por `include`, compartilhadas entre
+instâncias montadas juntas (ex.: `SupplierManagement` + `SupplierFormModal`, ou
+`QuotationManagementPage` + `CreateQuotationModal` + `SupplierFormModal`), e as mutações
+passam a invalidar também as chaves já migradas nas issues 01–08.
 
 **Blocked by:** 01, 05, 06
 
 **Status:** ready-for-agent
 
-- [ ] O hook continua devolvendo a mesma interface às telas.
-- [ ] Nenhum uso do cache caseiro nesse hook.
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
+- [ ] **Chaves do react-query por área (ADR 0002)**, uma query por dataset com
+      `enabled: include.includes(dataset)`:
+      - `['estoque', 'produtos']` (`products`)
+      - `['estoque', 'movimentacoes']` (`movements`)
+      - `['estoque', 'locais']` (`locations`, `ativo = true`)
+      - `['estoque', 'alteracoes']` (`changeLogs`)
+      - `['solicitacoes', 'lista']` (`requests` — manter as 2 consultas em paralelo:
+        `REQUEST_LIST_COLUMNS` sem `receiver_signature` + ids com assinatura)
+      - `['fornecedores', 'lista']` (`suppliers`, com deduplicação por `id`)
+      - `['estoque', 'cotacoes']` (`quotations` + `quotation_items` em `Promise.all`)
+- [ ] **Preservar a interface de retorno completa (38 propriedades)** e evitar armadilhas
+      dos consumidores:
+      - **Referências vazias estáveis em nível de módulo** (`EMPTY_PRODUCTS`,
+        `EMPTY_LOCATIONS`, etc.) — **nunca** `query.data ?? []` inline, pois `ProductList`
+        e `RequestManagement` colocam `products`/`locations` em `useEffect`/`useMemo` e um
+        `[]` novo a cada render causaria loop infinito.
+      - **`loading` baseado apenas em `isPending`** das queries ativas (nunca `isFetching`),
+        para não derrubar telas inteiras para Skeleton em refetch de foco ou pós-mutação.
+      - **`error`** continua `string | null` (consumido por `Dashboard.tsx`).
+      - **`setProducts`** mantido como wrapper de `queryClient.setQueryData` para
+        `ProductList.tsx:237`.
+      - **`fetchProducts`, `fetchLocations`, `refreshData`** acionam
+        `queryClient.refetchQueries` / `invalidateQueries` (garantindo busca fresca para
+        `ProductList` e `EstoqueDepartamental`).
+      - **Leituras sob demanda** (`fetchProductStock`, `fetchStockByLocations` com paginação
+        `.range(from, from + 999)`, `fetchLocationStock`) e `updateLocationMinStock` mantêm
+        referência estável (`useCallback`).
+      - **Ler do cache fresco (`queryClient.getQueryData`)** dentro de mutações compostas
+        (`receiveStock`, `transferStock`, `writeOffProduct`, `requestReplenishment`,
+        `createQuotation`, `updateQuotationItem`, `selectQuotationWinner`) para evitar
+        stale closures.
+- [ ] **Invalidações cruzadas com as chaves já existentes (issues 01–08)**:
+      - `addProduct`, `updateProduct`, `deleteProduct` → invalidam `['estoque', 'produtos']`,
+        `['produtos', 'categorias']` e `['home', 'contadores']`.
+      - `addMovement`, `receiveStock`, `transferStock`, `writeOffProduct` → invalidam
+        `['estoque', 'movimentacoes']`, `['estoque', 'produtos']` e `['home', 'contadores']`.
+      - `addRequest`, `addAttachmentToRequest`, `removeAttachmentFromRequest`,
+        `updateRequestStatus`, `decideRequest`, `requestReplenishment` → invalidam
+        `['solicitacoes', 'lista']`, `['home', 'contadores']` e
+        `['solicitacoes', 'previsao-de-entrega']`.
+      - `addSupplier`, `updateSupplier`, `deleteSupplier` → invalidam
+        `['fornecedores', 'lista']`.
+      - `createQuotation`, `updateQuotationItem`, `selectQuotationWinner` → invalidam
+        `['estoque', 'cotacoes']` e `['solicitacoes', 'previsao-de-entrega']`.
+      - `addProductChangeLog` → invalida `['estoque', 'alteracoes']`.
+- [ ] **Regras puras extraídas e testadas** (sem testar cadeia do Supabase):
+      - Mapeadores de linha DB → domínio (`mapProductRow`, `mapMovementRow`,
+        `mapRequestRow` com fallback legado `attachment_url`, `mapSupplierRow` +
+        deduplicação, `mapQuotationRows`, `colunasEpi`, `extrairCaminhoAnexo`).
+      - `calcularMetricasFinanceiras(products, movements, agora)` e
+        `calcularDadosDashboard(products, movements, agora)` (recebendo `agora` por
+        parâmetro para testar virada de ano e divisão por zero).
+      - `quantidadeReposicaoSugerida(minStock)` e `locaisCentrais(locations)`.
+- [ ] **Nenhum uso de `useDataCache` em `useInventory.ts`**.
+- [ ] Conferir no dev (banco de teste): Lista de produtos (editar, excluir, movimentar),
+      Adicionar produto, Gestão de Solicitações (abrir, anexar, aprovar/decidir, dar
+      baixa), Estoque Departamental, Histórico de Movimentações, Monitor de Validade,
+      Fornecedores (criar/editar no modal e ver lista atualizar na hora), Dashboard e
+      Cotações (criar cotação).
+- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
+      completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
+
+## Pesquisa (10/Dez/2026)
+
+**Consumidores de `useInventory` (13 arquivos)**
+- Com `include` parcial (só 1): `RequestManagement.tsx` (`['requests', 'products', 'suppliers', 'locations']`).
+- Sem `include` (12 arquivos — baixam os 7 datasets): `ProductList`, `AddProduct`,
+  `MovementHistory`, `EstoqueDepartamental`, `Dashboard`, `ExpirationMonitor`,
+  `SupplierManagement`, `SupplierFormModal`, `PurchaseComparison`, `ProductChangeLog`,
+  `QuotationManagementPage`, `CreateQuotationModal`.
+- **Instâncias simultâneas:** `SupplierManagement` + `SupplierFormModal` e
+  `QuotationManagementPage` + `CreateQuotationModal` + `SupplierFormModal` montam
+  `useInventory()` ao mesmo tempo. Hoje cada instância mantém `useState` separado (criar
+  fornecedor no modal não atualizava o pai); com react-query passam a compartilhar cache e
+  atualizar juntas.
+- `useInventory.ts` não tem nenhuma assinatura Realtime (`supabase.channel`).
+- `usePrevisaoDeEntrega` (`src/modules/solicitacoes/hooks/usePrevisaoDeEntrega.ts:35–38`)
+  já tem um `useEffect` ponte esperando esta issue; com a invalidação cruzada, a previsão
+  de entrega acompanha as mutações automaticamente.
+
+**Permissões, volume e storage (banco de teste, 10/12)**
+- Todas as tabelas de estoque têm RLS habilitada e fechada para `anon`. Porém, para
+  `authenticated`, `products`, `product_change_logs`, `product_stock`, `stock_locations`,
+  `stock_movements`, `suppliers`, `quotations`, `quotation_invited_suppliers` têm políticas
+  abertas (`true`/`true`) — restrições ficam só na UI (já registrado na issue 06 para
+  `products` e `suppliers`).
+- **`quotation_items`:** existe uma política permissiva chamada `"RLS SET"` (`ALL` para
+  `authenticated`, `true`/`true`) ao lado das políticas `quotation_items_insert/update/delete`
+  (`canManageRoles`), anulando-as na prática. Fica registrado fora do refactor.
+- **`requests`:** `SELECT` e `INSERT` abertos para `authenticated`; `UPDATE` exige
+  `canApproveRequests`, `approver_id = auth.uid()`, `requested_by_user_id = auth.uid()` ou
+  mesmo departamento. RPC `requests_decidir_sc` é `SECURITY DEFINER`, só `authenticated`.
+- **Bucket `request-attachments`:** público (`public = true`, 10 MB, PDF/PNG/JPEG) com
+  `DELETE` aberto a qualquer logado (`bucket_id = 'request-attachments'`), mesma classe da
+  issue 33. Fora do refactor.
+- **Volume em `stock_movements`:** já existem **2.844 linhas no banco de teste** (298 em
+  `products`, 677 em `requests`). Hoje `fetchMovements` não pagina, então o PostgREST corta
+  silenciosamente em 1.000 linhas. Manter comportamento aqui (paginar seria mudança de
+  escopo/performance fora do refactor).
+
+**Detalhes comportamentais a preservar**
+- `writeOffProduct` chama `addMovement` (`type: 'out'`) sem `fromLocationId` e depois
+  `updateProduct(productId, { quantity: 0 })` — comportamento legado; manter.
+- `createQuotation` trata `productId` vazio e erro `23505` (duplicata) e convida
+  `suppliers.filter(s => s.status === 'active')` em `quotation_invited_suppliers`.
 
 ## Comments

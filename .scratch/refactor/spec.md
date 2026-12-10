@@ -227,6 +227,19 @@ longa que nunca volta para a `main`, e sem trocar de stack antes de organizar o 
   que salvou e não grava, e `33` anexos de chamado de TI apagados pela metade e bucket
   aberto. Na mesma pesquisa: qualquer logado grava em `products` e cria projeto de TI pela
   API (a tela confere a permissão, o banco não); ficou registrado nas issues 06 e 09.
+- Achados da pesquisa das issues 11 a 16 (10/Dez/2026), também fora do refactor
+  (`needs-triage`): `34` comentários e anexos de chamados `novo_colaborador` legíveis por
+  qualquer logado (furando `it_requests_select`), `35` arrastar card no Kanban com filtro
+  move o card errado + gravações silenciosas na TI + divergência `Desenvolvedor` ×
+  `canManageIT`, e `36` PDF consolidado da folha fica órfão em `_tmp/` + link do e-mail de
+  holerite aponta para `/rh/holerites` em vez de `/meu-perfil`. Na mesma pesquisa:
+  apareceram mais 5 `.tsx` com acesso direto fora da §3 do plano (`MotivoDialog`,
+  `PainelColetasPage`, `EnvioApoioPage`, `AgingDetalheModal` e `NovoTituloModal`),
+  incorporados nas issues 12, 13 e 14; e no banco de teste `quotation_items` tem uma
+  política `"RLS SET"` (`ALL true/true`) anulando `canManageRoles`, `payment-attachments` e
+  `request-attachments` são públicos com `DELETE` aberto, `maintenance-images` não existe no
+  teste e `stock_movements` já passa de 1.000 linhas (2.844) sem paginação — tudo registrado
+  nas issues 15 e 16.
 - Ao propor as issues, a pesquisa também achou a validação de CPF copiada dentro da tela
   de Agendamentos, ao lado da validação comum do sistema (issue 25), e que o detalhe do
   chamado de TI é usado também pela Home da EVA (issue 10).
