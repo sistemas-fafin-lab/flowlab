@@ -12,5 +12,14 @@ export const ID_FONTE_PAGADORA_CORTESIA = 100;
 /** `requisicao.CodEvento` em estado final não cobrável. */
 export const EVENTOS_NAO_COBRAVEIS = [8, 58, 64, 1015, 1020, 1023, 1037, 1040];
 
+/** `CodEvento` 1040 "Requisição para pagamento no particular": não cobrável no
+ *  convênio, mas é justamente o que o particular tem de cobrar do paciente. */
+export const EVENTO_PAGAMENTO_NO_PARTICULAR = 1040;
+
+/** Não cobráveis da lista de Pendências → Particulares: os mesmos, menos o 1040. */
+export const EVENTOS_NAO_COBRAVEIS_PARTICULAR = EVENTOS_NAO_COBRAVEIS.filter(
+  (codigo) => codigo !== EVENTO_PAGAMENTO_NO_PARTICULAR,
+);
+
 /** `fatlote.Status` cancelado (5) e prejuízo (8): o lote não conta como faturado. */
 export const STATUS_LOTE_NAO_FATURADO = [5, 8];
