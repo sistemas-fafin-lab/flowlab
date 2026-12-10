@@ -92,6 +92,9 @@ describe('domínio', () => {
     expect(lerBipe(' 0200063117008\r')).toEqual({ tipo: 'codigo', cod: '0200063117008' });
     expect(lerBipe('*0200063117008*')).toEqual({ tipo: 'codigo', cod: '0200063117008' });
     expect(lerBipe('200063117008')).toEqual({ tipo: 'digitos', digitos: '200063117008' });
+    // leitor que descarta o zero inicial: só no Enter vira código
+    expect(lerBipe('200063117008', true)).toEqual({ tipo: 'codigo', cod: '0200063117008' });
+    expect(lerBipe('20006311700', true)).toEqual({ tipo: 'digitos', digitos: '20006311700' });
     expect(lerBipe('João')).toEqual({ tipo: 'texto' });
     expect(lerBipe('')).toEqual({ tipo: 'texto' });
   });

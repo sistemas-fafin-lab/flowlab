@@ -103,11 +103,15 @@ export type LeituraBipe =
   | { tipo: 'digitos'; digitos: string }
   | { tipo: 'texto' };
 
-export function lerBipe(texto: string): LeituraBipe {
+export function lerBipe(texto: string, noEnter = false): LeituraBipe {
   const t = texto.trim();
   if (!t || /[a-zA-ZÀ-ÿ]/.test(t)) return { tipo: 'texto' };
   const digitos = t.replace(/\D/g, '');
-  return digitos.length === 13 ? { tipo: 'codigo', cod: digitos } : { tipo: 'digitos', digitos };
+  if (digitos.length === 13) return { tipo: 'codigo', cod: digitos };
+  // Há leitor que come o zero inicial e manda 12 dígitos + Enter. Só no Enter: enquanto digita,
+  // os leitores que mandam os 13 também passam pelos 12.
+  if (noEnter && digitos.length === 12) return { tipo: 'codigo', cod: `0${digitos}` };
+  return { tipo: 'digitos', digitos };
 }
 
 /** Setor de quem enviou a guia; null = sem setor. */

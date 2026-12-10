@@ -1,7 +1,8 @@
 // Campo de bipe das duas telas. O leitor digita os 13 dígitos (com ou sem Enter): ao completar
 // 13 dígitos o código sai na hora, o campo limpa e o próximo bipe já pode chegar. Os códigos
 // vão para uma fila processada em ordem, então bipar várias guias em sequência não perde
-// nenhuma enquanto o servidor responde. Enter com outra quantidade de dígitos avisa (onInvalido).
+// nenhuma enquanto o servidor responde. Enter com 12 dígitos completa o zero inicial (leitor que
+// o descarta); com outra quantidade avisa (onInvalido).
 
 import { useCallback, useRef, useState } from 'react';
 import { lerBipe } from '../utils/dominio';
@@ -45,12 +46,16 @@ export function useBipador(processar: (cod: string) => Promise<void>, onInvalido
   );
 
   const enter = useCallback(() => {
-    const l = lerBipe(valor);
-    if (l.tipo === 'digitos' && l.digitos) {
+    const l = lerBipe(valor, true);
+    if (l.tipo === 'codigo') {
+      setValor('');
+      fila.current.push(l.cod);
+      void drenar();
+    } else if (l.tipo === 'digitos' && l.digitos) {
       onInvalido(l.digitos);
       setValor('');
     }
-  }, [valor, onInvalido]);
+  }, [valor, onInvalido, drenar]);
 
   return { valor, setValor, mudar, enter, naFila };
 }
