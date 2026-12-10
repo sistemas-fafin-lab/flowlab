@@ -15,7 +15,7 @@ import {
 import { FORMAS, paraISO, rotuloDiaCurto, TIPOS } from '../domain/filtrosPagamentos';
 import { useContextoPagamento } from '../hooks/useContextoPagamento';
 import type { usePaymentRequest } from '../hooks/usePaymentRequest';
-import { useTravarRolagem } from '../hooks/useTravarRolagem';
+import { useTravarRolagem } from '../../../hooks/useTravarRolagem';
 import { ALCA_MODAL, CABECALHO_MODAL, CAMPO, CORPO_MODAL, FUNDO_MODAL, PAINEL_MODAL, RODAPE_MODAL, ROTULO } from './estilos';
 
 // Formulário do pedido num modal, em vez de abrir no meio da página empurrando a lista.

@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useTravarRolagem } from '../../hooks/useTravarRolagem';
 
 interface ModalAmploProps {
   titulo: ReactNode;
@@ -21,6 +22,9 @@ export function ModalAmplo({ titulo, subtitulo, aoFechar, footer, children }: Mo
   // Ref para o listener do ESC não ser recriado a cada render de quem usa.
   const aoFecharRef = useRef(aoFechar);
   aoFecharRef.current = aoFechar;
+
+  // A página por trás não rola enquanto o modal está aberto.
+  useTravarRolagem();
 
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
