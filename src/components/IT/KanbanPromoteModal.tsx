@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useMemo } from 'react';
 import ReactDOM from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -12,7 +12,13 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import Select from '../Select';
-import type { ITProject, ITSprint } from './ITKanbanBoard';
+import {
+  ordenarProjetosPorNome,
+  sprintsDoProjeto,
+  useCriarProjetoTI,
+  useProjetosTI,
+  useSprintsTI,
+} from '../../modules/ti';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -81,48 +87,28 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
   const [addToKanban, setAddToKanban] = useState(true);
 
   // Add/edit card form — pre-filled when editing
-  const [projects, setProjects] = useState<ITProject[]>([]);
-  const [sprints, setSprints] = useState<ITSprint[]>([]);
-  const [loadingProjects, setLoadingProjects] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState(request.project_id ?? '');
   const [selectedSprintId, setSelectedSprintId] = useState(request.sprint_id ?? '');
   const [cardColumn, setCardColumn] = useState(request.kanban_status ?? 'backlog');
 
-  // Prevent resetting sprint selection on the very first fetch (pre-fill case)
-  const isFirstSprintFetch = useRef(true);
+  const criarProjeto = useCriarProjetoTI();
+  const { data: projetosBrutos = [], isLoading: loadingProjects } = useProjetosTI({
+    enabled: view === 'add-card',
+  });
+  const { data: sprintsBrutas = [] } = useSprintsTI({
+    enabled: view === 'add-card' && Boolean(selectedProjectId),
+  });
 
-  // Fetch projects when entering add-card view
-  useEffect(() => {
-    if (view !== 'add-card') return;
-    setLoadingProjects(true);
-    supabase
-      .from('it_projects')
-      .select('*')
-      .order('name')
-      .then(({ data }) => {
-        setProjects(data ?? []);
-        setLoadingProjects(false);
-      });
-  }, [view]);
+  const projects = useMemo(() => ordenarProjetosPorNome(projetosBrutos), [projetosBrutos]);
+  const sprints = useMemo(
+    () => sprintsDoProjeto(sprintsBrutas, selectedProjectId, 'asc'),
+    [sprintsBrutas, selectedProjectId],
+  );
 
-  // Fetch sprints when project changes; skip reset on initial pre-filled load
-  useEffect(() => {
-    if (!selectedProjectId) {
-      setSprints([]);
-      if (!isFirstSprintFetch.current) setSelectedSprintId('');
-      return;
-    }
-    supabase
-      .from('it_sprints')
-      .select('*')
-      .eq('project_id', selectedProjectId)
-      .order('created_at')
-      .then(({ data }) => {
-        setSprints(data ?? []);
-        if (!isFirstSprintFetch.current) setSelectedSprintId('');
-        isFirstSprintFetch.current = false;
-      });
-  }, [selectedProjectId]);
+  const handleProjectChange = (projectId: string) => {
+    setSelectedProjectId(projectId);
+    setSelectedSprintId('');
+  };
 
   const handleCreateProject = async () => {
     if (!projectName.trim()) {
@@ -132,18 +118,12 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
     setSaving(true);
     setError(null);
     try {
-      const { data: project, error: projErr } = await supabase
-        .from('it_projects')
-        .insert({
-          name: projectName.trim(),
-          description: projectDesc.trim() || null,
-          color: projectColor,
-          created_by: userId,
-        })
-        .select()
-        .single();
-
-      if (projErr) throw projErr;
+      const project = await criarProjeto.mutateAsync({
+        name: projectName,
+        description: projectDesc,
+        color: projectColor,
+        created_by: userId,
+      });
 
       if (addToKanban) {
         const { error: reqErr } = await supabase
@@ -434,7 +414,7 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
                   <Select
                     id="kanban-promote-projeto"
                     value={selectedProjectId}
-                    onChange={setSelectedProjectId}
+                    onChange={handleProjectChange}
                     options={[
                       { value: '', label: 'Sem projeto' },
                       ...projects.map((p) => ({ value: p.id, label: p.name })),

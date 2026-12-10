@@ -46,6 +46,13 @@ import ITProjectManager from './ITProjectManager';
 import ITResolucaoModal, { type ResultadoResolucao } from './ITResolucaoModal';
 import { exigeResolucao } from '../../utils/itResolucao';
 import { KanbanBoard, type KanbanBoardColumnConfig } from '../shared/KanbanBoard';
+import {
+  ordenarProjetosPorCriacao,
+  ordenarSprintsPorCriacao,
+  useProjetosTI,
+  useSprintsTI,
+  type ITProject,
+} from '../../modules/ti';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -86,28 +93,6 @@ export interface ITRequest {
   project_name?: string;
   project_color?: string;
   sprint_name?: string;
-}
-
-export interface ITProject {
-  id: string;
-  name: string;
-  description: string | null;
-  color: string;
-  created_by: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface ITSprint {
-  id: string;
-  project_id: string;
-  name: string;
-  goal: string | null;
-  start_date: string | null;
-  end_date: string | null;
-  status: 'planned' | 'active' | 'completed';
-  created_at: string;
-  updated_at: string;
 }
 
 export type KanbanColumn = 'backlog' | 'todo' | 'in_progress' | 'review' | 'done';
@@ -441,8 +426,10 @@ const ITKanbanBoard: React.FC = () => {
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
   // ─── Projects / Sprints ────────────────────────────────────────────────────
-  const [projects, setProjects]       = useState<ITProject[]>([]);
-  const [sprints,  setSprints]        = useState<ITSprint[]>([]);
+  const { data: projetosBrutos = [], refetch: refetchProjetos } = useProjetosTI();
+  const { data: sprintsBrutas = [], refetch: refetchSprints } = useSprintsTI();
+  const projects = useMemo(() => ordenarProjetosPorCriacao(projetosBrutos), [projetosBrutos]);
+  const sprints = useMemo(() => ordenarSprintsPorCriacao(sprintsBrutas, 'desc'), [sprintsBrutas]);
   const [viewMode, setViewMode]       = useState<ViewMode>('all');
   const [selectedSprintId, setSelectedSprintId] = useState<string | null>(null);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
@@ -558,31 +545,9 @@ const ITKanbanBoard: React.FC = () => {
     }
   }, [showError]);
 
-  const fetchProjects = useCallback(async () => {
-    try {
-      const { data, error } = await supabase.from('it_projects').select('*').order('created_at', { ascending: false });
-      if (error && (error as any).code !== '42P01') throw error;
-      setProjects((data as ITProject[]) ?? []);
-    } catch (err) {
-      console.error('Erro ao buscar projetos:', err);
-    }
-  }, []);
-
-  const fetchSprints = useCallback(async () => {
-    try {
-      const { data, error } = await supabase.from('it_sprints').select('*').order('created_at', { ascending: false });
-      if (error && (error as any).code !== '42P01') throw error;
-      setSprints((data as ITSprint[]) ?? []);
-    } catch (err) {
-      console.error('Erro ao buscar sprints:', err);
-    }
-  }, []);
-
   useEffect(() => {
     fetchRequests();
-    fetchProjects();
-    fetchSprints();
-  }, [fetchRequests, fetchProjects, fetchSprints]);
+  }, [fetchRequests]);
 
   // Close sprint dropdown on outside click
   useEffect(() => {
@@ -1429,7 +1394,7 @@ const ITKanbanBoard: React.FC = () => {
             </button>
           )}
           <button
-            onClick={() => { setLoading(true); fetchRequests(); fetchProjects(); fetchSprints(); }}
+            onClick={() => { setLoading(true); fetchRequests(); void refetchProjetos(); void refetchSprints(); }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded-lg bg-slate-100/50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 border border-transparent hover:border-slate-300 dark:hover:border-slate-600 transition-all"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -1556,7 +1521,7 @@ const ITKanbanBoard: React.FC = () => {
           <ITProjectManager
             userId={userId}
             onClose={() => setShowProjectManager(false)}
-            onDataChanged={() => { fetchProjects(); fetchSprints(); fetchRequests(); }}
+            onDataChanged={fetchRequests}
           />
         )}
       </AnimatePresence>

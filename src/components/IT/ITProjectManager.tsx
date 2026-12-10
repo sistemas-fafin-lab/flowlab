@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -17,8 +17,20 @@ import {
   AlertCircle,
   Loader2,
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
-import type { ITProject, ITSprint } from './ITKanbanBoard';
+import {
+  ordenarProjetosPorCriacao,
+  ordenarSprintsPorCriacao,
+  useCriarProjetoTI,
+  useCriarSprintTI,
+  useEditarProjetoTI,
+  useEditarSprintTI,
+  useExcluirProjetoTI,
+  useExcluirSprintTI,
+  useProjetosTI,
+  useSprintsTI,
+  type ITProject,
+  type ITSprint,
+} from '../../modules/ti';
 
 // ─── Preset colors ────────────────────────────────────────────────────────────
 const PRESET_COLORS = [
@@ -65,11 +77,38 @@ interface ITProjectManagerProps {
 }
 
 const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, onDataChanged }) => {
-  const [projects,   setProjects]   = useState<ITProject[]>([]);
-  const [sprints,    setSprints]    = useState<ITSprint[]>([]);
-  const [loading,    setLoading]    = useState(true);
-  const [saving,     setSaving]     = useState(false);
-  const [error,      setError]      = useState<string | null>(null);
+  const {
+    data: projetosBrutos = [],
+    isLoading: loadingProjetos,
+    isError: erroProjetos,
+  } = useProjetosTI();
+  const {
+    data: sprintsBrutas = [],
+    isLoading: loadingSprints,
+    isError: erroSprints,
+  } = useSprintsTI();
+
+  const projects = useMemo(() => ordenarProjetosPorCriacao(projetosBrutos), [projetosBrutos]);
+  const sprints = useMemo(() => ordenarSprintsPorCriacao(sprintsBrutas, 'desc'), [sprintsBrutas]);
+
+  const criarProjeto = useCriarProjetoTI();
+  const editarProjeto = useEditarProjetoTI();
+  const excluirProjeto = useExcluirProjetoTI();
+  const criarSprint = useCriarSprintTI();
+  const editarSprint = useEditarSprintTI();
+  const excluirSprint = useExcluirSprintTI();
+
+  const loading = loadingProjetos || loadingSprints;
+  const saving =
+    criarProjeto.isPending ||
+    editarProjeto.isPending ||
+    excluirProjeto.isPending ||
+    criarSprint.isPending ||
+    editarSprint.isPending ||
+    excluirSprint.isPending;
+
+  const [error, setError] = useState<string | null>(null);
+  const erroExibido = error ?? (erroProjetos || erroSprints ? 'Erro ao carregar dados. Tente novamente.' : null);
 
   // Project form state
   const [editingProject,  setEditingProject]  = useState<ITProject | null>(null);
@@ -91,32 +130,8 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
   const firstInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    fetchAll();
-  }, []);
-
-  useEffect(() => {
     if (showProjectForm && firstInputRef.current) firstInputRef.current.focus();
   }, [showProjectForm]);
-
-  const fetchAll = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [projRes, sprintRes] = await Promise.all([
-        supabase.from('it_projects').select('*').order('created_at', { ascending: false }),
-        supabase.from('it_sprints').select('*').order('created_at', { ascending: false }),
-      ]);
-      if (projRes.error)   throw projRes.error;
-      if (sprintRes.error) throw sprintRes.error;
-      setProjects(projRes.data   as ITProject[]);
-      setSprints(sprintRes.data  as ITSprint[]);
-    } catch (err: any) {
-      setError('Erro ao carregar dados. Tente novamente.');
-      console.error('[ITProjectManager] fetchAll error:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   // ─── Project CRUD ──────────────────────────────────────────────────────────
 
@@ -139,52 +154,45 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
 
   const saveProject = async () => {
     if (!projectForm.name.trim()) return;
-    setSaving(true);
     setError(null);
     try {
       if (editingProject) {
-        const { error } = await supabase.from('it_projects').update({
-          name: projectForm.name.trim(),
-          description: projectForm.description.trim() || null,
-          color: projectForm.color,
-        }).eq('id', editingProject.id);
-        if (error) throw error;
+        await editarProjeto.mutateAsync({
+          id: editingProject.id,
+          dados: {
+            name: projectForm.name,
+            description: projectForm.description,
+            color: projectForm.color,
+          },
+        });
       } else {
-        const { error } = await supabase.from('it_projects').insert({
-          name: projectForm.name.trim(),
-          description: projectForm.description.trim() || null,
+        await criarProjeto.mutateAsync({
+          name: projectForm.name,
+          description: projectForm.description,
           color: projectForm.color,
           created_by: userId,
         });
-        if (error) throw error;
       }
       setShowProjectForm(false);
       setEditingProject(null);
-      await fetchAll();
       onDataChanged();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError('Erro ao salvar projeto.');
       console.error('[ITProjectManager] saveProject error:', err);
-    } finally {
-      setSaving(false);
     }
   };
 
   const confirmDeleteProject = async () => {
     if (!deleteProjectId) return;
-    setSaving(true);
+    setError(null);
     try {
-      const { error } = await supabase.from('it_projects').delete().eq('id', deleteProjectId);
-      if (error) throw error;
+      await excluirProjeto.mutateAsync(deleteProjectId);
       setDeleteProjectId(null);
       if (editingProject?.id === deleteProjectId) cancelProjectForm();
-      await fetchAll();
       onDataChanged();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError('Erro ao excluir projeto.');
       console.error('[ITProjectManager] deleteProject error:', err);
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -209,7 +217,6 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
   const saveSprint = async (projectId: string) => {
     const form = sprintForms[projectId];
     if (!form?.name.trim()) return;
-    setSaving(true);
     setError(null);
 
     // Pre-flight: check if activating while another is already active
@@ -217,58 +224,49 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
       const existing = sprints.find(s => s.project_id === projectId && s.status === 'active' && s.id !== editingSprintId);
       if (existing) {
         setError(`Já existe uma sprint ativa neste projeto ("${existing.name}"). Conclua-a primeiro.`);
-        setSaving(false);
         return;
       }
     }
 
     try {
-      const payload = {
-        project_id:  projectId,
-        name:        form.name.trim(),
-        goal:        form.goal.trim() || null,
-        start_date:  form.start_date || null,
-        end_date:    form.end_date   || null,
-        status:      form.status,
+      const dados = {
+        project_id: projectId,
+        name: form.name,
+        goal: form.goal,
+        start_date: form.start_date,
+        end_date: form.end_date,
+        status: form.status,
       };
 
       if (editingSprintId) {
-        const { error } = await supabase.from('it_sprints').update(payload).eq('id', editingSprintId);
-        if (error) throw error;
+        await editarSprint.mutateAsync({ id: editingSprintId, dados });
       } else {
-        const { error } = await supabase.from('it_sprints').insert(payload);
-        if (error) throw error;
+        await criarSprint.mutateAsync(dados);
       }
 
       cancelSprintForm(projectId);
-      await fetchAll();
       onDataChanged();
-    } catch (err: any) {
-      if (err?.code === '23505') {
+    } catch (err: unknown) {
+      const code = (err as { code?: string } | null)?.code;
+      if (code === '23505') {
         setError('Já existe uma sprint ativa neste projeto. Conclua-a antes de ativar outra.');
       } else {
         setError('Erro ao salvar sprint.');
       }
       console.error('[ITProjectManager] saveSprint error:', err);
-    } finally {
-      setSaving(false);
     }
   };
 
   const confirmDeleteSprint = async () => {
     if (!deleteSprintId) return;
-    setSaving(true);
+    setError(null);
     try {
-      const { error } = await supabase.from('it_sprints').delete().eq('id', deleteSprintId);
-      if (error) throw error;
+      await excluirSprint.mutateAsync(deleteSprintId);
       setDeleteSprintId(null);
-      await fetchAll();
       onDataChanged();
-    } catch (err: any) {
+    } catch (err: unknown) {
       setError('Erro ao excluir sprint.');
       console.error('[ITProjectManager] deleteSprint error:', err);
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -322,7 +320,7 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
 
         {/* Error banner */}
         <AnimatePresence>
-          {error && (
+          {erroExibido && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
@@ -330,10 +328,12 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
               className="flex items-center gap-2 px-6 py-3 bg-red-50 dark:bg-red-900/20 border-b border-red-100 dark:border-red-800 text-sm text-red-700 dark:text-red-300 flex-shrink-0"
             >
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span className="flex-1">{error}</span>
-              <button onClick={() => setError(null)} className="ml-2 text-red-500 hover:text-red-700">
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <span className="flex-1">{erroExibido}</span>
+              {error && (
+                <button onClick={() => setError(null)} className="ml-2 text-red-500 hover:text-red-700">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>

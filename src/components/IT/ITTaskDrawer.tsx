@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -32,8 +32,14 @@ import {
   FolderOpen,
   Zap,
 } from 'lucide-react';
-import type { ITRequest, KanbanColumn, ITProject, ITSprint } from './ITKanbanBoard';
+import type { ITRequest, KanbanColumn } from './ITKanbanBoard';
 import { calcES } from './ITKanbanBoard';
+import {
+  ordenarProjetosPorNome,
+  sprintsDoProjeto,
+  useProjetosTI,
+  useSprintsTI,
+} from '../../modules/ti';
 import SLABadge from './SLABadge';
 import ITResolucaoModal, { type ResultadoResolucao } from './ITResolucaoModal';
 import { AnexosPendentes, BotaoAnexar, ListaAnexos } from './ITAnexos';
@@ -383,8 +389,13 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   // Chamado indo para "Resolvido" pede o texto de resolução (ITResolucaoModal)
   const [isResolving, setIsResolving] = useState(false);
   const [users, setUsers] = useState<UserOption[]>([]);
-  const [projects, setProjects] = useState<ITProject[]>([]);
-  const [sprints, setSprints] = useState<ITSprint[]>([]);
+  const { data: projetosBrutos = [] } = useProjetosTI();
+  const { data: sprintsBrutas = [] } = useSprintsTI();
+  const projects = useMemo(() => ordenarProjetosPorNome(projetosBrutos), [projetosBrutos]);
+  const projectSprints = useMemo(
+    () => sprintsDoProjeto(sprintsBrutas, task.project_id, 'desc'),
+    [sprintsBrutas, task.project_id],
+  );
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -463,27 +474,11 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     setUsers(data || []);
   }, []);
 
-  const fetchProjects = useCallback(async () => {
-    try {
-      const { data } = await supabase.from('it_projects').select('*').order('name');
-      setProjects((data as ITProject[]) ?? []);
-    } catch { /* table may not exist yet */ }
-  }, []);
-
-  const fetchSprints = useCallback(async () => {
-    try {
-      const { data } = await supabase.from('it_sprints').select('*').order('created_at', { ascending: false });
-      setSprints((data as ITSprint[]) ?? []);
-    } catch { /* table may not exist yet */ }
-  }, []);
-
   useEffect(() => {
     fetchComments();
     fetchAttachments();
     fetchUsers();
-    fetchProjects();
-    fetchSprints();
-  }, [fetchComments, fetchAttachments, fetchUsers, fetchProjects, fetchSprints]);
+  }, [fetchComments, fetchAttachments, fetchUsers]);
 
   useEffect(() => {
     commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -1197,14 +1192,12 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                       disabled={!task.project_id}
                       options={[
                         { value: '', label: 'Sem Sprint', color: 'text-gray-400 dark:text-gray-500' },
-                        ...sprints
-                          .filter(s => s.project_id === task.project_id)
-                          .map(s => ({
-                            value: s.id,
-                            label: s.name,
-                            color: s.status === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-700 dark:text-gray-200',
-                            badge: s.status === 'active' ? 'Ativo' : undefined,
-                          })),
+                        ...projectSprints.map(s => ({
+                          value: s.id,
+                          label: s.name,
+                          color: s.status === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-700 dark:text-gray-200',
+                          badge: s.status === 'active' ? 'Ativo' : undefined,
+                        })),
                       ]}
                       onChange={(v) => saveField('sprint_id', v || null)}
                       renderTrigger={(selected) => {
@@ -1218,7 +1211,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                         );
                       }}
                       renderOption={(option, isSelected) => {
-                        const sprint = sprints.find(s => s.id === option.value);
+                        const sprint = projectSprints.find(s => s.id === option.value);
                         return (
                           <span className="flex items-center gap-2.5">
                             <Zap className={`w-3.5 h-3.5 flex-shrink-0 ${option.value ? 'text-emerald-500' : 'text-gray-400'}`} />
