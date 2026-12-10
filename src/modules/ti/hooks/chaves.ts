@@ -9,6 +9,8 @@ export const chavesTI = {
   visao: (projetoId: string) => ['ti', 'visao', projetoId] as const,
   painelTodos: ['ti', 'painel'] as const,
   painel: (projetoId: string) => ['ti', 'painel', projetoId] as const,
+  comentariosChamado: (chamadoId: string) => ['ti', 'chamado', chamadoId, 'comentarios'] as const,
+  anexosChamado: (chamadoId: string) => ['ti', 'chamado', chamadoId, 'anexos'] as const,
 };
 
 /** Invalida projetos, sprints e painéis de projeto (que exibem nome, cor e sprints). */

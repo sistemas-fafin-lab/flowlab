@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -35,19 +36,27 @@ import {
 import type { ITRequest, KanbanColumn } from './ITKanbanBoard';
 import { calcES } from './ITKanbanBoard';
 import {
+  chavesTI,
   ordenarProjetosPorNome,
   sprintsDoProjeto,
+  textoAvisoComentario,
+  useAnexosChamadoTI,
+  useComentariosChamadoTI,
+  useEnviarAnexoChamadoTI,
+  useEnviarComentarioChamadoTI,
+  useExcluirAnexoChamadoTI,
   useProjetosTI,
   useSprintsTI,
+  type ITTaskAttachment,
+  type ITTaskComment,
 } from '../../modules/ti';
 import SLABadge from './SLABadge';
 import ITResolucaoModal, { type ResultadoResolucao } from './ITResolucaoModal';
 import { AnexosPendentes, BotaoAnexar, ListaAnexos } from './ITAnexos';
 import { IT_NEW_REPLY_TITLE, IT_REQUESTS_PATH, itRequestUrl } from '../../utils/itRequestLink';
-import { juntarAnexos, lerAnexos, nomearCapturasColadas, type AnexoIT } from '../../utils/itAnexos';
+import { juntarAnexos, nomearCapturasColadas } from '../../utils/itAnexos';
 import { exigeResolucao } from '../../utils/itResolucao';
 import { supabase } from '../../lib/supabase';
-import { descartarAnexosIT, enviarAnexosIT } from '../../lib/itStorage';
 import { useAuth } from '../../hooks/useAuth';
 import { hasPermission } from '../../utils/permissions';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
@@ -57,38 +66,13 @@ import OrigemChamadoBadge from './OrigemChamadoBadge';
 // LOCAL TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
 
-interface Comment {
-  id: string;
-  user_id: string;
-  content: string;
-  created_at: string;
-  /** 'resolution' = texto gravado ao resolver o chamado */
-  kind: 'comment' | 'resolution';
-  attachments: AnexoIT[];
-  author_name?: string;
-  author_avatar?: string;
-}
-
-type CommentRow = Omit<Comment, 'kind' | 'attachments' | 'author_name'> & {
-  kind?: string | null;
-  attachments?: unknown;
-  author?: { name: string } | null;
-};
-
-interface Attachment {
-  id: string;
-  task_id: string;
-  user_id: string;
-  file_url: string;
-  file_name: string;
-  file_size: number | null;
-  created_at: string;
-}
-
 interface UserOption {
   id: string;
   name: string;
 }
+
+const EMPTY_COMMENTS: ITTaskComment[] = [];
+const EMPTY_ATTACHMENTS: ITTaskAttachment[] = [];
 
 export interface ITTaskDrawerProps {
   task: ITRequest;
@@ -378,14 +362,21 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   const userPermissions = userProfile?.permissions ?? [];
   const isITManager = userProfile?.roleName === 'Desenvolvedor' || hasPermission(userPermissions, 'canManageIT');
   const { sendNotification } = useNotificationCenter();
+  const queryClient = useQueryClient();
+
+  // ─── Queries & Mutations ───────────────────────────────────────────────────
+  const { data: comments = EMPTY_COMMENTS } = useComentariosChamadoTI(task.id);
+  const { data: attachments = EMPTY_ATTACHMENTS } = useAnexosChamadoTI(task.id);
+  const enviarComentario = useEnviarComentarioChamadoTI();
+  const enviarAnexo = useEnviarAnexoChamadoTI();
+  const excluirAnexo = useExcluirAnexoChamadoTI();
+  const isSubmittingComment = enviarComentario.isPending;
+  const isUploading = enviarAnexo.isPending;
 
   // ─── States ────────────────────────────────────────────────────────────────
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [commentFiles, setCommentFiles] = useState<File[]>([]);
   const [commentError, setCommentError] = useState<string | null>(null);
-  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
   // Chamado indo para "Resolvido" pede o texto de resolução (ITResolucaoModal)
   const [isResolving, setIsResolving] = useState(false);
   const [users, setUsers] = useState<UserOption[]>([]);
@@ -397,7 +388,6 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     [sprintsBrutas, task.project_id],
   );
   const [isDragging, setIsDragging] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
   const [isAddingTag, setIsAddingTag] = useState(false);
@@ -434,36 +424,6 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     document.addEventListener('mouseup', onUp);
   }, [drawerWidth]);
 
-  // ─── Fetch comments ────────────────────────────────────────────────────────
-  const fetchComments = useCallback(async () => {
-    const { data } = await supabase
-      .from('it_task_comments')
-      .select('*, author:user_profiles!user_id(name)')
-      .eq('task_id', task.id)
-      .order('created_at', { ascending: true });
-    setComments(
-      ((data || []) as CommentRow[]).map((c) => ({
-        id: c.id,
-        user_id: c.user_id,
-        content: c.content ?? '',
-        created_at: c.created_at,
-        kind: c.kind === 'resolution' ? 'resolution' : 'comment',
-        attachments: lerAnexos(c.attachments),
-        author_name: c.author?.name,
-      }))
-    );
-  }, [task.id]);
-
-  // ─── Fetch attachments ─────────────────────────────────────────────────────
-  const fetchAttachments = useCallback(async () => {
-    const { data } = await supabase
-      .from('it_task_attachments')
-      .select('*')
-      .eq('task_id', task.id)
-      .order('created_at', { ascending: false });
-    setAttachments(data || []);
-  }, [task.id]);
-
   // ─── Fetch users (for assigned_to select) ─────────────────────────────────
   const fetchUsers = useCallback(async () => {
     const { data } = await supabase
@@ -475,10 +435,8 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   }, []);
 
   useEffect(() => {
-    fetchComments();
-    fetchAttachments();
     fetchUsers();
-  }, [fetchComments, fetchAttachments, fetchUsers]);
+  }, [fetchUsers]);
 
   useEffect(() => {
     commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -560,7 +518,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
       ...(resultado.last_status_email_at ? { last_status_email_at: resultado.last_status_email_at } : {}),
     });
     setIsResolving(false);
-    fetchComments();
+    void queryClient.invalidateQueries({ queryKey: chavesTI.comentariosChamado(task.id) });
   };
 
   // ─── Anexos do comentário ──────────────────────────────────────────────────
@@ -574,126 +532,80 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   const handleCommentSubmit = async () => {
     const text = commentText.trim();
     if ((!text && !commentFiles.length) || !userId) return;
-    setIsSubmittingComment(true);
     setCommentError(null);
-    let uploaded: AnexoIT[] = [];
+    let uploadedCount = 0;
     try {
-      try {
-        uploaded = await enviarAnexosIT(commentFiles, userId, task.id);
-      } catch (uploadErr) {
-        setCommentError(uploadErr instanceof Error ? uploadErr.message : 'Não foi possível enviar os anexos.');
-        return;
-      }
-      const { error } = await supabase.from('it_task_comments').insert({
-        task_id: task.id,
-        user_id: userId,
-        content: text,
-        attachments: uploaded,
+      const uploaded = await enviarComentario.mutateAsync({
+        chamadoId: task.id,
+        userId,
+        conteudo: text,
+        arquivos: commentFiles,
       });
-      if (error) {
-        await descartarAnexosIT(uploaded);
-        setCommentError('Não foi possível enviar o comentário. Tente de novo.');
-      }
-      if (!error) {
-        setCommentText('');
-        setCommentFiles([]);
-        await fetchComments();
+      uploadedCount = uploaded.length;
+      setCommentText('');
+      setCommentFiles([]);
+    } catch (err) {
+      setCommentError(
+        err instanceof Error ? err.message : 'Não foi possível enviar o comentário. Tente de novo.',
+      );
+      return;
+    }
 
-        // Notifica o solicitante caso não seja ele próprio a enviar a mensagem
-        if (task.requested_by !== userId) {
-          try {
-            const { data: requesterData } = await supabase
-              .from('user_profiles')
-              .select('email, name')
-              .eq('id', task.requested_by)
-              .single();
+    // Notifica o solicitante caso não seja ele próprio a enviar a mensagem (melhor esforço)
+    if (task.requested_by !== userId) {
+      try {
+        const { data: requesterData } = await supabase
+          .from('user_profiles')
+          .select('email, name')
+          .eq('id', task.requested_by)
+          .single();
 
-            await sendNotification({
-              userId: task.requested_by,
-              title: IT_NEW_REPLY_TITLE,
-              content: `Você tem uma nova mensagem no chamado ${task.codigo}.`,
-              module: 'IT',
-              type: 'info',
-              link: IT_REQUESTS_PATH,
-              sendEmail: !!requesterData?.email,
-              emailData: requesterData?.email
-                ? {
-                    to: requesterData.email,
-                    templateSlug: 'it_ticket_update',
-                    variables: {
-                      user_name: requesterData.name || task.requester_name || 'Usuário',
-                      ticket_code: task.codigo,
-                      ticket_message:
-                        text ||
-                        `${uploaded.length} ${uploaded.length === 1 ? 'anexo novo' : 'anexos novos'} no chamado.`,
-                      action_url: itRequestUrl(task.id, 'chat'),
-                    },
-                  }
-                : undefined,
-            });
-          } catch {
-            // Falha silenciosa — não bloqueia o fluxo principal
-          }
-        }
+        await sendNotification({
+          userId: task.requested_by,
+          title: IT_NEW_REPLY_TITLE,
+          content: `Você tem uma nova mensagem no chamado ${task.codigo}.`,
+          module: 'IT',
+          type: 'info',
+          link: IT_REQUESTS_PATH,
+          sendEmail: !!requesterData?.email,
+          emailData: requesterData?.email
+            ? {
+                to: requesterData.email,
+                templateSlug: 'it_ticket_update',
+                variables: {
+                  user_name: requesterData.name || task.requester_name || 'Usuário',
+                  ticket_code: task.codigo,
+                  ticket_message: textoAvisoComentario(text, uploadedCount),
+                  action_url: itRequestUrl(task.id, 'chat'),
+                },
+              }
+            : undefined,
+        });
+      } catch {
+        // Falha silenciosa — não bloqueia o fluxo principal
       }
-    } finally {
-      setIsSubmittingComment(false);
     }
   };
 
   // ─── File upload handler ───────────────────────────────────────────────────
   const handleFileUpload = async (file: File) => {
     if (!userId) return;
-    setIsUploading(true);
     try {
-      // Generate unique path: userId/taskId/timestamp_filename
-      const timestamp = Date.now();
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const filePath = `${userId}/${task.id}/${timestamp}_${safeName}`;
-
-      // Upload to Supabase Storage
-      const { error: uploadError } = await supabase.storage
-        .from('it-attachments')
-        .upload(filePath, file, { cacheControl: '3600', upsert: false });
-
-      if (uploadError) throw uploadError;
-
-      // Get public URL
-      const { data: urlData } = supabase.storage
-        .from('it-attachments')
-        .getPublicUrl(filePath);
-
-      // Insert record in DB
-      const { error: dbError } = await supabase.from('it_task_attachments').insert({
-        task_id: task.id,
-        user_id: userId,
-        file_url: urlData.publicUrl,
-        file_name: file.name,
-        file_size: file.size,
-      });
-
-      if (dbError) throw dbError;
-
-      await fetchAttachments();
+      await enviarAnexo.mutateAsync({ chamadoId: task.id, userId, arquivo: file });
     } catch (err) {
       console.error('Upload error:', err);
-    } finally {
-      setIsUploading(false);
     }
   };
 
   // ─── Delete attachment ─────────────────────────────────────────────────────
-  const handleDeleteAttachment = async (attachment: Attachment) => {
+  const handleDeleteAttachment = async (attachment: ITTaskAttachment) => {
     if (attachment.user_id !== userId && !isITManager) return;
     try {
-      // Extract storage path from URL
-      const urlParts = attachment.file_url.split('/it-attachments/');
-      if (urlParts.length > 1) {
-        const storagePath = decodeURIComponent(urlParts[1]);
-        await supabase.storage.from('it-attachments').remove([storagePath]);
-      }
-      await supabase.from('it_task_attachments').delete().eq('id', attachment.id);
-      setAttachments((prev) => prev.filter((a) => a.id !== attachment.id));
+      await excluirAnexo.mutateAsync({
+        id: attachment.id,
+        chamadoId: task.id,
+        fileUrl: attachment.file_url,
+      });
     } catch (err) {
       console.error('Delete error:', err);
     }
