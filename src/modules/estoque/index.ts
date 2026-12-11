@@ -3,11 +3,8 @@
 
 export { chavesInventario } from './chaves';
 export { calcularDadosDashboard, calcularMetricasFinanceiras } from './domain/metricas';
-export {
-  DEPARTAMENTO_ESTOQUE_CENTRAL,
-  locaisCentrais,
-  quantidadeReposicaoSugerida,
-} from './domain/reposicao';
+export { locaisCentrais, quantidadeReposicaoSugerida } from './domain/reposicao';
+export { somarSaldoPorProduto } from './domain/saldos';
 export {
   colunasEpi,
   extrairCaminhoAnexo,

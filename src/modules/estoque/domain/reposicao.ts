@@ -3,7 +3,7 @@
 import type { StockLocation } from '../../../types';
 
 /** Departamento dos locais do almoxarifado central. */
-export const DEPARTAMENTO_ESTOQUE_CENTRAL = 'Estoque';
+const DEPARTAMENTO_ESTOQUE_CENTRAL = 'Estoque';
 
 /** Quantidade pedida na reposição automática: o dobro do estoque mínimo, no mínimo 10. */
 export function quantidadeReposicaoSugerida(minStock: number): number {

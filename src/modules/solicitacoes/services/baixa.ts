@@ -98,9 +98,9 @@ export interface RetiradaAGravar {
  * se a solicitação ainda estiver numa situação que pode ser finalizada; devolve se gravou
  * (falha no banco também devolve `false`: a tela trata as duas do mesmo jeito).
  *
- * É função de serviço e não mutação do react-query: faz parte da sequência da retirada, e a
- * lista de solicitações ainda vem do useInventory, que a tela atualiza ao concluir. Vira
- * mutação com invalidação quando a lista passar para o react-query (issue 15).
+ * É função de serviço e não mutação do react-query: faz parte da sequência da retirada, que
+ * termina em `updateRequestStatus` do useInventory, e é essa gravação que invalida a lista
+ * (`['solicitacoes', 'lista']`).
  */
 export async function gravarRetirada({
   requestId,

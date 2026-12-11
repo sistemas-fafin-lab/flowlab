@@ -2,8 +2,7 @@
 // aprovadas ou convertidas em compra, com aprovações, propostas e prazos, e calcula
 // solicitação → data (YYYY-MM-DD) pela função pura computeRequestDeliveryForecast.
 
-import { useEffect, useRef } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import {
   computeRequestDeliveryForecast,
@@ -31,21 +30,8 @@ async function lerPrevisaoDeEntrega(): Promise<Map<string, string>> {
 
 /**
  * Previsão de entrega por solicitação (id → YYYY-MM-DD); só tem as que já têm cotação aprovada.
- *
- * `listaDeSolicitacoes`: quando muda (aprovar, rejeitar, finalizar, Realtime), a previsão é
- * buscada de novo, como a tela fazia antes. Ponte até a lista e as cotações passarem para o
- * react-query (issues 15, 22 e 23), quando as mutações invalidam esta chave.
+ * As gravações de solicitações e cotações do useInventory invalidam esta chave (issue 15).
  */
-export function usePrevisaoDeEntrega(listaDeSolicitacoes?: unknown) {
-  const queryClient = useQueryClient();
-  const primeiraVez = useRef(true);
-  useEffect(() => {
-    if (primeiraVez.current) {
-      primeiraVez.current = false;
-      return;
-    }
-    void queryClient.invalidateQueries({ queryKey: chavesPrevisaoDeEntrega.todas });
-  }, [listaDeSolicitacoes, queryClient]);
-
+export function usePrevisaoDeEntrega() {
   return useQuery({ queryKey: chavesPrevisaoDeEntrega.todas, queryFn: lerPrevisaoDeEntrega });
 }

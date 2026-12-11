@@ -20,10 +20,13 @@ import type {
   ProductStock,
 } from '../types';
 import type { CamposEpi } from '../utils/epi';
-import { chavesInventario } from '../modules/estoque/chaves';
 import {
+  calcularDadosDashboard,
+  calcularMetricasFinanceiras,
+  chavesInventario,
   colunasEpi,
   extrairCaminhoAnexo,
+  locaisCentrais,
   mapChangeLogRow,
   mapLocationRow,
   mapMovementRow,
@@ -32,12 +35,12 @@ import {
   mapRequestRow,
   mapSupplierRow,
   mapSupplierRows,
-} from '../modules/estoque/domain/mapeadores';
-import { calcularDadosDashboard, calcularMetricasFinanceiras } from '../modules/estoque/domain/metricas';
-import { locaisCentrais, quantidadeReposicaoSugerida } from '../modules/estoque/domain/reposicao';
-import { chavesCategoriasDeProduto } from '../modules/produtos/hooks/useCategoriasDeProduto';
-import { chavesContadoresDaHome } from '../modules/home/hooks/useContadoresDaHome';
-import { chavesPrevisaoDeEntrega } from '../modules/solicitacoes/hooks/usePrevisaoDeEntrega';
+  quantidadeReposicaoSugerida,
+  somarSaldoPorProduto,
+} from '../modules/estoque';
+import { chavesCategoriasDeProduto } from '../modules/produtos';
+import { chavesContadoresDaHome } from '../modules/home';
+import { chavesPrevisaoDeEntrega } from '../modules/solicitacoes';
 
 type CampoEpi = keyof CamposEpi;
 
@@ -455,9 +458,7 @@ export const useInventory = ({ include = ALL_DATASETS }: UseInventoryOptions = {
 
       if (error) throw error;
 
-      for (const r of data || []) {
-        totals[r.product_id] = (totals[r.product_id] ?? 0) + (r.quantity ?? 0);
-      }
+      somarSaldoPorProduto(totals, data || []);
       if (!data || data.length < PAGE) break;
     }
 

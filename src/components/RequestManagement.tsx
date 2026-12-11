@@ -242,7 +242,7 @@ const RequestManagement: React.FC = () => {
   };
 
   // Previsão de entrega (requestId → YYYY-MM-DD), calculada das cotações aprovadas
-  const { data: deliveryForecast = new Map<string, string>() } = usePrevisaoDeEntrega(requests);
+  const { data: deliveryForecast = new Map<string, string>() } = usePrevisaoDeEntrega();
 
   // Estados para adicionar produtos
   const [productSearch, setProductSearch] = useState('');

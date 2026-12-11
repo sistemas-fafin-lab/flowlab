@@ -1,5 +1,5 @@
 // Produtos: categorias compartilhadas (Lista, Adicionar produto, Solicitações) e
-// importação por planilha. O catálogo e o estoque ainda vêm do useInventory até a issue 15.
+// importação por planilha. O catálogo e o estoque vêm do useInventory (react-query, issue 15).
 
 export { categoriasDistintas, categoriasParaCadastro } from './domain/categorias';
 export {

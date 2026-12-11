@@ -1,6 +1,6 @@
 // Solicitações (SC/SM): o Período de solicitações, o chat, a Previsão de entrega e a baixa
 // no estoque. A tela de gestão continua em src/components até a divisão (issue 24); a lista
-// principal e as ações vêm do useInventory até a issue 15.
+// principal e as ações vêm do useInventory (react-query, chave ['solicitacoes', 'lista']).
 
 export {
   departamentoDoPeriodo,
