@@ -1,8 +1,10 @@
 // api/_lib/faturamento/bdLab/sql.ts
 // Pedaços de SQL e constantes que mais de um assunto das consultas ao MySQL usa:
 // a busca com LIKE, o corte dos eventos não cobráveis, a guia sem lote, a
-// requisição glosada, os tipos de tarefa do recebimento e o setor de glosa.
-// Ficam aqui para os módulos de cada assunto não importarem uns dos outros.
+// requisição glosada, os tipos de tarefa do recebimento, o setor de glosa, o
+// tamanho da página, os rótulos de status do lote e o filtro e o resumo do
+// Status Faturamento por lote. Ficam aqui para os módulos de cada assunto não
+// importarem uns dos outros.
 
 import {
   EVENTOS_NAO_COBRAVEIS,
@@ -121,3 +123,56 @@ export const SQL_REQUISICAO_GLOSADA = `(r.CodEventoFatur IN (${STATUS_FOTO.join(
 
 /** Setor "GLOSA - FATURAMENTO" (`setor.CodSetor`): as tarefas dele são as observações do card. */
 export const SETOR_GLOSA_FATURAMENTO = 22;
+
+export const TAMANHO_PADRAO = 50;
+
+// Tabela de código STLOT ("Status de Lote") do apLIS, lida de tabelacodigoitem.
+// `fatlote.Status` guarda só o número. Os códigos 9 a 14 foram criados no apLIS
+// em outubro de 2026 (conferido em 30/10/2026); a lista precisa acompanhar a tabela.
+export const STLOT_LABELS: Record<number, string> = {
+  1: 'Em Processamento',
+  2: 'Conciliação',
+  3: 'Faturado',
+  4: 'Recebido',
+  5: 'Cancelado',
+  6: 'Exportado TOTVS',
+  7: 'Recebido - parcial',
+  8: 'Prejuízo',
+  9: 'Glosado',
+  10: 'Devolvido',
+  11: 'Cobrado',
+  12: 'NFe Emitida',
+  13: 'Aguardando Laudo',
+  14: 'Aguardando Data para Envio',
+};
+
+/** Predicado "o lote `l` tem ao menos uma requisição neste Status Faturamento"
+ *  (`requisicao.CodEventoFatur`). Consome um `?`. Entra pelo índice de
+ *  requisicao.Lote, como os EXISTS da busca textual. Compartilhado pela aba
+ *  Faturas (`filtroLotes`, bdLab.ts) e pela de Pendências (`listarLotesPendentes`,
+ *  bdLab/pendencias.ts). */
+export function filtroEventoFatur(): string {
+  return 'EXISTS (SELECT 1 FROM requisicao rf WHERE rf.Lote = l.IdLote AND rf.CodEventoFatur = ?)';
+}
+
+// Resumo do "Status Faturamento" do lote `l`: 'codigo:qtd' por status, separados
+// por vírgula, mais frequente primeiro — decodificado por `statusFaturamentoResumo`
+// (bdLab/statusFaturamento.ts).
+// Conta só requisição com procedimento cobrado, como QtdRequisicoes, então as
+// quantidades somam o mesmo número da coluna Requisições. Compartilhado pela aba
+// Faturas (SQL_LISTA, bdLab.ts) e pela de Pendências (listarLotesPendentes,
+// bdLab/pendencias.ts).
+//
+// COALESCE(...,0): requisicao.CodEventoFatur é nulável; sem isto o GROUP_CONCAT
+// descarta silenciosamente o grupo NULL (comportamento padrão do MySQL) e a soma
+// das quantidades divergiria de QtdRequisicoes. 0 nunca é um CodEvento real (a
+// tabela começa em 1). ~33 status × 'cc:nnnn,' cabem folgados no
+// group_concat_max_len padrão (1024).
+export const SQL_RESUMO_EVENTO_FATUR = `(SELECT GROUP_CONCAT(CONCAT(t.CodEventoFatur, ':', t.Qtd) ORDER BY t.Qtd DESC SEPARATOR ',')
+     FROM (
+       SELECT COALESCE(r.CodEventoFatur, 0) AS CodEventoFatur, COUNT(*) AS Qtd
+         FROM requisicao r
+        WHERE r.Lote = l.IdLote
+          AND EXISTS (SELECT 1 FROM fatrequisicaoprocedimento f WHERE f.IdRequisicao = r.IdRequisicao)
+        GROUP BY COALESCE(r.CodEventoFatur, 0)
+     ) t)`;
