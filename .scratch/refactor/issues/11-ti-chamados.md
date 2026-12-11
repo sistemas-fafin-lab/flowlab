@@ -10,9 +10,9 @@ comentários da issue 10; a Home da EVA continua recebendo `onUpdate` do `ITTask
 
 **Blocked by:** 01, 09, 10
 
-**Status:** ready-for-agent
+**Status:** done (na branch `refactor/plano-arquitetura`, 11/12/2026; falta ir ao ar)
 
-- [ ] **Leitura dos chamados** no módulo `src/modules/ti`:
+- [x] **Leitura dos chamados** no módulo `src/modules/ti`:
       - Kanban (`['ti', 'chamados', 'kanban']`): `it_requests` com `kanban_hidden = false`
         e joins (`requester`, `project`, `sprint`), `updated_at DESC` (manter o fallback de
         coluna ausente `42703` se ainda fizer sentido, ou documentar).
@@ -23,7 +23,7 @@ comentários da issue 10; a Home da EVA continua recebendo `onUpdate` do `ITTask
         consulta única de `user_profiles` derivada por função pura) — preservando que
         `ITRequestManagement` filtra `!disabled_at && !deleted_at` para a equipe atribuível
         enquanto Kanban e Drawer hoje não filtram (ou padronizar explicitamente no PR).
-- [ ] **Mutações de chamados** no módulo `src/modules/ti` (todas invalidando
+- [x] **Mutações de chamados** no módulo `src/modules/ti` (todas invalidando
       `['ti', 'chamados']`, e as que alteram `project_id`/`sprint_id`/`status` invalidando
       também `['ti', 'painel']` da issue 09):
       - Abrir chamado (`ITRequestManagement`): sobe anexos em `it-attachments` e insere em
@@ -44,17 +44,17 @@ comentários da issue 10; a Home da EVA continua recebendo `onUpdate` do `ITTask
         `descartarAnexosIT` em erro), chama `rpc('it_resolver_chamado')`, atualiza
         `last_status_email_at` se enviar e-mail e invalida `['ti', 'chamados']` **e**
         `['ti', 'chamado', chamadoId, 'comentarios']` (chave da issue 10).
-- [ ] **Conversa do solicitante (`ITRequestManagement`)** passa a usar os hooks e a chave
+- [x] **Conversa do solicitante (`ITRequestManagement`)** passa a usar os hooks e a chave
       de comentários da issue 10 (`['ti', 'chamado', chamadoId, 'comentarios']`), mantendo
       que enviar comentário pela lista do solicitante não dispara e-mail `it_ticket_update`.
-- [ ] **Checagem de CPF em Novo Colaborador (`ITRequestManagement`)**: `rpc('cpf_ja_cadastrado')`
+- [x] **Checagem de CPF em Novo Colaborador (`ITRequestManagement`)**: `rpc('cpf_ja_cadastrado')`
       em hook (`['ti', 'cpf-cadastrado', digits]`, `enabled: isNovoColaborador && digits.length === 11`).
-- [ ] **Modelos de resposta (`useModelosResposta`)**: migrar de `useEffect` para hooks do
+- [x] **Modelos de resposta (`useModelosResposta`)**: migrar de `useEffect` para hooks do
       react-query (`['ti', 'modelos-resposta']`) em `src/modules/ti`, com mutações de criar,
       editar e excluir invalidando a chave.
-- [ ] **Remover o `onDataChanged` temporário da issue 09** no `ITProjectManager`: gravar
+- [x] **Remover o `onDataChanged` temporário da issue 09** no `ITProjectManager`: gravar
       projeto ou sprint passa a invalidar `['ti', 'chamados']` diretamente pelo react-query.
-- [ ] **Funções puras extraídas para `src/modules/ti/domain/` com teste:**
+- [x] **Funções puras extraídas para `src/modules/ti/domain/` com teste:**
       - `calcES` e soma de ES por coluna (hoje exportada de `ITKanbanBoard.tsx` e importada
         pelo `ITTaskDrawer.tsx`).
       - Hidratação de `ITRequest` a partir das linhas com joins + mapa de nomes.
@@ -62,13 +62,13 @@ comentários da issue 10; a Home da EVA continua recebendo `onUpdate` do `ITTask
       - Regra do cooldown de 5 min e montagem do aviso/e-mail de status (hoje duplicada em
         `ITKanbanBoard`, `ITTaskDrawer`, `ITResolucaoModal` e `useEvaHome`).
       - Normalização/dedupe de tags e validação de anexos da abertura do chamado.
-- [ ] Nenhuma das telas legadas de TI (`ITKanbanBoard`, `ITRequestManagement`,
+- [x] Nenhuma das telas legadas de TI (`ITKanbanBoard`, `ITRequestManagement`,
       `ITTaskDrawer`, `KanbanPromoteModal`, `ITResolucaoModal`) importa `supabase`.
-- [ ] Conferir no dev (banco de teste): abrir chamado com anexo, comentar pela lista e ver
+- [x] Conferir no dev (banco de teste): abrir chamado com anexo, comentar pela lista e ver
       o comentário no detalhe do Kanban sem recarregar, atribuir responsável, promover a
       card, arrastar no Kanban, editar campos/tags no detalhe, resolver chamado com anexo,
       usar modelos de resposta e abrir um card pela Home da EVA (`/it/inicio`).
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
       completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Pesquisa (10/Dez/2026)
@@ -126,3 +126,24 @@ comentários da issue 10; a Home da EVA continua recebendo `onUpdate` do `ITTask
   de 1000 linhas (hoje há 127 no teste).
 
 ## Comments
+
+**11/Dez/2026 — feito.**
+- **Extensão de `src/modules/ti/`:**
+  - `types.ts`: tipos `ITRequest`, `KanbanColumn`, `ITRequestType`, `ITRequestPriority`, `ITRequestStatus`, `AnexoAberturaChamado`, `UsuarioPerfilTI`, `ContatoSolicitanteTI` e `ModeloParaSalvar` (`ITKanbanBoard.tsx` mantém re-export de tipos `ITRequest`/`KanbanColumn` para a EVA).
+  - `domain/kanban.ts` (`kanban.test.ts`, 9 testes): `calcES`, `somarESColuna`, `filtrarEDistribuirKanban`, `agruparColunasPorProjeto`, `reordenarCardsKanban`, `camposMovimentoKanban` e `aplicarMovimentoCardKanban`.
+  - `domain/chamados.ts` (`chamados.test.ts`, 5 testes): `derivarUsuariosTI` (separando `equipeTIAtiva` sem desativados/excluídos e `equipeTITodos`), `hidratarChamadoTI`, `aplicarNomesResponsaveis`, `filtrarChamadosLista`, `adicionarTagChamado` e `removerTagChamado`.
+  - `domain/anexos.ts` (`anexos.test.ts`, +1 teste): `validarAnexosAbertura`.
+  - `domain/notificacaoStatus.ts` (`notificacaoStatus.test.ts`, 6 testes): `COOLDOWN_EMAIL_STATUS_MS`, `podeEnviarEmailStatus` e `montarAvisoStatusChamado` (reutilizado em `ITKanbanBoard`, `ITTaskDrawer`, `ITResolucaoModal`, `ITRequestManagement` e `useEvaHome`).
+  - `services/chamados.ts`, `services/usuarios.ts`, `services/modelosResposta.ts`: todas as consultas e gravações de `it_requests`, `user_profiles`, `it_modelos_resposta`, bucket `it-attachments` e RPCs `cpf_ja_cadastrado` e `it_resolver_chamado`.
+  - `hooks/chaves.ts`, `hooks/useChamadosTI.ts`, `hooks/useUsuariosTI.ts`, `hooks/useModelosRespostaTI.ts`: chaves `['ti', 'chamados', 'kanban']`, `['ti', 'chamados', 'lista', escopo]`, `['ti', 'usuarios']`, `['ti', 'cpf-cadastrado', digits]` e `['ti', 'modelos-resposta']`; `invalidarProjetosESprintsTI` passa a invalidar também `['ti', 'chamados']`; mutações otimistas de arrastar/mover e ocultar no Kanban com rollback; `useAtribuirChamadoListaTI` encapsulando a fila sequencial por chamado (`filaAtribuicao`) e adiando a invalidação até a fila do chamado esvaziar; `useResolverChamadoTI` invalidando `['ti', 'chamados']`, `['ti', 'painel']` e `['ti', 'chamado', chamadoId, 'comentarios']`.
+- **Telas migradas:** `ITKanbanBoard.tsx`, `ITRequestManagement.tsx`, `ITTaskDrawer.tsx`, `KanbanPromoteModal.tsx`, `ITResolucaoModal.tsx`, `ITProjectManager.tsx` (removido `onDataChanged`), `ModelosResposta.tsx` (removido `src/hooks/useModelosResposta.ts`) e `useEvaHome.ts`. Nenhuma tela legada de TI importa `supabase` nem manipula `queryClient` diretamente.
+
+**Verificação:**
+- `npx tsc --noEmit`: 0 erros novos (apenas os 25 antigos de `MindMapNodes` / `ITProjectMindMap`).
+- `npx eslint` nos arquivos tocados: 0 erros e 0 warnings.
+- `npm test`: 311 arquivos, 3749 testes passando (21 novos nesta issue).
+- `npm run build`: build limpo.
+- `npm run dev` contra o banco de teste (`eqzqkztgzcngnxmihdom`):
+  - `/requests/it`: aberto chamado `IT-228` com anexo (`teste-issue-11.png`); atribuição sequencial rápida (`Gabriel Queiroz` + `João Dos Santos Madeiro`, mudando status para `Em Andamento`); promoção a card no Backlog; criação, uso e exclusão de modelo de resposta (`Teste issue 11`) e envio de comentário pela lista.
+  - `/it/kanban` (navegação SPA sem recarregar): `IT-228` apareceu no Backlog com o comentário imediatamente em `Atividade (1)`; adicionada tag `teste11` e `Qtd. Funções = 2` (`ES 3`); arrastado por teclado de `Backlog` para `Em Progresso` (ES atualizado na coluna); resolvido via `ITResolucaoModal` com anexo (`teste-issue-11.png`) movendo para `Concluído`; ocultado do Kanban ao final.
+  - `/it/inicio` (Home da EVA): card `IT-055` aberto normalmente no `<ITTaskDrawer>`.
