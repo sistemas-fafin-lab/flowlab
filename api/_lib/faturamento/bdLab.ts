@@ -31,22 +31,13 @@
 
 import mysql from 'mysql2/promise';
 import { cobrancasComTestes } from './cobrancasTestesAplis.js';
-import { STATUS_FOTO } from './recursoGlosa.js';
 import type { RequisicaoGlosaAplis } from './recursoGlosa.js';
 import type { LoteEnviado } from './calendarioEnvios.js';
-import type { LinhaFaturada } from './indicadoresFaturamento.js';
-import type { ConvenioRecebido, ConvenioSemLote } from './pontuacaoSetor.js';
-import type { EnvioMensalConvenio } from '../../../src/modules/faturamento/utils/comparativos.js';
-import type { LinhaSlaRequisicao } from '../../../src/modules/faturamento/utils/slaFaturamento.js';
 import {
   EVENTOS_NAO_COBRAVEIS,
   EVENTOS_NAO_COBRAVEIS_PARTICULAR,
-  ID_FONTE_PAGADORA_CORTESIA,
   ID_FONTE_PAGADORA_PARTICULAR,
-  STATUS_LOTE_NAO_FATURADO,
 } from '../../../src/modules/faturamento/utils/regrasCobranca.js';
-import type { LinhaConversaoRequisicao } from '../../../src/modules/faturamento/utils/conversaoRequisicoes.js';
-import type { GlosaMensal } from '../../../src/modules/faturamento/utils/glosaPorMes.js';
 import type {
   CobrancaAplis,
   LinhaCobranca,
@@ -75,9 +66,25 @@ import {
   type GlosaDemonstrativo,
   type GlosaResolvida,
 } from './bdLab/glosa.js';
+import {
+  escaparLike,
+  like,
+  MAX_BUSCA,
+  SETOR_GLOSA_FATURAMENTO,
+  sqlEventoCobravel,
+  SQL_EVENTO_COBRAVEL,
+  SQL_JOIN_LOTE_RECURSO,
+  SQL_REQUISICAO_GLOSADA,
+  SQL_SEM_LOTE_WHERE,
+  STATUS_ENVIADOS_PADRAO,
+  STATUS_LOTE_CANCELADO,
+  TIPOS_TAREFA_RECEBIDO_FATURAMENTO,
+} from './bdLab/sql.js';
 
-// O núcleo (conexão) e o código da glosa moram em ./bdLab/; reexportados aqui para
-// que nenhum importador mude enquanto o arquivo é dividido (issues 17 a 21).
+// O núcleo (conexão), o código da glosa, os pedaços de SQL compartilhados e as consultas
+// dos Comparativos, Indicadores, Pontuação do setor e Meta sugerida moram em ./bdLab/;
+// reexportados aqui para que nenhum importador mude enquanto o arquivo é dividido
+// (issues 17 a 21).
 export { bdLabConfigurado, comConexao } from './bdLab/conexao.js';
 export {
   calcularPendenciaProcedimento,
@@ -87,6 +94,45 @@ export {
   type GlosaResolvida,
   type GlosasDasRequisicoesResultado,
 } from './bdLab/glosa.js';
+export { MAX_BUSCA, STATUS_ENVIADOS_PADRAO } from './bdLab/sql.js';
+export {
+  type ConvenioEnvioResumo,
+  listarEnviosPorConvenio,
+  type ListarEnviosPorConvenioParams,
+  type ListarEnviosPorConvenioResultado,
+  listarGlosaPorMesSolicitacao,
+  listarMarcosSla,
+  type ListarMarcosSlaParams,
+  type ListarMarcosSlaResultado,
+  listarRequisicoesConversao,
+  type ListarRequisicoesConversaoParams,
+  type ListarRequisicoesConversaoResultado,
+  listarVolumeEnvioMensal,
+  type ListarVolumeEnvioMensalParams,
+  type ListarVolumeEnvioMensalResultado,
+} from './bdLab/comparativos.js';
+export {
+  type LinhasFaturadasResultado,
+  listarLinhasFaturadas,
+} from './bdLab/indicadores.js';
+export {
+  buscarUsuariosAplisAtivos,
+  guiasSemLotePorConvenio,
+  type GuiasSemLotePorConvenioResultado,
+  recebidosComGlosaPorConvenio,
+  type RecebidosComGlosaPorConvenioResultado,
+  tarefasPendentesNoFimDoMes,
+  type TarefasPendentesResultado,
+  type UsuarioAplis,
+  usuarioAplisAtivo,
+  type UsuariosAplisResultado,
+} from './bdLab/pontuacao.js';
+export {
+  type ElegiveisMensais,
+  type ListarElegiveisParams,
+  listarElegiveisPorMes,
+  type ListarElegiveisResultado,
+} from './bdLab/metaSugerida.js';
 
 export const MAX_TAMANHO = 200;
 export const TAMANHO_PADRAO = 50;
@@ -94,8 +140,6 @@ export const TAMANHO_PADRAO = 50;
  *  revalidação ao vivo do envio (titulo-lotes-envio), que nunca recebe mais
  *  lotes do que um título pode ter tido na criação. */
 export const MAX_LOTES_TITULO = 50;
-/** Teto do termo de busca: ele vira 7 predicados LIKE, não faz sentido aceitar texto longo. */
-export const MAX_BUSCA = 100;
 
 // Tabela de código STLOT ("Status de Lote") do apLIS, lida de tabelacodigoitem.
 // `fatlote.Status` guarda só o número. Os códigos 9 a 14 foram criados no apLIS
@@ -370,21 +414,6 @@ async function protocolosDuplicados(
   }
   cacheProtocolosDuplicados = { mapa, ts: Date.now() };
   return mapa;
-}
-
-// O termo de busca é sempre bind (`?`), então não há injeção — mas `%` e `_` digitados
-// pelo operador continuariam valendo como curinga do LIKE: buscar "%" traria todos os
-// lotes e "_" casaria qualquer caractere. O escape usa `!` em vez de `\` para não
-// depender do sql_mode do servidor (com NO_BACKSLASH_ESCAPES ligado, `\` é literal).
-const ESCAPE_BUSCA = '!';
-
-function escaparLike(termo: string): string {
-  return termo.replace(/[!%_]/g, (c) => `${ESCAPE_BUSCA}${c}`);
-}
-
-/** Predicado LIKE de busca sobre `expressao`, ignorando acento e caixa. Consome um `?`. */
-function like(expressao: string): string {
-  return `${expressao} COLLATE utf8mb4_unicode_ci LIKE CONCAT('%', ?, '%') ESCAPE '${ESCAPE_BUSCA}'`;
 }
 
 /** Predicado "o lote `l` tem ao menos uma requisição neste Status Faturamento"
@@ -1341,354 +1370,6 @@ export async function detalharLote(
   });
 }
 
-// ============================================================================
-// ENVIOS POR CONVÊNIO — tabela agregada da aba "Envios" (issue 01)
-// ============================================================================
-// Uma linha por fonte pagadora com o total de lotes enviados a ela num período,
-// sem paginar lote a lote: a escala de lotes no backup (dezenas de milhares) não
-// permite somar na tela sobre páginas da listagem — a agregação roda no MySQL.
-
-export interface ConvenioEnvioResumo {
-  fontePagadoraId: number | null;
-  nome: string | null;
-  razaoSocial: string | null;
-  qtdLotes: number;
-  qtdRequisicoes: number;
-  valorTotal: number;
-  /** Soma de fatrequisicaoprocedimento.ValorRecebido (NULL/não retornado conta como 0). */
-  valorRecebido: number;
-  /** Soma de GREATEST(ValorLiquido - ValorRecebido, 0) por procedimento (mesma regra de
-   *  calcularPendenciaProcedimento, aplicada por procedimento e depois somada — não é
-   *  valorTotal - valorRecebido, que erra quando um procedimento é pago a mais e mascara
-   *  a pendência de outro no mesmo convênio). */
-  valorPendente: number;
-}
-
-/** "Enviados" — status default da aba Envios (issue 01): Conciliação + Faturado.
- *  Espelhado em src/modules/faturamento/types/index.ts, mesmo motivo de STLOT_LABELS
- *  (SPA e functions não compartilham pacote de tipos). */
-export const STATUS_ENVIADOS_PADRAO = [2, 3];
-
-export interface ListarEnviosPorConvenioParams {
-  /** YYYY-MM-DD, sobre `fatlote.DtaCriacao` — mesmo campo que a aba Faturas filtra. */
-  periodoIni: string;
-  periodoFim: string;
-  /** Códigos STLOT a incluir. Convênio sem nenhum lote nesses status/período
-   *  simplesmente não aparece no resultado (não há linha "zerada" a filtrar). */
-  statusLotes: number[];
-  ignorarCache?: boolean;
-}
-
-export type ListarEnviosPorConvenioResultado =
-  | { convenios: ConvenioEnvioResumo[] }
-  | { erro: { status: number; mensagem: string } };
-
-const cacheEnviosPorConvenio = new Map<string, EntradaCache<ListarEnviosPorConvenioResultado>>();
-
-function chaveEnviosPorConvenio(params: ListarEnviosPorConvenioParams): string {
-  return `enviosPorConvenio|${params.periodoIni}|${params.periodoFim}|${[...params.statusLotes].sort((a, b) => a - b).join(',')}`;
-}
-
-/**
- * Lotes do período/status agrupados por fonte pagadora, ordenado por valor total
- * decrescente.
- *
- * Duas agregações em camada: a subconsulta `lp` traz qtd. de requisições e valor
- * POR LOTE; a consulta externa soma isso por `IdFontePagadora`. Sem LIMIT — a tela
- * mostra todos os convênios com movimentação, não uma página.
- *
- * Diferente de `SQL_LISTA` (que usa subconsultas correlacionadas por lote, medidas
- * em 635ms para uma página de 200), aqui `rq` pré-agrega requisicao/
- * fatrequisicaoprocedimento por `Lote` numa ÚNICA consulta agrupada, restrita aos
- * lotes do período via `WHERE r.Lote IN (SELECT IdLote FROM fatlote WHERE ...)` —
- * sem isso, o custo de 2 subconsultas × N lotes do período (aqui sem paginação,
- * podendo ser milhares) escala mal o bastante para estourar o timeout da function
- * (era a causa provável do "Não foi possível consultar os envios por convênio.").
- * `COUNT(DISTINCT ... CASE ...)` reproduz a mesma regra de `SQL_LISTA`: só conta
- * requisição com ao menos uma linha em fatrequisicaoprocedimento.
- */
-export async function listarEnviosPorConvenio(
-  params: ListarEnviosPorConvenioParams,
-): Promise<ListarEnviosPorConvenioResultado> {
-  const chave = chaveEnviosPorConvenio(params);
-  const cacheHit = params.ignorarCache ? null : daCache(cacheEnviosPorConvenio, chave, false);
-  if (cacheHit) return cacheHit;
-
-  return comConexao('listarEnviosPorConvenio', async (conn) => {
-    const condicoes = [
-      'l.DtaCriacao >= ?',
-      'l.DtaCriacao < DATE_ADD(?, INTERVAL 1 DAY)',
-      `l.Status IN (${params.statusLotes.map(() => '?').join(', ')})`,
-    ];
-    const valores: ParametroSql[] = [
-      `${params.periodoIni} 00:00:00`,
-      `${params.periodoFim} 00:00:00`,
-      ...params.statusLotes,
-    ];
-    const where = condicoes.join(' AND ');
-    // `where` aparece duas vezes no texto (filtro de `rq` e filtro externo de `l`) —
-    // os valores entram na mesma ordem posicional dos `?` no SQL final.
-    const valoresRepetidos = [...valores, ...valores];
-
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      `SELECT lp.IdFontePagadora AS IdFontePagadora, fp.NomFantasia, fp.RazaoSocial,
-              COUNT(*) AS QtdLotes,
-              COALESCE(SUM(lp.QtdRequisicoes), 0) AS QtdRequisicoes,
-              COALESCE(SUM(lp.ValorLote), 0) AS ValorTotal,
-              COALESCE(SUM(lp.ValorRecebidoLote), 0) AS ValorRecebido,
-              COALESCE(SUM(lp.ValorPendenteLote), 0) AS ValorPendente
-         FROM (
-           SELECT l.IdLote, l.IdFontePagadora,
-                  COALESCE(rq.QtdRequisicoes, 0) AS QtdRequisicoes,
-                  COALESCE(rq.ValorLote, 0) AS ValorLote,
-                  COALESCE(rq.ValorRecebidoLote, 0) AS ValorRecebidoLote,
-                  COALESCE(rq.ValorPendenteLote, 0) AS ValorPendenteLote
-             FROM fatlote l
-             LEFT JOIN (
-               SELECT r.Lote,
-                      COUNT(DISTINCT CASE WHEN frp.IdRequisicao IS NOT NULL THEN r.IdRequisicao END) AS QtdRequisicoes,
-                      COALESCE(SUM(frp.ValorLiquido), 0) AS ValorLote,
-                      COALESCE(SUM(frp.ValorRecebido), 0) AS ValorRecebidoLote,
-                      COALESCE(SUM(GREATEST(frp.ValorLiquido - COALESCE(frp.ValorRecebido, 0), 0)), 0) AS ValorPendenteLote
-                 FROM requisicao r
-                 JOIN fatrequisicaoprocedimento frp ON frp.IdRequisicao = r.IdRequisicao
-                WHERE r.Lote IN (SELECT IdLote FROM fatlote l WHERE ${where})
-                GROUP BY r.Lote
-             ) rq ON rq.Lote = l.IdLote
-            WHERE ${where}
-         ) lp
-         LEFT JOIN fatinstituicao fp ON fp.IdInstituicao = lp.IdFontePagadora
-        GROUP BY lp.IdFontePagadora, fp.NomFantasia, fp.RazaoSocial
-        ORDER BY ValorTotal DESC`,
-      valoresRepetidos,
-    );
-
-    return {
-      convenios: linhas.map((linha) => {
-        return {
-          fontePagadoraId: inteiroOuNulo(linha.IdFontePagadora),
-          nome: texto(linha.NomFantasia),
-          razaoSocial: texto(linha.RazaoSocial),
-          qtdLotes: numero(linha.QtdLotes),
-          qtdRequisicoes: numero(linha.QtdRequisicoes),
-          valorTotal: numero(linha.ValorTotal),
-          valorRecebido: numero(linha.ValorRecebido),
-          valorPendente: numero(linha.ValorPendente),
-        };
-      }),
-    };
-  }).then((resultado) => {
-    if (!('erro' in resultado)) doCache(cacheEnviosPorConvenio, chave, resultado);
-    return resultado;
-  });
-}
-
-// ============================================================================
-// VOLUME DE ENVIO POR CONVÊNIO E MÊS — aba Comparativos (faturamento-comparativos, issue 03)
-// ============================================================================
-
-export interface ListarVolumeEnvioMensalParams {
-  /** YYYY-MM-DD, sobre `fatlote.DtaCriacao` — mesmo campo e mesmos status da aba Envios. */
-  periodoIni: string;
-  periodoFim: string;
-  statusLotes: number[];
-}
-
-export type ListarVolumeEnvioMensalResultado =
-  | { linhas: EnvioMensalConvenio[] }
-  | { erro: { status: number; mensagem: string } };
-
-/**
- * Lotes, guias e valor por convênio e por mês de criação do lote, numa única consulta para
- * os 3 meses. Guia = número de guia do convênio distinto dentro do lote (`NumGuiaConvenio`
- * não vazio); lote sem guia preenchida conta como lote, com zero guias. Valor = soma do
- * `ValorLiquido` das requisições do lote, a mesma regra do `VlrLote` do apLIS (coluna
- * `Valor` de SQL_LISTA). Guias e valor são calculados por lote (subconsultas) e só depois
- * somados, para o JOIN das guias não multiplicar o valor. Sem cache: a tela tem "Tentar
- * novamente" e o mês de referência padrão já está fechado (issue 09).
- */
-export async function listarVolumeEnvioMensal(
-  params: ListarVolumeEnvioMensalParams,
-): Promise<ListarVolumeEnvioMensalResultado> {
-  return comConexao('listarVolumeEnvioMensal', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      `SELECT t.Mes, t.IdFontePagadora, fp.NomFantasia, fp.RazaoSocial,
-              COUNT(*) AS QtdLotes,
-              SUM(t.QtdGuias) AS QtdGuias,
-              SUM(t.Valor) AS Valor
-         FROM (
-           SELECT DATE_FORMAT(l.DtaCriacao, '%Y-%m') AS Mes, l.IdFontePagadora,
-                  (SELECT COUNT(DISTINCT r.NumGuiaConvenio)
-                     FROM requisicao r
-                    WHERE r.Lote = l.IdLote AND COALESCE(r.NumGuiaConvenio, '') <> '') AS QtdGuias,
-                  (SELECT COALESCE(SUM(frp.ValorLiquido), 0)
-                     FROM requisicao r
-                     JOIN fatrequisicaoprocedimento frp ON frp.IdRequisicao = r.IdRequisicao
-                    WHERE r.Lote = l.IdLote) AS Valor
-             FROM fatlote l
-            WHERE l.DtaCriacao >= ?
-              AND l.DtaCriacao < DATE_ADD(?, INTERVAL 1 DAY)
-              AND l.Status IN (${params.statusLotes.map(() => '?').join(', ')})
-         ) t
-         LEFT JOIN fatinstituicao fp ON fp.IdInstituicao = t.IdFontePagadora
-        GROUP BY t.Mes, t.IdFontePagadora, fp.NomFantasia, fp.RazaoSocial`,
-      [`${params.periodoIni} 00:00:00`, `${params.periodoFim} 00:00:00`, ...params.statusLotes],
-    );
-
-    return {
-      linhas: linhas.map((linha) => ({
-        mes: String(linha.Mes),
-        fontePagadoraId: inteiroOuNulo(linha.IdFontePagadora),
-        nome: texto(linha.NomFantasia) ?? texto(linha.RazaoSocial),
-        qtdLotes: numero(linha.QtdLotes),
-        qtdGuias: numero(linha.QtdGuias),
-        valor: numero(linha.Valor),
-      })),
-    };
-  });
-}
-
-// ============================================================================
-// SLA POR CONVÊNIO — aba Comparativos (faturamento-comparativos, issue 06)
-// ============================================================================
-
-// Marcos do SLA no apLIS (conferidos no banco em 12/11/2026):
-//   evento 1 "Admissão" de `requisicaohistorico` (96% das requisições de ago–out/2026);
-//   tarefa 34 "Envio de autorização" = envio da guia ao Faturamento: quem recebe a 34 cria
-//   a 37 em 99,3% dos pares, e a 37 vem depois em 99,9% (set–nov/2026, 7.963 pares);
-//   tarefas 37/44 "Recebido no Faturamento" (TIPOS_TAREFA_RECEBIDO_FATURAMENTO).
-const COD_EVENTO_ADMISSAO = 1;
-const TIPO_TAREFA_ENVIO_FATURAMENTO = 34;
-// Lote cancelado (5) e em prejuízo (8) não conta como faturado (STATUS_LOTE_NAO_FATURADO,
-// a mesma regra da conversão).
-
-export interface ListarMarcosSlaParams {
-  /** YYYY-MM-DD, sobre a data de faturado (fechamento do lote; sem ele, criação). */
-  periodoIni: string;
-  periodoFim: string;
-}
-
-export type ListarMarcosSlaResultado =
-  | { linhas: LinhaSlaRequisicao[] }
-  | { erro: { status: number; mensagem: string } };
-
-/**
- * Uma linha por requisição em lote faturado no período (fora cancelado, prejuízo e fonte
- * Particular), com os marcos do SLA. A regra (médias, fallbacks, descartes) é de
- * `montarSlaFaturamento`. Ago–out/2026: ~12 mil requisições em ~4 s; as subconsultas usam
- * os índices de `requisicaohistorico.IdRequisicao` e `tarefa.IdRequisicao`. Sem cache: a
- * tela tem "Tentar novamente".
- */
-export async function listarMarcosSla(params: ListarMarcosSlaParams): Promise<ListarMarcosSlaResultado> {
-  return comConexao('listarMarcosSla', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      `SELECT r.IdRequisicao, l.IdFontePagadora, fp.NomFantasia, fp.RazaoSocial,
-              (SELECT DATE_FORMAT(MIN(h.DtaEvento), '%Y-%m-%d %H:%i') FROM requisicaohistorico h
-                WHERE h.IdRequisicao = r.IdRequisicao AND h.CodEvento = ?) AS Admissao,
-              DATE_FORMAT(r.DtaSolicitacao, '%Y-%m-%d %H:%i') AS DtaSolicitacao,
-              (SELECT DATE_FORMAT(MIN(t.DtaInclusao), '%Y-%m-%d %H:%i') FROM tarefa t
-                WHERE t.IdRequisicao = r.IdRequisicao AND t.CodTarefaTipo = ?) AS EnvioFaturamento,
-              (SELECT DATE_FORMAT(MIN(t.DtaInclusao), '%Y-%m-%d %H:%i') FROM tarefa t
-                WHERE t.IdRequisicao = r.IdRequisicao
-                  AND t.CodTarefaTipo IN (${TIPOS_TAREFA_RECEBIDO_FATURAMENTO.join(', ')})) AS RecebidoFaturamento,
-              DATE_FORMAT(l.DtaFechamento, '%Y-%m-%d %H:%i') AS DtaFechamento,
-              DATE_FORMAT(l.DtaCriacao, '%Y-%m-%d %H:%i') AS DtaCriacao,
-              DATE_FORMAT(s.DtaRecebido, '%Y-%m-%d') AS DtaRecebido, s.VlrRecebido
-         FROM fatlote l
-         JOIN requisicao r ON r.Lote = l.IdLote
-         JOIN fatinstituicao fp ON fp.IdInstituicao = l.IdFontePagadora AND fp.Particular = 0
-         LEFT JOIN fatrequisicaostatus s ON s.IdRequisicao = r.IdRequisicao
-        WHERE l.Status NOT IN (${STATUS_LOTE_NAO_FATURADO.map(() => '?').join(', ')})
-          AND COALESCE(l.DtaFechamento, l.DtaCriacao) >= ?
-          AND COALESCE(l.DtaFechamento, l.DtaCriacao) < DATE_ADD(?, INTERVAL 1 DAY)`,
-      [
-        COD_EVENTO_ADMISSAO,
-        TIPO_TAREFA_ENVIO_FATURAMENTO,
-        ...STATUS_LOTE_NAO_FATURADO,
-        `${params.periodoIni} 00:00:00`,
-        `${params.periodoFim} 00:00:00`,
-      ],
-    );
-
-    return {
-      linhas: linhas.map((linha) => ({
-        idRequisicao: numero(linha.IdRequisicao),
-        fontePagadoraId: inteiroOuNulo(linha.IdFontePagadora),
-        nome: texto(linha.NomFantasia) ?? texto(linha.RazaoSocial),
-        admissao: texto(linha.Admissao),
-        solicitacao: texto(linha.DtaSolicitacao),
-        envioFaturamento: texto(linha.EnvioFaturamento),
-        recebidoFaturamento: texto(linha.RecebidoFaturamento),
-        fechamentoLote: texto(linha.DtaFechamento),
-        criacaoLote: texto(linha.DtaCriacao),
-        recebimento: dataIso(linha.DtaRecebido),
-        // DECIMAL vem como string do driver.
-        valorRecebido: linha.VlrRecebido === null ? null : numero(linha.VlrRecebido),
-      })),
-    };
-  });
-}
-
-// ============================================================================
-// CONVERSÃO DE REQUISIÇÕES — aba Comparativos (faturamento-comparativos, issue 07)
-// ============================================================================
-
-export interface ListarRequisicoesConversaoParams {
-  /** YYYY-MM-DD, sobre a data de solicitação (o recorte das Pendências). */
-  periodoIni: string;
-  periodoFim: string;
-  /** Mesma whitelist da sub-aba "Sem lote"; lista vazia não qualifica nenhuma fonte. */
-  fontesConsideradas: number[];
-}
-
-export type ListarRequisicoesConversaoResultado =
-  | { linhas: LinhaConversaoRequisicao[] }
-  | { erro: { status: number; mensagem: string } };
-
-/**
- * Uma linha por requisição solicitada no período, com o que decide se ela é apta e se foi
- * faturada. A regra é de `montarConversaoRequisicoes`, por isso o SQL só recorta data e
- * whitelist. Ago–out/2026: ~12,8 mil requisições. Sem cache: a tela tem "Tentar novamente".
- */
-export async function listarRequisicoesConversao(
-  params: ListarRequisicoesConversaoParams,
-): Promise<ListarRequisicoesConversaoResultado> {
-  if (params.fontesConsideradas.length === 0) return { linhas: [] };
-
-  return comConexao('listarRequisicoesConversao', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      `SELECT r.IdRequisicao, DATE_FORMAT(r.DtaSolicitacao, '%Y-%m') AS Mes,
-              r.IdFontePagadora, fp.NomFantasia, fp.RazaoSocial, r.CodEvento,
-              EXISTS (SELECT 1 FROM fatrequisicaoprocedimento f WHERE f.IdRequisicao = r.IdRequisicao) AS TemProcedimento,
-              r.Lote IS NOT NULL AS TemLote, l.Status AS StatusLote,
-              EXISTS (SELECT 1 FROM fatrpsrequisicao frr JOIN fatrps rps ON rps.IdRPS = frr.IdRps
-                       WHERE frr.IdRequisicao = r.IdRequisicao AND rps.DataCancelamento IS NULL) AS TemRpsAtivo
-         FROM requisicao r
-         LEFT JOIN fatinstituicao fp ON fp.IdInstituicao = r.IdFontePagadora
-         LEFT JOIN fatlote l ON l.IdLote = r.Lote
-        WHERE r.DtaSolicitacao >= ?
-          AND r.DtaSolicitacao < DATE_ADD(?, INTERVAL 1 DAY)
-          AND r.IdFontePagadora IN (${params.fontesConsideradas.map(() => '?').join(', ')})`,
-      [`${params.periodoIni} 00:00:00`, `${params.periodoFim} 00:00:00`, ...params.fontesConsideradas],
-    );
-
-    return {
-      linhas: linhas.map((linha) => ({
-        idRequisicao: numero(linha.IdRequisicao),
-        mes: texto(linha.Mes) ?? '',
-        fontePagadoraId: inteiroOuNulo(linha.IdFontePagadora),
-        nome: texto(linha.NomFantasia) ?? texto(linha.RazaoSocial),
-        codEvento: inteiroOuNulo(linha.CodEvento),
-        temProcedimento: numero(linha.TemProcedimento) === 1,
-        temLote: numero(linha.TemLote) === 1,
-        statusLote: inteiroOuNulo(linha.StatusLote),
-        temRpsAtivo: numero(linha.TemRpsAtivo) === 1,
-      })),
-    };
-  });
-}
-
-// ============================================================================
 // LOTES ENVIADOS NO MÊS — confirmação automática do Calendário de envios (issue 07)
 // ============================================================================
 
@@ -1969,38 +1650,6 @@ async function limiteEAteEfetivoHoje(
   const ateEfetivo = ate && ate < limite ? ate : limite;
   return { limite, ateEfetivo };
 }
-
-// `requisicao.CodEvento` que não pode ser faturado — a requisição não gera NF,
-// então sai das três listas de Pendências (lotes, Particulares e Sem lote: lista
-// e total) e vai para o resumo `naoFaturaveis`. Códigos conferidos em `evento` no
-// banco real (19/10/2026):
-//   8    Exame Cancelado
-//   58   Aguarda resolução de não conformidade
-//   64   Amostra DEVOLVIDA
-//   1015 Amostra Aguardando Retirada pelo Paciente
-//   1020 Aguardando DEVOLUÇÃO / RETIRADA
-//   1023 Material Encaminhado p/ Descarte Definitivo
-//   1037 Amostra Encaminhada p/ Descarte/Sem Contato com Paciente
-//   1040 Requisição para pagamento no particular ("Requsição", com o erro de
-//        digitação, no `evento`) — guia aberta num convênio mas que o paciente
-//        paga no particular: não vai para lote do convênio (03/11/2026, 307 de
-//        310 sem lote no banco).
-// 1015 e 1020 entraram a pedido do financeiro (29/10/2026): mesmo sendo estados de
-// espera, a amostra devolvida/retirada não é cobrada. 58 e 1040 entraram também a
-// pedido do financeiro (03/11/2026); o 58 é espera, então a requisição volta para
-// as Pendências sozinha quando a não conformidade é resolvida e o evento muda. 1034 (Aguardando descarte)
-// continua fora. Comparado só com `CodEvento` (não `StatusExame`, que é uma faixa
-// larga e também cobre eventos faturáveis como "Exame adicional"/"FAT. EXTERNO").
-// "DEVOLVIDO" do Status Faturamento (`eventofatur` 26) NÃO entra: é guia devolvida
-// pelo convênio, que ainda pode ser corrigida e reenviada.
-// A lista fica em regrasCobranca.ts, compartilhada com a conversão da aba Comparativos.
-
-function sqlEventoCobravel(alias: string, eventos: number[] = EVENTOS_NAO_COBRAVEIS): string {
-  return `(${alias}.CodEvento IS NULL OR ${alias}.CodEvento NOT IN (${eventos.join(', ')}))`;
-}
-
-const SQL_EVENTO_COBRAVEL = sqlEventoCobravel('r');
-
 const SQL_EVENTO_NAO_COBRAVEL = `r.CodEvento IN (${EVENTOS_NAO_COBRAVEIS.join(', ')})`;
 
 // Na lista de Particulares o 1040 ("Requisição para pagamento no particular") é
@@ -2050,13 +1699,6 @@ function resumoNaoFaturaveis(linhas: mysql.RowDataPacket[]): NaoFaturaveisResumo
     porEvento,
   };
 }
-
-// Tipos de tarefa (`tarefatipo`) que registram a chegada da guia ao setor:
-// 37 "Recebido no Faturamento" e 44 "Recebido no Faturamento sem protocolo",
-// conferidos no banco em 30/10/2026. A tarefa é criada no ato do recebimento
-// (`DtaInclusao`); a conclusão vem depois e não marca a chegada. Algumas
-// requisições têm mais de uma — vale a primeira.
-const TIPOS_TAREFA_RECEBIDO_FATURAMENTO = [37, 44];
 
 // Contadores do ícone de tarefas das três listas de Pendências: tarefas do apLIS
 // da requisição, de qualquer setor ou destinatário — todas e as ainda não
@@ -2534,9 +2176,6 @@ function chaveParticularesPendentes(params: ListarParticularesPendentesParams): 
 //
 // Dividida em base + corte de status para o resumo `naoFaturaveis` contar as
 // requisições não faturáveis com o MESMO recorte da lista.
-/** STLOT 5 — Cancelado. */
-const STATUS_LOTE_CANCELADO = 5;
-
 const SQL_PARTICULARES_BASE_WHERE = `
   r.IdFontePagadora = ${ID_FONTE_PAGADORA_PARTICULAR}
   AND (r.Lote IS NULL OR l.IdLote IS NULL OR (l.IdRPS IS NULL AND l.Status <> ${STATUS_LOTE_CANCELADO}))
@@ -2773,30 +2412,6 @@ const cacheRequisicoesSemLote = new Map<string, EntradaCache<ListarRequisicoesSe
 function chaveRequisicoesSemLote(params: ListarRequisicoesSemLoteParams): string {
   return `requisicoesSemLote|${params.desde ?? ''}|${params.ate ?? ''}|${params.operadoraId ?? ''}|${params.localOrigemId ?? ''}|${params.pagina ?? ''}|${params.tamanho ?? ''}|${(params.fontesConsideradas ?? []).join('.')}`;
 }
-
-// `NOT EXISTS` de RPS/NFe individual: mesmo cuidado de
-// SQL_PARTICULARES_PENDENTES_WHERE acima — uma requisição sem lote pode já ter
-// sido cobrada fora do fluxo de lote (RPS/NFe lançado direto na requisição).
-// `rps.DataCancelamento IS NULL` porque um RPS cancelado não é "já cobrado".
-// `SQL_EVENTO_COBRAVEL` (issue 26, ampliado depois): requisição em estado final
-// não cobrável nunca vai gerar lote — sem esse corte a lista mistura pendência
-// real com requisição que nunca vai sair do estado "sem lote".
-//
-// Dividida em duas partes para a Pontuação do setor (guias sem lote) contar por
-// convênio com a mesma regra: `SQL_CONVENIO_COBRAVEL` é o universo (requisição de
-// convênio que deveria ir para um lote) e `SQL_SEM_LOTE_WHERE`, a pendência.
-const SQL_CONVENIO_COBRAVEL = `
-  r.IdFontePagadora NOT IN (${ID_FONTE_PAGADORA_PARTICULAR}, ${ID_FONTE_PAGADORA_CORTESIA})
-  AND ${SQL_EVENTO_COBRAVEL}
-  AND EXISTS (SELECT 1 FROM fatrequisicaoprocedimento f WHERE f.IdRequisicao = r.IdRequisicao)`;
-
-const SQL_SEM_LOTE_WHERE = `
-  r.Lote IS NULL
-  AND ${SQL_CONVENIO_COBRAVEL}
-  AND NOT EXISTS (
-    SELECT 1 FROM fatrpsrequisicao frr JOIN fatrps rps ON rps.IdRPS = frr.IdRps
-    WHERE frr.IdRequisicao = r.IdRequisicao AND rps.DataCancelamento IS NULL
-  )`;
 
 function normalizarRequisicaoSemLote(linha: mysql.RowDataPacket): RequisicaoSemLotePendencia {
   return {
@@ -3481,24 +3096,6 @@ export type GlosasRecursosDoPeriodoResultado =
   | { requisicoes: RequisicaoGlosaRecursoAplis[]; lotesRecurso: LoteRecursoAplis[]; dadoAte: string | null }
   | { erro: { status: number; mensagem: string } };
 
-// Último lote de recurso da requisição, em `lr`; pede `r` e o lote de faturamento
-// `l` no FROM. `fatloterecursoprocedimento` não tem índice em IdRequisicao (~4 mil
-// linhas): entra por tabela derivada agrupada, não por EXISTS correlacionado.
-// Lote de recurso criado antes do lote de faturamento atual é de um faturamento
-// anterior da requisição (refaturada, por exemplo, para outro convênio) e não conta.
-const SQL_JOIN_LOTE_RECURSO = `
-    LEFT JOIN (SELECT lrp.IdRequisicao, MAX(lrc.DtaCriacao) AS UltimoRecurso
-                 FROM fatloterecursoprocedimento lrp
-                 JOIN fatloterecurso lrc ON lrc.IdLoteRecurso = lrp.IdLoteRecurso
-                GROUP BY lrp.IdRequisicao) lr
-           ON lr.IdRequisicao = r.IdRequisicao
-          AND lr.UltimoRecurso >= DATE(l.DtaCriacao)`;
-
-// Requisição glosada para o módulo Glosas e Recursos: num status de glosa/recurso
-// ou num lote de recurso do faturamento atual. Única definição; a Pontuação do
-// setor (zero glosa) usa a mesma. Pede `SQL_JOIN_LOTE_RECURSO`.
-const SQL_REQUISICAO_GLOSADA = `(r.CodEventoFatur IN (${STATUS_FOTO.join(', ')}) OR lr.IdRequisicao IS NOT NULL)`;
-
 // Mês de faturamento da foto: o fechamento do lote, como a emissão do título
 // (lote criado em 31/12/2025 e fechado em 12/01/2026 — 4799 — é de janeiro e
 // cai nos meses que a rotina diária sincroniza). Lote sem fechamento fica na criação.
@@ -3708,9 +3305,6 @@ export async function requisicoesAindaGlosadas(
     return glosadas;
   });
 }
-
-/** Setor "GLOSA - FATURAMENTO" (`setor.CodSetor`): as tarefas dele são as observações do card. */
-const SETOR_GLOSA_FATURAMENTO = 22;
 
 /** Procedimento da requisição no lote de recurso, com o que foi argumentado. */
 export interface JustificativaRecursoAplis {
@@ -3980,397 +3574,6 @@ export async function buscarImagemRequisicaoLegado(
         nomeArquivo: texto(linha.NomArquivo) ?? `imagem-${idRequisicaoImagem}`,
         idRequisicao: numero(linha.IdRequisicao),
       },
-    };
-  });
-}
-
-// ============================================================================
-// INDICADORES — página Faturamento → Indicadores (.scratch/faturamento-indicadores/)
-// ============================================================================
-// Só lê e achata: lote × requisição × procedimento dos lotes criados no período,
-// sem os cancelados. A regra (janelas, cards, rankings) é de
-// faturamento/indicadoresFaturamento.ts.
-//
-// Conferido em 26/10/2026: lotes criados em set/2026 → 9.832 linhas, R$ 1.380.054,78.
-
-export type LinhasFaturadasResultado =
-  | { linhas: LinhaFaturada[]; dadoAte: string | null }
-  | { erro: { status: number; mensagem: string } };
-
-const cacheLinhasFaturadas = new Map<string, EntradaCache<LinhasFaturadasResultado>>();
-
-const SQL_LINHAS_FATURADAS = `
-  SELECT l.IdLote, DATE_FORMAT(l.DtaCriacao, '%Y-%m-%d') AS DtaLote,
-         r.IdRequisicao, tp.Codigo, tp.Descricao,
-         frp.Quantidade, frp.ValorLiquido,
-         l.IdFontePagadora, fp.NomFantasia AS NomFontePagadora,
-         r.IdLocalOrigem, lo.NomFantasia AS NomLocalOrigem,
-         l.IdLogin, u.NomUsuario
-    FROM fatlote l
-    JOIN requisicao r ON r.Lote = l.IdLote
-    JOIN fatrequisicaoprocedimento frp ON frp.IdRequisicao = r.IdRequisicao
-    LEFT JOIN fatconvenioprocedimento cp ON cp.IdConvenioProcedimento = frp.IdConvenioProcedimento
-    LEFT JOIN fattabelaprocedimento tp ON tp.IdTabelaProcedimento = cp.IdTabelaProcedimento
-    LEFT JOIN fatinstituicao fp ON fp.IdInstituicao = l.IdFontePagadora
-    LEFT JOIN fatinstituicao lo ON lo.IdInstituicao = r.IdLocalOrigem
-    -- autusuario tem Senha, CPF, TokenGPT: daqui só sai o nome.
-    LEFT JOIN autusuario u ON u.IdUsuario = l.IdLogin
-   WHERE l.DtaCriacao >= ?
-     AND l.DtaCriacao < DATE_ADD(?, INTERVAL 1 DAY)
-     AND l.Status <> ${STATUS_LOTE_CANCELADO}`;
-
-/** Linhas dos lotes criados entre `desde` e `ate` (YYYY-MM-DD, inclusivos), e
- *  a data/hora do lote mais recente do backup ('YYYY-MM-DD HH:MM'). */
-export async function listarLinhasFaturadas(params: {
-  desde: string;
-  ate: string;
-  ignorarCache?: boolean;
-}): Promise<LinhasFaturadasResultado> {
-  const chave = `linhasFaturadas|${params.desde}|${params.ate}`;
-  const cacheHit = params.ignorarCache ? null : daCache(cacheLinhasFaturadas, chave, false);
-  if (cacheHit) return cacheHit;
-
-  return comConexao('listarLinhasFaturadas', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(SQL_LINHAS_FATURADAS, [
-      `${params.desde} 00:00:00`,
-      `${params.ate} 00:00:00`,
-    ]);
-    return {
-      linhas: linhas.map((linha) => ({
-        idLote: numero(linha.IdLote),
-        dataLote: String(linha.DtaLote),
-        idRequisicao: numero(linha.IdRequisicao),
-        codigo: texto(linha.Codigo),
-        descricao: texto(linha.Descricao),
-        quantidade: numero(linha.Quantidade),
-        valorLiquido: numero(linha.ValorLiquido),
-        fontePagadoraId: inteiroOuNulo(linha.IdFontePagadora),
-        fontePagadoraNome: texto(linha.NomFontePagadora),
-        localOrigemId: inteiroOuNulo(linha.IdLocalOrigem),
-        localOrigemNome: texto(linha.NomLocalOrigem),
-        faturistaId: inteiroOuNulo(linha.IdLogin),
-        faturistaNome: texto(linha.NomUsuario),
-      })),
-      dadoAte: await dadoAte(conn, 'fatlote', 'DtaCriacao', true),
-    };
-  }).then((resultado) => {
-    if (!('erro' in resultado)) doCache(cacheLinhasFaturadas, chave, resultado);
-    return resultado;
-  });
-}
-
-// ============================================================================
-// Tarefas pendentes da Pontuação do setor (.scratch/faturamento-pontuacao/)
-// ============================================================================
-// Só lê e conta; a regra de pontos é de faturamento/pontuacaoSetor.ts.
-//
-// Conferido em 27/10/2026, tarefas recebidas em set/2026 e concluídas até 30/09:
-// Renata (235) 1.378 e 1.262, Rívia (202) 934 e 925, Cleber (256) 804 e 804.
-// Abertas no fim de set/2026: Renata 116, Rívia 9, Cleber 0, Raquel 149,
-// Maria Eduarda 422 e 42 do setor GLOSA - FATURAMENTO.
-
-export type TarefasPendentesResultado =
-  | { porUsuario: Record<number, number>; doSetor: number; dadoAte: string | null }
-  | { erro: { status: number; mensagem: string } };
-
-/**
- * Tarefas abertas no fim do mês: incluídas antes de `ateExclusivo` (de qualquer
- * mês) e não concluídas antes dele. Endereçadas a um dos `idsUsuarios` contam
- * para ele; as do setor GLOSA - FATURAMENTO sem destinatário vão para `doSetor`.
- * `Concluido` e `DtaConclusao` andam juntos no backup (nenhuma linha com um sem
- * o outro em 27/10/2026); a consulta aceita os dois.
- */
-export async function tarefasPendentesNoFimDoMes(params: {
-  idsUsuarios: number[];
-  /** 'YYYY-MM-DD' do primeiro dia do mês seguinte. */
-  ateExclusivo: string;
-}): Promise<TarefasPendentesResultado> {
-  const ids = [...new Set(params.idsUsuarios)];
-  // Sem membros: `1 = 0` em vez de um `IN ()` vazio, que o mysql2 não aceita.
-  const doMembro = ids.length > 0 ? `t.IdDestinatario IN (${ids.map(() => '?').join(', ')})` : '1 = 0';
-  const limite = `${params.ateExclusivo} 00:00:00`;
-  const sql = `
-    SELECT CASE WHEN ${doMembro} THEN t.IdDestinatario END AS IdUsuario,
-           COUNT(*) AS Qtd
-      FROM tarefa t
-     WHERE t.DtaInclusao < ?
-       AND (t.Concluido = 0 OR t.DtaConclusao IS NULL OR t.DtaConclusao >= ?)
-       AND (${doMembro} OR (t.CodSetor = ? AND t.IdDestinatario IS NULL))
-     GROUP BY IdUsuario`;
-
-  return comConexao('tarefasPendentesNoFimDoMes', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      sql,
-      [...ids, limite, limite, ...ids, SETOR_GLOSA_FATURAMENTO],
-    );
-    const porUsuario: Record<number, number> = {};
-    let doSetor = 0;
-    for (const linha of linhas) {
-      const id = inteiroOuNulo(linha.IdUsuario);
-      if (id === null) doSetor += numero(linha.Qtd);
-      else porUsuario[id] = numero(linha.Qtd);
-    }
-    return { porUsuario, doSetor, dadoAte: await dadoAte(conn, 'tarefa', 'DtaInclusao', true) };
-  });
-}
-
-// ============================================================================
-// Guias sem lote da Pontuação do setor (.scratch/faturamento-pontuacao/)
-// ============================================================================
-// Só lê e conta; a regra de pontos é de faturamento/pontuacaoSetor.ts. A
-// pendência é a mesma condição da aba Pendências → Sem lote
-// (`SQL_SEM_LOTE_WHERE`), e o universo, as requisições de convênio cobráveis
-// (`SQL_CONVENIO_COBRAVEL`) solicitadas no mês.
-
-export type GuiasSemLotePorConvenioResultado =
-  | { convenios: ConvenioSemLote[] }
-  | { erro: { status: number; mensagem: string } };
-
-/** Convênios com requisição solicitada em [`desde`, `ateExclusivo`) e quantas
- *  delas estão sem lote hoje, por nome. `fontesConsideradas` é a mesma lista
- *  da aba; vazia não qualifica nenhuma fonte. */
-export async function guiasSemLotePorConvenio(params: {
-  /** 'YYYY-MM-DD'. */
-  desde: string;
-  /** 'YYYY-MM-DD'. */
-  ateExclusivo: string;
-  fontesConsideradas: number[];
-}): Promise<GuiasSemLotePorConvenioResultado> {
-  const fontes = params.fontesConsideradas;
-  const daFonte = fontes.length > 0 ? `r.IdFontePagadora IN (${fontes.map(() => '?').join(', ')})` : '1 = 0';
-  const sql = `
-    SELECT r.IdFontePagadora, COALESCE(fp.NomFantasia, fp.RazaoSocial) AS Nome,
-           SUM(CASE WHEN ${SQL_SEM_LOTE_WHERE} THEN 1 ELSE 0 END) AS Pendentes
-      FROM requisicao r
-      LEFT JOIN fatinstituicao fp ON fp.IdInstituicao = r.IdFontePagadora
-     WHERE r.DtaSolicitacao >= ? AND r.DtaSolicitacao < ?
-       AND ${SQL_CONVENIO_COBRAVEL}
-       AND ${daFonte}
-     GROUP BY r.IdFontePagadora, Nome
-     ORDER BY Nome`;
-
-  return comConexao('guiasSemLotePorConvenio', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      sql,
-      [`${params.desde} 00:00:00`, `${params.ateExclusivo} 00:00:00`, ...fontes],
-    );
-    return {
-      convenios: linhas.map((linha) => ({
-        idFontePagadora: numero(linha.IdFontePagadora),
-        nome: texto(linha.Nome) ?? `Fonte ${numero(linha.IdFontePagadora)}`,
-        pendentes: numero(linha.Pendentes),
-      })),
-    };
-  });
-}
-
-// ============================================================================
-// Zero glosa da Pontuação do setor (.scratch/faturamento-pontuacao/)
-// ============================================================================
-// Só lê e conta; a regra de pontos é de faturamento/pontuacaoSetor.ts. O
-// recebimento é o mesmo da lista de recebidos do mês (`listarRecebidosMes`:
-// `fatrequisicaostatus.DtaRecebido` no mês, pago com `VlrRecebido > 0`), e a
-// glosa, a de Glosas e Recursos (`SQL_REQUISICAO_GLOSADA`). A requisição com
-// baixa zerada no mês (glosa total) conta como glosada, mas sozinha não põe o
-// convênio na conta: ele não recebeu nada. A glosa é o status de hoje no backup,
-// como a pendência das guias sem lote; o Fechamento congela o número. As fontes
-// são as da meta, o mesmo recorte que o widget "Recebido no mês" faz no cliente.
-
-export type RecebidosComGlosaPorConvenioResultado =
-  | { convenios: ConvenioRecebido[] }
-  | { erro: { status: number; mensagem: string } };
-
-/** Convênios com baixa em [`desde`, `ateExclusivo`), por nome: requisições pagas
- *  e glosadas. Fora Particular e Cortesia; `fontesConsideradas` é a lista da
- *  meta, como em `guiasSemLotePorConvenio`; vazia não qualifica nenhuma fonte. */
-export async function recebidosComGlosaPorConvenio(params: {
-  /** 'YYYY-MM-DD'. */
-  desde: string;
-  /** 'YYYY-MM-DD'. */
-  ateExclusivo: string;
-  fontesConsideradas: number[];
-}): Promise<RecebidosComGlosaPorConvenioResultado> {
-  const fontes = params.fontesConsideradas;
-  const daFonte = fontes.length > 0 ? `r.IdFontePagadora IN (${fontes.map(() => '?').join(', ')})` : '1 = 0';
-  const sql = `
-    SELECT r.IdFontePagadora, COALESCE(fp.NomFantasia, fp.RazaoSocial) AS Nome,
-           SUM(CASE WHEN s.VlrRecebido > 0 THEN 1 ELSE 0 END) AS Recebidas,
-           SUM(CASE WHEN ${SQL_REQUISICAO_GLOSADA} THEN 1 ELSE 0 END) AS Glosadas
-      FROM fatrequisicaostatus s
-      JOIN requisicao r ON r.IdRequisicao = s.IdRequisicao
-      LEFT JOIN fatlote l ON l.IdLote = r.Lote${SQL_JOIN_LOTE_RECURSO}
-      LEFT JOIN fatinstituicao fp ON fp.IdInstituicao = r.IdFontePagadora
-     WHERE s.DtaRecebido >= ? AND s.DtaRecebido < ?
-       AND r.IdFontePagadora NOT IN (${ID_FONTE_PAGADORA_PARTICULAR}, ${ID_FONTE_PAGADORA_CORTESIA})
-       AND ${daFonte}
-     GROUP BY r.IdFontePagadora, Nome
-     ORDER BY Nome`;
-
-  return comConexao('recebidosComGlosaPorConvenio', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      sql,
-      [`${params.desde} 00:00:00`, `${params.ateExclusivo} 00:00:00`, ...fontes],
-    );
-    return {
-      convenios: linhas.map((linha) => ({
-        idFontePagadora: numero(linha.IdFontePagadora),
-        nome: texto(linha.Nome) ?? `Fonte ${numero(linha.IdFontePagadora)}`,
-        recebidas: numero(linha.Recebidas),
-        glosadas: numero(linha.Glosadas),
-      })),
-    };
-  });
-}
-
-// ============================================================================
-// Usuários do apLIS para os membros das Frentes (.scratch/faturamento-pontuacao/,
-// issue 07)
-// ============================================================================
-// O membro é escolhido pelo usuário do apLIS, porque é por ele que as tarefas
-// são contadas. autusuario tem Senha, CPF, TokenGPT: daqui só sai o nome (e o id,
-// que é a chave). Só os ativos (`Inativo = 0`) entram.
-
-export interface UsuarioAplis {
-  idUsuarioAplis: number;
-  nome: string;
-}
-
-export type UsuariosAplisResultado =
-  | { usuarios: UsuarioAplis[] }
-  | { erro: { status: number; mensagem: string } };
-
-/** Teto de usuários devolvidos pela busca: é um autocomplete. */
-const MAX_USUARIOS_BUSCA = 20;
-
-const usuariosDasLinhas = (linhas: mysql.RowDataPacket[]): UsuarioAplis[] =>
-  linhas.map((linha) => ({
-    idUsuarioAplis: numero(linha.IdUsuario),
-    nome: texto(linha.NomUsuario) ?? `Usuário ${numero(linha.IdUsuario)}`,
-  }));
-
-/** Usuários ativos do apLIS cujo nome contém `busca` (sem acento e caixa), por nome. */
-export async function buscarUsuariosAplisAtivos(busca: string): Promise<UsuariosAplisResultado> {
-  const termo = escaparLike(busca.trim().slice(0, MAX_BUSCA));
-  return comConexao('buscarUsuariosAplisAtivos', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      `SELECT u.IdUsuario, u.NomUsuario
-         FROM autusuario u
-        WHERE u.Inativo = 0 AND ${like('u.NomUsuario')}
-        ORDER BY u.NomUsuario
-        LIMIT ${MAX_USUARIOS_BUSCA}`,
-      [termo],
-    );
-    return { usuarios: usuariosDasLinhas(linhas) };
-  });
-}
-
-/** O usuário ativo do apLIS com esse id; null quando não existe ou está inativo. */
-export async function usuarioAplisAtivo(
-  idUsuarioAplis: number,
-): Promise<{ usuario: UsuarioAplis | null } | { erro: { status: number; mensagem: string } }> {
-  return comConexao('usuarioAplisAtivo', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      'SELECT u.IdUsuario, u.NomUsuario FROM autusuario u WHERE u.IdUsuario = ? AND u.Inativo = 0',
-      [idUsuarioAplis],
-    );
-    return { usuario: usuariosDasLinhas(linhas)[0] ?? null };
-  });
-}
-
-// ============================================================================
-// GLOSA POR MÊS DE SOLICITAÇÃO — aba Comparativos, regra da DRE do financeiro
-// ============================================================================
-
-/**
- * Glosa em aberto por mês de solicitação, entre `desde` e `ate` ('YYYY-MM-DD'), pela regra
- * que o financeiro usa na DRE sobre a Análise de Faturamento do apLIS: por cobrança
- * (`fatrequisicaoprocedimento`), glosa = líquido − recebido, só com motivo de glosa
- * preenchido e saldo positivo, de requisições cobráveis (fora `EVENTOS_NAO_COBRAVEIS`).
- * Conferido ao centavo contra a planilha da DRE de jan–set/2026 em 09/11/2026 (o relatório
- * do apLIS tira os eventos com `StatusExame = 2`; nesse período dá o mesmo valor).
- * É um saldo: cai conforme os recursos são pagos.
- */
-export async function listarGlosaPorMesSolicitacao(
-  desde: string,
-  ate: string,
-): Promise<{ linhas: GlosaMensal[] } | { erro: { status: number; mensagem: string } }> {
-  return comConexao('listarGlosaPorMesSolicitacao', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      `SELECT DATE_FORMAT(r.DtaSolicitacao, '%Y-%m') AS Mes,
-              SUM(p.ValorLiquido - COALESCE(p.ValorRecebido, 0)) AS Valor,
-              COUNT(*) AS QtdCobrancas
-         FROM fatrequisicaoprocedimento p
-         JOIN requisicao r ON r.IdRequisicao = p.IdRequisicao
-        WHERE r.DtaSolicitacao >= ?
-          AND r.DtaSolicitacao < DATE_ADD(?, INTERVAL 1 DAY)
-          AND p.IdMotivoGlosa IS NOT NULL
-          AND p.ValorLiquido - COALESCE(p.ValorRecebido, 0) > 0
-          AND ${SQL_EVENTO_COBRAVEL}
-        GROUP BY Mes`,
-      [`${desde} 00:00:00`, `${ate} 00:00:00`],
-    );
-    return {
-      linhas: linhas.map((linha) => ({
-        mes: String(linha.Mes),
-        valor: numero(linha.Valor),
-        qtdCobrancas: numero(linha.QtdCobrancas),
-      })),
-    };
-  });
-}
-
-// ============================================================================
-// ELEGÍVEIS POR MÊS — Meta sugerida (faturamento-meta-sugerida, issue 02)
-// ============================================================================
-
-/** Elegíveis de um mês de solicitação ('YYYY-MM'), em R$. */
-export interface ElegiveisMensais {
-  mes: string;
-  valor: number;
-}
-
-export interface ListarElegiveisParams {
-  /** Primeiro dia do mês mais antigo, 'YYYY-MM-DD'. */
-  periodoIni: string;
-  /** Último dia do mês mais recente, 'YYYY-MM-DD'. */
-  periodoFim: string;
-  /** `aplis_id` das fontes com `operadoras.is_considerada_meta` (listarFontesConsideradasMeta). */
-  fontesConsideradas: number[];
-}
-
-export type ListarElegiveisResultado =
-  | { elegiveis: ElegiveisMensais[]; dadoAte: string | null }
-  | { erro: { status: number; mensagem: string } };
-
-/**
- * Elegíveis por mês de solicitação: soma de `ValorLiquido` dos procedimentos das
- * requisições com `DtaSolicitacao` no período, com e sem lote, só das fontes consideradas
- * na meta e fora dos `EVENTOS_NAO_COBRAVEIS` (`CodEvento` nulo entra), a mesma regra das
- * Pendências. Mês sem nenhuma linha não vem no resultado (a candidata que o usa fica
- * indisponível). Lista de fontes vazia vira `1 = 0`, nunca `IN ()`. `dadoAte` é a
- * `DtaSolicitacao` mais recente do backup, para o modal avisar "dados até DD/MM".
- */
-export async function listarElegiveisPorMes(params: ListarElegiveisParams): Promise<ListarElegiveisResultado> {
-  const filtroFontes = params.fontesConsideradas.length === 0
-    ? '1 = 0'
-    : `r.IdFontePagadora IN (${params.fontesConsideradas.map(() => '?').join(', ')})`;
-
-  return comConexao('listarElegiveisPorMes', async (conn) => {
-    const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-      `SELECT DATE_FORMAT(r.DtaSolicitacao, '%Y-%m') AS Mes,
-              COALESCE(SUM(p.ValorLiquido), 0) AS Valor
-         FROM fatrequisicaoprocedimento p
-         JOIN requisicao r ON r.IdRequisicao = p.IdRequisicao
-        WHERE r.DtaSolicitacao >= ?
-          AND r.DtaSolicitacao < DATE_ADD(?, INTERVAL 1 DAY)
-          AND ${filtroFontes}
-          AND ${SQL_EVENTO_COBRAVEL}
-        GROUP BY Mes`,
-      [`${params.periodoIni} 00:00:00`, `${params.periodoFim} 00:00:00`, ...params.fontesConsideradas],
-    );
-    return {
-      elegiveis: linhas.map((linha) => ({ mes: String(linha.Mes), valor: numero(linha.Valor) })),
-      dadoAte: await dadoAte(conn, 'requisicao', 'DtaSolicitacao'),
     };
   });
 }
