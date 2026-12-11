@@ -843,30 +843,8 @@ export const useInventory = ({ include = ALL_DATASETS }: UseInventoryOptions = {
         // Não falhar a criação da cotação, apenas logar
       }
 
-      // Convidar TODOS os fornecedores ativos para a cotação
-      // Isso é necessário para o workflow avançar (requer hasSuppliers)
-      const activeSuppliers = doCache(chavesInventario.fornecedores, EMPTY_SUPPLIERS).filter(s => s.status === 'active');
-      if (activeSuppliers.length > 0) {
-        const invitations = activeSuppliers.map(supplier => ({
-          quotation_id: quotation.id,
-          supplier_id: supplier.id,
-          supplier_name: supplier.name,
-          supplier_email: supplier.email,
-          supplier_phone: supplier.phone || null,
-          status: 'invited',
-        }));
-
-        const { error: suppliersError } = await supabase
-          .from('quotation_invited_suppliers')
-          .insert(invitations);
-
-        if (suppliersError) {
-          console.error('Erro ao convidar fornecedores:', suppliersError);
-          // Não falhar a criação da cotação, apenas logar
-        } else {
-          console.log(`${activeSuppliers.length} fornecedores convidados para cotação ${quotation.id}`);
-        }
-      }
+      // Sem convidar fornecedores: eles são escolhidos na tela de Cotações. (O convite
+      // automático de todos os ativos nunca gravou: usava status 'invited', fora do CHECK.)
 
       console.log(`Cotação ${quotation.id} criada com 1 item para produto: ${quotationData.productName}`);
 
