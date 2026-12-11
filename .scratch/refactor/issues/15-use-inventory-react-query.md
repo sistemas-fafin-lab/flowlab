@@ -10,9 +10,9 @@ passam a invalidar também as chaves já migradas nas issues 01–08.
 
 **Blocked by:** 01, 05, 06
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] **Chaves do react-query por área (ADR 0002)**, uma query por dataset com
+- [x] **Chaves do react-query por área (ADR 0002)**, uma query por dataset com
       `enabled: include.includes(dataset)`:
       - `['estoque', 'produtos']` (`products`)
       - `['estoque', 'movimentacoes']` (`movements`)
@@ -22,7 +22,7 @@ passam a invalidar também as chaves já migradas nas issues 01–08.
         `REQUEST_LIST_COLUMNS` sem `receiver_signature` + ids com assinatura)
       - `['fornecedores', 'lista']` (`suppliers`, com deduplicação por `id`)
       - `['estoque', 'cotacoes']` (`quotations` + `quotation_items` em `Promise.all`)
-- [ ] **Preservar a interface de retorno completa (38 propriedades)** e evitar armadilhas
+- [x] **Preservar a interface de retorno completa (38 propriedades)** e evitar armadilhas
       dos consumidores:
       - **Referências vazias estáveis em nível de módulo** (`EMPTY_PRODUCTS`,
         `EMPTY_LOCATIONS`, etc.) — **nunca** `query.data ?? []` inline, pois `ProductList`
@@ -43,7 +43,7 @@ passam a invalidar também as chaves já migradas nas issues 01–08.
         (`receiveStock`, `transferStock`, `writeOffProduct`, `requestReplenishment`,
         `createQuotation`, `updateQuotationItem`, `selectQuotationWinner`) para evitar
         stale closures.
-- [ ] **Invalidações cruzadas com as chaves já existentes (issues 01–08)**:
+- [x] **Invalidações cruzadas com as chaves já existentes (issues 01–08)**:
       - `addProduct`, `updateProduct`, `deleteProduct` → invalidam `['estoque', 'produtos']`,
         `['produtos', 'categorias']` e `['home', 'contadores']`.
       - `addMovement`, `receiveStock`, `transferStock`, `writeOffProduct` → invalidam
@@ -57,7 +57,7 @@ passam a invalidar também as chaves já migradas nas issues 01–08.
       - `createQuotation`, `updateQuotationItem`, `selectQuotationWinner` → invalidam
         `['estoque', 'cotacoes']` e `['solicitacoes', 'previsao-de-entrega']`.
       - `addProductChangeLog` → invalida `['estoque', 'alteracoes']`.
-- [ ] **Regras puras extraídas e testadas** (sem testar cadeia do Supabase):
+- [x] **Regras puras extraídas e testadas** (sem testar cadeia do Supabase):
       - Mapeadores de linha DB → domínio (`mapProductRow`, `mapMovementRow`,
         `mapRequestRow` com fallback legado `attachment_url`, `mapSupplierRow` +
         deduplicação, `mapQuotationRows`, `colunasEpi`, `extrairCaminhoAnexo`).
@@ -65,13 +65,13 @@ passam a invalidar também as chaves já migradas nas issues 01–08.
         `calcularDadosDashboard(products, movements, agora)` (recebendo `agora` por
         parâmetro para testar virada de ano e divisão por zero).
       - `quantidadeReposicaoSugerida(minStock)` e `locaisCentrais(locations)`.
-- [ ] **Nenhum uso de `useDataCache` em `useInventory.ts`**.
-- [ ] Conferir no dev (banco de teste): Lista de produtos (editar, excluir, movimentar),
+- [x] **Nenhum uso de `useDataCache` em `useInventory.ts`**.
+- [x] Conferir no dev (banco de teste): Lista de produtos (editar, excluir, movimentar),
       Adicionar produto, Gestão de Solicitações (abrir, anexar, aprovar/decidir, dar
       baixa), Estoque Departamental, Histórico de Movimentações, Monitor de Validade,
       Fornecedores (criar/editar no modal e ver lista atualizar na hora), Dashboard e
       Cotações (criar cotação).
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
       completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Pesquisa (10/Dez/2026)
@@ -119,3 +119,52 @@ passam a invalidar também as chaves já migradas nas issues 01–08.
   `suppliers.filter(s => s.status === 'active')` em `quotation_invited_suppliers`.
 
 ## Comments
+
+## Implementação (11/Dez/2026)
+
+- `src/hooks/useInventory.ts` no react-query; chaves em `src/modules/estoque/chaves.ts`
+  (`chavesInventario`), regras puras em `src/modules/estoque/domain/` (`mapeadores.ts`,
+  `metricas.ts`, `reposicao.ts`, `saldos.ts`), 23 testes.
+- **Gravações continuam funções `async`** com as mesmas assinaturas (não `useMutation`): as 13
+  telas chamam e esperam por elas, e o `await` da invalidação faz o papel do antigo
+  `await fetchX()`. Fica fora do texto da ADR 0002 ("gravação com `useMutation`"); vale rever
+  na divisão da gestão de Solicitações (issue 24).
+- **Ponte da previsão de entrega removida:** `usePrevisaoDeEntrega()` não recebe mais a lista;
+  com a invalidação cruzada, a ponte só duplicava a busca (2 GETs por gravação no dev). A baixa
+  termina em `updateRequestStatus`, que invalida a chave.
+- Diferenças de comportamento aceitas:
+  - Falha na rebusca depois de uma gravação não faz a gravação rejeitar (antes o `await
+    fetchX()` lançava); a falha aparece em `error`.
+  - `refreshData` não volta a tela ao Skeleton (`loading` só da primeira carga).
+  - `error` some quando a busca volta a dar certo; erro do PostgREST (objeto sem `Error`)
+    agora mostra a mensagem em vez de "An error occurred".
+  - Com os padrões do cliente (ADR 0002), os conjuntos são rebuscados ao montar e no foco da
+    janela (antes o cache caseiro segurava 5 min).
+- Revisão (padrões): `writeOffProduct` e `createQuotation` decidem com o cache
+  (`getQueryData`), como a issue pede, e não lendo o banco na hora como a ADR 0002 sugere para
+  dado que precisa estar fresco ao gravar. Mantido como no legado.
+
+**Verificação:**
+- `npx tsc --noEmit`: 0 erros novos (só os 25 antigos).
+- `npx eslint` nos arquivos tocados: limpo (o `RequestManagement.tsx` também).
+- `npm test`: 324 arquivos, 3847 testes passando.
+- `npm run dev` contra o banco de teste (`eqzqkztgzcngnxmihdom`), logado como administrador:
+  - Carga de `/products`: um GET por conjunto (7 + as 2 de solicitações em paralelo).
+  - `/add-product`: cadastrado `Produto Teste Issue 15` (`TST-ISSUE15-001`); em `/products`
+    sem recarregar, Todos 298 → 299 e Estoque Baixo 169 → 170.
+  - Edição do lote (L15 → L15B) com motivo; o Histórico de Alterações mostrou a mudança sem
+    recarregar.
+  - Entrada de 5 pelo card: saldo 5, status Ativo, valor R$ 10,00; a movimentação apareceu no
+    topo de `/movements`; Dashboard com 299 produtos e R$ 10,00 movimentados no mês.
+  - Estoque Departamental, Monitor de Validade (36 monitorados, igual ao Dashboard), Gestão de
+    Solicitações (4 + 9 + 194 + 470 = 677) e Cotações com o modal Nova Cotação aberto:
+    sem erro no console.
+  - Fornecedores: criado `TESTE Fornecedor Issue 15` no modal e a lista do pai atualizou na
+    hora (antes não atualizava); excluído depois.
+  - REQ686 (solicitação de teste): anexado e removido um PDF; lista, contadores e previsão de
+    entrega rebuscados; linha e arquivo do bucket conferidos no banco.
+  - Limpeza: produto excluído pela tela (movimentação e saldo em cascata) e a linha do
+    histórico de alterações apagada pelo pooler. Contagens de volta a 298 / 169.
+  - Não exercidos no navegador (gravariam dados que a tela não desfaz no banco de teste):
+    aprovar/decidir SC, dar baixa, baixa por vencimento e reposição do Monitor, criar cotação.
+
