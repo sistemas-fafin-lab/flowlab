@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Microscope,
   RefreshCw,
@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useCulturas, type CulturaPatch, type CulturaCreateInput } from '../hooks/useCulturas';
 import { usePostos } from '../hooks/usePostos';
-import { supabase } from '../../../lib/supabase';
+import { useExamesAtivos } from '../hooks/useExamesAtivos';
 import { useAuth } from '../../../hooks/useAuth';
 import { hasPermission } from '../../../utils/permissions';
 import { useDialog } from '../../../hooks/useDialog';
@@ -26,15 +26,18 @@ import ConfirmDialog from '../../../components/ConfirmDialog';
 import type { AcCultura, AcCulturaEtapa, CulturaStatus } from '../types';
 import { STATUS_CULTURA, CULTURA_STATUS_KEY } from '../types';
 import { rotuloStatus } from '../domain/status';
+import { diasDecorridos } from '../domain/datas';
+import { filtrarExamesDeCultura } from '../domain/exames';
+import {
+  calcularKpisCulturas,
+  culturaAtrasada as atrasada,
+  etapaAnterior,
+  proximaEtapa,
+} from '../domain/culturas';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const fmtData = (iso: string) =>
   new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-
-const diasDecorridos = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-
-const atrasada = (c: AcCultura) =>
-  c.status === CULTURA_STATUS_KEY.EM_ANDAMENTO && diasDecorridos(c.iniciada_em) > c.prazo_dias;
 
 const statusLabel = (s: CulturaStatus) => rotuloStatus(STATUS_CULTURA, s);
 
@@ -240,20 +243,12 @@ const CulturaModal: React.FC<{
 };
 
 // ─── Modal de criação avulsa (sem vínculo com coleta/agendamento) ───────────────
-interface CulturaOpt {
-  id: string;
-  nome: string;
-  mnemonico: string | null;
-  material: string | null;
-}
-
 const NovaCulturaModal: React.FC<{
   onClose: () => void;
   onCreate: (input: CulturaCreateInput) => Promise<string | null>;
 }> = ({ onClose, onCreate }) => {
   const { postos } = usePostos();
-  const [catalogo, setCatalogo] = useState<CulturaOpt[]>([]);
-  const [loadingCat, setLoadingCat] = useState(true);
+  const { data: todosExames = [], isLoading: loadingCat, error: erroCatalogo } = useExamesAtivos();
   const [exameIdSel, setExameIdSel] = useState<string>('');
   const [paciente, setPaciente] = useState('');
   const [postoSel, setPostoSel] = useState('');
@@ -261,29 +256,9 @@ const NovaCulturaModal: React.FC<{
   const [nota, setNota] = useState('');
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [erroCat, setErroCat] = useState<string | null>(null);
 
-  // Catálogo só com exames de cultura ativos (espelha o fetch do check-in).
-  useEffect(() => {
-    let ativo = true;
-    (async () => {
-      setLoadingCat(true);
-      const { data, error } = await supabase
-        .from('ac_exames')
-        .select('id, nome, mnemonico, material')
-        .eq('ativo', true)
-        .eq('is_cultura', true)
-        .order('nome');
-      if (!ativo) return;
-      if (error) setErroCat(error.message);
-      else setCatalogo((data ?? []) as CulturaOpt[]);
-      setLoadingCat(false);
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
+  const erroCat = erroCatalogo instanceof Error ? erroCatalogo.message : null;
+  const catalogo = useMemo(() => filtrarExamesDeCultura(todosExames), [todosExames]);
   const postosAtivos = useMemo(() => postos.filter((p) => p.ativo), [postos]);
   const selecionado = useMemo(() => catalogo.find((e) => e.id === exameIdSel) ?? null, [catalogo, exameIdSel]);
 
@@ -474,27 +449,18 @@ const CulturasPage: React.FC = () => {
     return culturas.filter((c) => (c.posto_id ?? c.local_posto ?? '') === postoSel);
   }, [culturas, postoSel]);
 
-  const kpis = useMemo(() => {
-    const emAndamento = filtradas.filter((c) => c.status === 'em_andamento').length;
-    const positivas = filtradas.filter((c) => c.status === 'positiva').length;
-    const prontas = filtradas.filter((c) => c.status === 'pronta_laudo').length;
-    const resolvidas = positivas + prontas;
-    const positividade = resolvidas ? Math.round((positivas / resolvidas) * 100) : 0;
-    const atrasadas = filtradas.filter((c) => atrasada(c)).length;
-    return { emAndamento, positivas, prontas, positividade, resolvidas, atrasadas };
-  }, [filtradas]);
+  const kpis = useMemo(() => calcularKpisCulturas(filtradas), [filtradas]);
 
   const nomeEtapa = (ordem: number) => etapas.find((e) => e.ordem === ordem)?.nome ?? `Etapa ${ordem}`;
   const primeiraOrdem = etapas.length ? etapas[0].ordem : 1;
   const ultimaOrdem = etapas.length ? etapas[etapas.length - 1].ordem : 1;
 
   const avancar = async (c: AcCultura) => {
-    const prox = etapas.find((e) => e.ordem > c.etapa_ordem);
+    const prox = proximaEtapa(etapas, c.etapa_ordem);
     if (prox) await updateCultura(c.id, { etapaOrdem: prox.ordem });
   };
   const retroceder = async (c: AcCultura) => {
-    const anteriores = etapas.filter((e) => e.ordem < c.etapa_ordem);
-    const ant = anteriores.length ? anteriores[anteriores.length - 1] : null;
+    const ant = etapaAnterior(etapas, c.etapa_ordem);
     if (ant) await updateCultura(c.id, { etapaOrdem: ant.ordem });
   };
 

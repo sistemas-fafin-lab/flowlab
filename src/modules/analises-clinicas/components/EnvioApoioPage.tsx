@@ -25,9 +25,10 @@ import {
   Sparkles,
 } from 'lucide-react';
 import ApoioImportarAgendamentoModal from './ApoioImportarAgendamentoModal';
-import { supabase } from '../../../lib/supabase';
 import { useApoioFila } from '../hooks/useApoioFila';
 import { useApoioCatalogo, type CatalogoInput } from '../hooks/useApoioCatalogo';
+import { useAgendamentosApoioResumo } from '../hooks/useAgendamentosLabhub';
+import { agendamentosApoioPendentes } from '../domain/apoioImportacao';
 import {
   uploadArquivosRequisicao,
   processarRequisicao,
@@ -597,6 +598,8 @@ const EnvioApoioPage: React.FC = () => {
     );
   };
 
+  const { refetch: buscarAgendamentosApoio } = useAgendamentosApoioResumo({ enabled: false });
+
   // Varredura de recuperação: enfileira automaticamente os agendamentos ativos que
   // têm pedido médico e ainda não caíram na fila (documento que chegou depois da
   // criação, ou agendamentos anteriores à automação). Um a um, dentro do maxDuration.
@@ -605,19 +608,11 @@ const EnvioApoioPage: React.FC = () => {
     setResumoPend(null);
     setProgressoPend(null);
     try {
-      const { data, error } = await supabase
-        .from('ac_agendamentos')
-        .select('id, apoio_status, status, labhub_id')
-        .not('labhub_id', 'is', null) // documentos vivem no LAB-HUB
-        .in('status', ['recebido', 'em_coleta', 'coletado']) // ativos
-        .order('data_hora', { ascending: false })
-        .limit(200);
-      if (error) throw new Error(error.message);
+      const { data, error } = await buscarAgendamentosApoio();
+      if (error) throw error;
 
       // Só os que ainda não foram enfileirados/ignorados (o backend também deduplica).
-      const pendentes = (data ?? []).filter(
-        (a) => a.apoio_status == null || ['pendente', 'sem_documento', 'erro'].includes(a.apoio_status),
-      );
+      const pendentes = agendamentosApoioPendentes(data ?? []);
 
       const tally = { enfileirados: 0, jaFila: 0, semDoc: 0, erros: 0 };
       setProgressoPend({ feito: 0, total: pendentes.length });

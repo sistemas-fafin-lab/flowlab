@@ -1,8 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Search, Loader2, FileText, RefreshCw, Download, ChevronLeft, Check } from 'lucide-react';
-import { supabase } from '../../../lib/supabase';
+import { useAgendamentosLabhubRecentes } from '../hooks/useAgendamentosLabhub';
 import { useDocumentosAgendamento } from '../hooks/useDocumentosAgendamento';
-import { isImagem, type AcAgendamentoStatus, type DocumentoCheckin } from '../types';
+import {
+  filtrarAgendamentosPorNome,
+  importavel,
+  preSelecionarPedidosMedicos,
+  type AgendamentoLabhubResumo,
+} from '../domain/apoioImportacao';
+import { isImagem, type DocumentoCheckin } from '../types';
 
 // Importa documentos já anexados a um agendamento (pedido médico, guia…) para a
 // tela de Envio ao Álvaro, sem re-fotografar. Os bytes vivem no LAB-HUB; o proxy
@@ -17,12 +23,6 @@ const fmtDataHora = (iso: string) =>
     hour: '2-digit',
     minute: '2-digit',
   });
-
-const normalizarBusca = (texto: string) =>
-  texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 
 // Mesmas cores dos chips do AgendamentosPage — status igual em toda parte.
 const STATUS_CHIP: Record<string, { label: string; chip: string }> = {
@@ -56,22 +56,10 @@ const TIPO_LABEL: Record<string, string> = {
   pedido_medico: 'Pedido médico',
 };
 
-// Só os campos que a listagem usa — evita depender do shape completo de AcAgendamento.
-interface AgendamentoResumo {
-  id: string;
-  paciente_nome: string;
-  data_hora: string;
-  status: AcAgendamentoStatus;
-  local_posto: string;
-}
-
-const importavel = (doc: DocumentoCheckin): boolean =>
-  isImagem(doc.mimeType) || doc.mimeType === 'application/pdf';
-
 // ─── Passo 2: documentos do agendamento selecionado ─────────────────────────────
 
 const DocumentosDoAgendamento: React.FC<{
-  agendamento: AgendamentoResumo;
+  agendamento: AgendamentoLabhubResumo;
   vagas: number;
   onImportar: (files: File[]) => void;
   onVoltar: () => void;
@@ -83,11 +71,7 @@ const DocumentosDoAgendamento: React.FC<{
 
   // Pré-seleciona os pedidos médicos — é o que o OCR precisa; o resto fica à mão.
   useEffect(() => {
-    const pedidos = documentos
-      .filter((d) => importavel(d) && d.tipo === 'pedido_medico')
-      .slice(0, vagas)
-      .map((d) => d.id);
-    setSelecionados(new Set(pedidos));
+    setSelecionados(new Set(preSelecionarPedidosMedicos(documentos, vagas)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documentos]);
 
@@ -245,36 +229,19 @@ const ApoioImportarAgendamentoModal: React.FC<{
   onImportar: (files: File[]) => void;
   onClose: () => void;
 }> = ({ vagas, onImportar, onClose }) => {
-  const [agendamentos, setAgendamentos] = useState<AgendamentoResumo[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
+  const {
+    data: agendamentos = [],
+    isLoading: loading,
+    error: erroQuery,
+  } = useAgendamentosLabhubRecentes();
+  const erro = erroQuery instanceof Error ? erroQuery.message : null;
   const [busca, setBusca] = useState('');
-  const [selecionado, setSelecionado] = useState<AgendamentoResumo | null>(null);
+  const [selecionado, setSelecionado] = useState<AgendamentoLabhubResumo | null>(null);
 
-  useEffect(() => {
-    const carregar = async () => {
-      setLoading(true);
-      setErro(null);
-      // Só agendamentos vindos do LAB-HUB podem ter documentos (labhub_id é a chave
-      // do bucket de lá); nativos do FlowLab ficariam sempre vazios.
-      const { data, error } = await supabase
-        .from('ac_agendamentos')
-        .select('id, paciente_nome, data_hora, status, local_posto')
-        .not('labhub_id', 'is', null)
-        .order('data_hora', { ascending: false })
-        .limit(50);
-      if (error) setErro(error.message);
-      else setAgendamentos((data ?? []) as AgendamentoResumo[]);
-      setLoading(false);
-    };
-    void carregar();
-  }, []);
-
-  const filtrados = useMemo(() => {
-    const q = normalizarBusca(busca.trim());
-    if (!q) return agendamentos;
-    return agendamentos.filter((a) => normalizarBusca(a.paciente_nome).includes(q));
-  }, [agendamentos, busca]);
+  const filtrados = useMemo(
+    () => filtrarAgendamentosPorNome(agendamentos, busca),
+    [agendamentos, busca],
+  );
 
   return (
     <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
