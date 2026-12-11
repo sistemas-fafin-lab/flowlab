@@ -8,14 +8,14 @@ no `MotivoDialog`, sem recarregar a página.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (na branch `refactor/plano-arquitetura`, 11/12/2026; falta ir ao ar)
 
-- [ ] **Fontes excluídas** (`guia_fontes_excluidas`):
+- [x] **Fontes excluídas** (`guia_fontes_excluidas`):
       - Hook de leitura `useFontesExcluidas` (`['guias', 'fontes-excluidas']`, colunas
         `id_fonte_pagadora, nome`, ordem `nome ASC`).
       - Mutações de salvar (upsert com `updated_at`, `updated_by`) e excluir, invalidando
         `['guias', 'fontes-excluidas']` no sucesso.
-- [ ] **Motivos sugeridos** (`guia_motivos_sugeridos`):
+- [x] **Motivos sugeridos** (`guia_motivos_sugeridos`):
       - Hook de leitura `useMotivosSugeridos` (`['guias', 'motivos-sugeridos', 'todos']` na
         configuração, colunas `id, texto, ordem, ativo`, ordem `ordem ASC`) e hook para o
         diálogo de devolução (`['guias', 'motivos-sugeridos', 'ativos']`, `.eq('ativo', true)`,
@@ -23,7 +23,7 @@ no `MotivoDialog`, sem recarregar a página.
       - Mutações de inserir (`ordem = (ultimo?.ordem ?? 0) + 10`), alternar `ativo` e
         excluir, todas invalidando o prefixo `['guias', 'motivos-sugeridos']` no sucesso
         (atualizando `ConfigGuiasModal` e `MotivoDialog` juntos).
-- [ ] **Funções puras extraídas para `src/modules/guias/` (`utils/` ou `domain/`) com teste:**
+- [x] **Funções puras extraídas para `src/modules/guias/` (`utils/` ou `domain/`) com teste:**
       - Validação/parse do formulário de fonte excluída (`id` inteiro positivo e `nome` não
         vazio).
       - Cálculo da próxima `ordem` de motivo sugerido (`proximaOrdemMotivo`).
@@ -31,14 +31,14 @@ no `MotivoDialog`, sem recarregar a página.
         `SUGESTOES_PADRAO`).
       - Formatação do resumo da importação manual e cálculo do intervalo de datas da aba
         `Importar` (hoje `hojeIso`/`diasAtras` em `ConfigGuiasModal.tsx:201–202`).
-- [ ] Nenhum componente `.tsx` em `src/modules/guias/` importa `supabase`
+- [x] Nenhum componente `.tsx` em `src/modules/guias/` importa `supabase`
       (`ConfigGuiasModal.tsx` e `MotivoDialog.tsx` limpos). Os demais hooks do módulo
       (`hooks/useGuias.ts`, `hooks/api.ts`) ficam fora desta issue (já encapsulam o acesso).
-- [ ] Conferir no dev (banco de teste): abrir a configuração pela engrenagem em
+- [x] Conferir no dev (banco de teste): abrir a configuração pela engrenagem em
       `/faturamento/recebimento-guias`, adicionar/remover uma fonte excluída, adicionar /
       desativar / excluir um motivo sugerido e abrir o diálogo de devolução de uma guia
       para ver o motivo refletido sem recarregar.
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
       completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Pesquisa (10/Dez/2026)
@@ -76,3 +76,22 @@ ainda não usa react-query em nenhum arquivo (`useGuias.ts` usa `useEffect` + ev
   (`data.length === 0`), volta silenciosamente para os 8 `SUGESTOES_PADRAO` hardcoded. Manter.
 
 ## Comments
+
+**11/Dez/2026 — feito.**
+- **Regras puras em `src/modules/guias/utils/configuracao.ts`** (`configuracao.test.ts`, 9 testes): `validarFonteExcluida`, `proximaOrdemMotivo`, `SUGESTOES_PADRAO` + `resolverSugestoesMotivo`, `periodoPadraoImportacao`, `intervaloImportacao` e `formatarResumoImportacao`.
+- **Hooks react-query em `src/modules/guias/hooks/useConfigGuias.ts`** (reexportados em `src/modules/guias/index.ts`):
+  - `chavesConfigGuias`: `['guias', 'fontes-excluidas']`, `['guias', 'motivos-sugeridos']`, `['guias', 'motivos-sugeridos', 'todos']` e `['guias', 'motivos-sugeridos', 'ativos']`.
+  - Fontes excluídas: `useFontesExcluidas`, `useSalvarFonteExcluida` (upsert com `updated_at`, `updated_by`) e `useExcluirFonteExcluida`, invalidando `['guias', 'fontes-excluidas']`.
+  - Motivos sugeridos: `useMotivosSugeridos`, `useMotivosSugeridosAtivos`, `useInserirMotivoSugerido`, `useAlterarAtivoMotivoSugerido` e `useExcluirMotivoSugerido`, com todas as mutações invalidando o prefixo `['guias', 'motivos-sugeridos']`.
+- **Componentes migrados:** `ConfigGuiasModal.tsx` e `MotivoDialog.tsx` (nenhum `.tsx` em `src/modules/guias/` importa `supabase`).
+- **Melhorias registradas (previstas na Pesquisa):**
+  - Campos de adicionar fonte excluída e novo motivo só são limpos no `onSuccess` da mutação (não perdem o texto digitado se o banco recusar, ex.: `UNIQUE(texto)`).
+  - Botões e checkboxes das abas `Fontes excluídas` e `Motivos sugeridos` ficam desabilitados enquanto uma mutação está em andamento (`isPending`).
+  - A aba `Importar período` passou a usar `America/Sao_Paulo` (`diaLab`/`intervaloDeDias`) para o período padrão e o `max`, evitando virada às 21h (UTC) e `RangeError: Invalid time value` quando uma data é limpa.
+
+**Verificação:**
+- `npx tsc --noEmit`: 0 erros novos (apenas os 25 antigos de `MindMapNodes` / `ITProjectMindMap`).
+- `npx eslint` nos arquivos tocados: 0 erros e 0 warnings.
+- `npm test`: 312 arquivos, 3758 testes passando (9 novos nesta issue).
+- `npm run build`: build limpo.
+- `npm run dev` contra o banco de teste (`eqzqkztgzcngnxmihdom`) em `/faturamento/recebimento-guias`: validação do formulário de fonte excluída, inclusão e exclusão de `99999 · FONTE TESTE ISSUE 12`, conferência do período padrão em Brasília na aba `Importar período`, e inclusão, desativação e exclusão de `Motivo teste issue 12` refletindo imediatamente no `MotivoDialog` sem recarregar a página.
