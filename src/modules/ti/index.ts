@@ -1,13 +1,22 @@
 // Módulo de TI: projetos, sprints, visões estratégicas (Mapa Mental), painel do projeto,
-// comentários e anexos de chamados.
+// chamados (Kanban, Lista, Drawer, Resolução), modelos de resposta, comentários e anexos.
 
 export type {
+  AnexoAberturaChamado,
+  ContatoSolicitanteTI,
   ITProject,
   ITProjectVision,
+  ITRequest,
+  ITRequestPriority,
+  ITRequestStatus,
+  ITRequestType,
   ITSprint,
   ITSprintStatus,
   ITTaskAttachment,
   ITTaskComment,
+  KanbanColumn,
+  ModeloParaSalvar,
+  UsuarioPerfilTI,
 } from './types';
 
 export {
@@ -35,9 +44,51 @@ export {
   caminhoAnexoNoBucket,
   caminhoDoBucketPelaUrl,
   nomeArquivoSeguro,
+  validarAnexosAbertura,
+  type ArquivoCandidatoAbertura,
 } from './domain/anexos';
 
-export { chavesTI, invalidarProjetosESprintsTI } from './hooks/chaves';
+export {
+  adicionarTagChamado,
+  aplicarNomesResponsaveis,
+  derivarUsuariosTI,
+  filtrarChamadosLista,
+  hidratarChamadoTI,
+  removerTagChamado,
+  type FiltrosListaChamados,
+  type LinhaChamadoTI,
+  type PessoaEquipeTI,
+  type UsuariosTIDerivados,
+} from './domain/chamados';
+
+export {
+  COLUNAS_KANBAN_ORDEM,
+  agruparColunasPorProjeto,
+  aplicarMovimentoCardKanban,
+  calcES,
+  camposMovimentoKanban,
+  filtrarEDistribuirKanban,
+  reordenarCardsKanban,
+  somarESColuna,
+  type FiltroTipoKanban,
+  type FiltrosKanban,
+  type GrupoColunaProjeto,
+  type ModoVisaoKanban,
+  type MovimentoCardKanban,
+} from './domain/kanban';
+
+export {
+  COOLDOWN_EMAIL_STATUS_MS,
+  montarAvisoStatusChamado,
+  podeEnviarEmailStatus,
+  type DadosAvisoStatusChamado,
+} from './domain/notificacaoStatus';
+
+export {
+  chavesTI,
+  invalidarChamadosTI,
+  invalidarProjetosESprintsTI,
+} from './hooks/chaves';
 
 export {
   useCriarProjetoTI,
@@ -71,6 +122,38 @@ export {
   useExcluirAnexoChamadoTI,
   type EntradaExcluirAnexoChamadoTI,
 } from './hooks/useAnexosChamadoTI';
+
+export {
+  useCpfJaCadastradoTI,
+  useUsuariosTI,
+} from './hooks/useUsuariosTI';
+
+export {
+  useAbrirChamadoTI,
+  useAtribuirChamadoListaTI,
+  useAtribuirChamadoTI,
+  useAtualizarCardKanbanLocalTI,
+  useAtualizarChamadoTI,
+  useChamadosKanbanTI,
+  useChamadosListaTI,
+  useCriarTarefaKanbanTI,
+  useMoverCardKanbanTI,
+  useOcultarCardKanbanTI,
+  useRegistrarEmailStatusChamadoTI,
+  useReordenarColunaKanbanTI,
+  useResolverChamadoTI,
+  type EntradaAtribuicaoSequencialTI,
+  type EntradaMoverCardKanbanTI,
+} from './hooks/useChamadosTI';
+
+export {
+  useCriarModeloRespostaTI,
+  useEditarModeloRespostaTI,
+  useExcluirModeloRespostaTI,
+  useModelosResposta,
+  useModelosRespostaTI,
+  type UseModelosResposta,
+} from './hooks/useModelosRespostaTI';
 
 export {
   criarProjetoTI,
@@ -120,3 +203,39 @@ export {
   type DadosEnviarAnexoChamadoTI,
   type DadosExcluirAnexoChamadoTI,
 } from './services/anexos';
+
+export {
+  buscarContatoSolicitanteTI,
+  listarUsuariosTI,
+  verificarCpfCadastradoTI,
+} from './services/usuarios';
+
+export {
+  abrirChamadoTI,
+  atribuirChamadoTI,
+  atualizarChamadoTI,
+  criarTarefaKanbanTI,
+  listarChamadosKanbanTI,
+  listarChamadosListaTI,
+  moverCardKanbanTI,
+  ocultarCardKanbanTI,
+  registrarEmailStatusChamadoTI,
+  resolverChamadoTI,
+  type CamposAtualizaveisChamadoTI,
+  type DadosAbrirChamadoTI,
+  type DadosAtribuirChamadoTI,
+  type DadosAtualizarChamadoTI,
+  type DadosCriarTarefaKanbanTI,
+  type DadosMoverCardKanbanTI,
+  type DadosResolverChamadoTI,
+  type ResultadoResolucaoChamadoTI,
+} from './services/chamados';
+
+export {
+  criarModeloRespostaTI,
+  editarModeloRespostaTI,
+  excluirModeloRespostaTI,
+  listarModelosRespostaTI,
+  type DadosCriarModeloRespostaTI,
+  type DadosEditarModeloRespostaTI,
+} from './services/modelosResposta';

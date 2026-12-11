@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { ArrowLeft, Check, FileText, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import Select from '../Select';
-import { useModelosResposta, type ModeloParaSalvar } from '../../hooks/useModelosResposta';
+import { useModelosResposta, type ModeloParaSalvar } from '../../modules/ti';
 import {
   CAMPOS_AUTOMATICOS,
   MODELO_NOME_MAX,

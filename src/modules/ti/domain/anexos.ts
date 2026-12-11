@@ -30,3 +30,34 @@ export function caminhoDoBucketPelaUrl(url: string): string | null {
     return bruto;
   }
 }
+
+export interface ArquivoCandidatoAbertura {
+  name: string;
+  type: string;
+  size: number;
+}
+
+const TIPOS_ANEXO_ABERTURA = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
+const TAMANHO_MAX_ANEXO_ABERTURA = 10 * 1024 * 1024;
+
+/** Valida tipo (PDF, PNG, JPEG) e tamanho (até 10MB) dos anexos da abertura do chamado. */
+export function validarAnexosAbertura<T extends ArquivoCandidatoAbertura>(
+  arquivos: readonly T[],
+): { validos: T[]; erros: string[] } {
+  const validos: T[] = [];
+  const erros: string[] = [];
+
+  for (const file of arquivos) {
+    if (!TIPOS_ANEXO_ABERTURA.includes(file.type)) {
+      erros.push('Tipo de arquivo inválido. Apenas PDF, PNG e JPEG são permitidos.');
+      continue;
+    }
+    if (file.size > TAMANHO_MAX_ANEXO_ABERTURA) {
+      erros.push(`"${file.name}" excede o limite de 10MB.`);
+      continue;
+    }
+    validos.push(file);
+  }
+
+  return { validos, erros };
+}

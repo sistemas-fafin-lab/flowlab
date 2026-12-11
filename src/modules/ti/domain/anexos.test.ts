@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { caminhoAnexoNoBucket, caminhoDoBucketPelaUrl, nomeArquivoSeguro } from './anexos';
+import {
+  caminhoAnexoNoBucket,
+  caminhoDoBucketPelaUrl,
+  nomeArquivoSeguro,
+  validarAnexosAbertura,
+} from './anexos';
 
 describe('nomeArquivoSeguro e caminhoAnexoNoBucket', () => {
   it('mantém caracteres permitidos e troca espaços, acentos e símbolos por sublinhado', () => {
@@ -30,5 +35,22 @@ describe('caminhoDoBucketPelaUrl', () => {
   it('devolve o trecho bruto se houver escape de URL malformado', () => {
     const url = 'https://proj.supabase.co/storage/v1/object/public/it-attachments/usr-1/100%_erro.txt';
     expect(caminhoDoBucketPelaUrl(url)).toBe('usr-1/100%_erro.txt');
+  });
+});
+
+describe('validarAnexosAbertura', () => {
+  it('aceita PDF, PNG e JPEG até 10MB e devolve erros claros para tipo inválido ou arquivo grande', () => {
+    const pdfOk = { name: 'doc.pdf', type: 'application/pdf', size: 1024 };
+    const pngOk = { name: 'print.png', type: 'image/png', size: 10 * 1024 * 1024 };
+    const tipoRuim = { name: 'planilha.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 500 };
+    const grande = { name: 'foto-enorme.jpg', type: 'image/jpeg', size: 10 * 1024 * 1024 + 1 };
+
+    const { validos, erros } = validarAnexosAbertura([pdfOk, tipoRuim, grande, pngOk]);
+
+    expect(validos).toEqual([pdfOk, pngOk]);
+    expect(erros).toEqual([
+      'Tipo de arquivo inválido. Apenas PDF, PNG e JPEG são permitidos.',
+      '"foto-enorme.jpg" excede o limite de 10MB.',
+    ]);
   });
 });

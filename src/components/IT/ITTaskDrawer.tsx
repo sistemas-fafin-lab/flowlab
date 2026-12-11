@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -33,22 +32,31 @@ import {
   FolderOpen,
   Zap,
 } from 'lucide-react';
-import type { ITRequest, KanbanColumn } from './ITKanbanBoard';
-import { calcES } from './ITKanbanBoard';
 import {
-  chavesTI,
+  adicionarTagChamado,
+  buscarContatoSolicitanteTI,
+  calcES,
+  montarAvisoStatusChamado,
   ordenarProjetosPorNome,
+  removerTagChamado,
   sprintsDoProjeto,
   textoAvisoComentario,
   useAnexosChamadoTI,
+  useAtualizarChamadoTI,
   useComentariosChamadoTI,
   useEnviarAnexoChamadoTI,
   useEnviarComentarioChamadoTI,
   useExcluirAnexoChamadoTI,
   useProjetosTI,
+  useRegistrarEmailStatusChamadoTI,
   useSprintsTI,
+  useUsuariosTI,
+  type CamposAtualizaveisChamadoTI,
+  type ITRequest,
+  type ITRequestStatus,
   type ITTaskAttachment,
   type ITTaskComment,
+  type KanbanColumn,
 } from '../../modules/ti';
 import SLABadge from './SLABadge';
 import ITResolucaoModal, { type ResultadoResolucao } from './ITResolucaoModal';
@@ -56,7 +64,6 @@ import { AnexosPendentes, BotaoAnexar, ListaAnexos } from './ITAnexos';
 import { IT_NEW_REPLY_TITLE, IT_REQUESTS_PATH, itRequestUrl } from '../../utils/itRequestLink';
 import { juntarAnexos, nomearCapturasColadas } from '../../utils/itAnexos';
 import { exigeResolucao } from '../../utils/itResolucao';
-import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
 import { hasPermission } from '../../utils/permissions';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
@@ -65,11 +72,6 @@ import OrigemChamadoBadge from './OrigemChamadoBadge';
 // ═══════════════════════════════════════════════════════════════════════════════
 // LOCAL TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
-
-interface UserOption {
-  id: string;
-  name: string;
-}
 
 const EMPTY_COMMENTS: ITTaskComment[] = [];
 const EMPTY_ATTACHMENTS: ITTaskAttachment[] = [];
@@ -90,9 +92,6 @@ const PRIORITY_OPTIONS = [
   { value: 'high',     label: 'Alta',    dot: 'bg-orange-500', text: 'text-orange-700 dark:text-orange-300' },
   { value: 'critical', label: 'Crítica', dot: 'bg-red-500',   text: 'text-red-700 dark:text-red-300' },
 ] as const;
-
-// Cooldown anti-spam: no máximo 1 email de mudança de status a cada 5 min por chamado.
-const STATUS_EMAIL_COOLDOWN_MS = 5 * 60 * 1000;
 
 const STATUS_OPTIONS: { value: string; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
   { value: 'pending',     label: 'Pendente',     icon: Clock,        color: 'text-amber-600 dark:text-amber-400' },
@@ -362,14 +361,16 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   const userPermissions = userProfile?.permissions ?? [];
   const isITManager = userProfile?.roleName === 'Desenvolvedor' || hasPermission(userPermissions, 'canManageIT');
   const { sendNotification } = useNotificationCenter();
-  const queryClient = useQueryClient();
 
   // ─── Queries & Mutations ───────────────────────────────────────────────────
   const { data: comments = EMPTY_COMMENTS } = useComentariosChamadoTI(task.id);
   const { data: attachments = EMPTY_ATTACHMENTS } = useAnexosChamadoTI(task.id);
+  const { equipeTITodos: users } = useUsuariosTI();
   const enviarComentario = useEnviarComentarioChamadoTI();
   const enviarAnexo = useEnviarAnexoChamadoTI();
   const excluirAnexo = useExcluirAnexoChamadoTI();
+  const atualizarChamado = useAtualizarChamadoTI();
+  const registrarEmailStatus = useRegistrarEmailStatusChamadoTI();
   const isSubmittingComment = enviarComentario.isPending;
   const isUploading = enviarAnexo.isPending;
 
@@ -379,7 +380,6 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   const [commentError, setCommentError] = useState<string | null>(null);
   // Chamado indo para "Resolvido" pede o texto de resolução (ITResolucaoModal)
   const [isResolving, setIsResolving] = useState(false);
-  const [users, setUsers] = useState<UserOption[]>([]);
   const { data: projetosBrutos = [] } = useProjetosTI();
   const { data: sprintsBrutas = [] } = useSprintsTI();
   const projects = useMemo(() => ordenarProjetosPorNome(projetosBrutos), [projetosBrutos]);
@@ -424,81 +424,62 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     document.addEventListener('mouseup', onUp);
   }, [drawerWidth]);
 
-  // ─── Fetch users (for assigned_to select) ─────────────────────────────────
-  const fetchUsers = useCallback(async () => {
-    const { data } = await supabase
-      .from('user_profiles')
-      .select('id, name')
-      .eq('department', 'TI')
-      .order('name');
-    setUsers(data || []);
-  }, []);
-
-  useEffect(() => {
-    fetchUsers();
-  }, [fetchUsers]);
-
   useEffect(() => {
     commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [comments]);
 
   // ─── Save a single field to DB + propagate to kanban ──────────────────────
-  const saveField = useCallback(async (field: string, value: unknown) => {
+  const saveField = useCallback(async <K extends keyof CamposAtualizaveisChamadoTI>(
+    field: K,
+    value: CamposAtualizaveisChamadoTI[K],
+  ) => {
     const prevStatus = task.status;
     onUpdate({ id: task.id, [field]: value } as Partial<ITRequest> & { id: string });
-    await supabase.from('it_requests').update({ [field]: value }).eq('id', task.id);
+    try {
+      await atualizarChamado.mutateAsync({ id: task.id, campos: { [field]: value } });
+    } catch (err) {
+      console.error('Erro ao atualizar campo do chamado:', err);
+    }
 
     // Notifica o solicitante a cada mudança do campo status (email com cooldown + in-app)
     if (field === 'status' && value !== prevStatus) {
       try {
-        const statusLabel = STATUS_OPTIONS.find((o) => o.value === value)?.label ?? String(value);
-        const { data: requesterData } = await supabase
-          .from('user_profiles')
-          .select('email, name')
-          .eq('id', task.requested_by)
-          .single();
-
-        const lastEmailAt = task.last_status_email_at ? new Date(task.last_status_email_at).getTime() : 0;
-        const withinCooldown = Date.now() - lastEmailAt < STATUS_EMAIL_COOLDOWN_MS;
-        // Email só é enviado quando o chamado é marcado como resolvido
-        const sendEmail = value === 'resolved' && !!requesterData?.email && !withinCooldown;
-
-        await sendNotification({
-          userId: task.requested_by,
-          title: value === 'resolved' ? 'Chamado de TI resolvido' : 'Status do chamado atualizado',
-          content: value === 'resolved'
-            ? `O chamado ${task.codigo} foi concluído e marcado como resolvido.`
-            : `O status do chamado ${task.codigo} mudou para ${statusLabel}.`,
-          module: 'IT',
-          type: value === 'resolved' ? 'success' : value === 'cancelled' ? 'warning' : 'info',
-          link: IT_REQUESTS_PATH,
-          sendEmail,
-          emailData: sendEmail
-            ? {
-                to: requesterData.email,
-                templateSlug: 'it_ticket_resolved',
-                variables: {
-                  user_name: requesterData.name || task.requester_name || 'Usuário',
-                  ticket_code: task.codigo,
-                  ticket_title: task.title,
-                  status_label: statusLabel,
-                  action_url: itRequestUrl(task.id),
-                },
-              }
-            : undefined,
+        const requesterData = await buscarContatoSolicitanteTI(task.requested_by);
+        const aviso = montarAvisoStatusChamado({
+          chamadoId: task.id,
+          codigo: task.codigo,
+          titulo: task.title,
+          solicitanteId: task.requested_by,
+          solicitanteNome: requesterData?.name || task.requester_name,
+          solicitanteEmail: requesterData?.email,
+          novoStatus: value as ITRequestStatus,
+          lastStatusEmailAt: task.last_status_email_at,
         });
 
+        await sendNotification(aviso);
+
         // Registra o envio para o cooldown (otimista — evita reenvio em rajada)
-        if (sendEmail) {
-          const now = new Date().toISOString();
+        if (aviso.sendEmail) {
+          const now = await registrarEmailStatus.mutateAsync(task.id);
           onUpdate({ id: task.id, last_status_email_at: now });
-          await supabase.from('it_requests').update({ last_status_email_at: now }).eq('id', task.id);
         }
       } catch (err) {
         console.error('Erro ao notificar solicitante sobre mudança de status:', err);
       }
     }
-  }, [task.id, task.status, task.requested_by, task.codigo, task.title, task.requester_name, task.last_status_email_at, onUpdate, sendNotification]);
+  }, [
+    task.id,
+    task.status,
+    task.requested_by,
+    task.codigo,
+    task.title,
+    task.requester_name,
+    task.last_status_email_at,
+    onUpdate,
+    sendNotification,
+    atualizarChamado,
+    registrarEmailStatus,
+  ]);
 
   // ─── Status: "Resolvido" num chamado passa pelo modal de resolução ─────────
   const handleStatusSelect = (value: string) => {
@@ -506,7 +487,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
       setIsResolving(true);
       return;
     }
-    saveField('status', value);
+    saveField('status', value as ITRequestStatus);
   };
 
   const handleResolved = (resultado: ResultadoResolucao) => {
@@ -518,7 +499,6 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
       ...(resultado.last_status_email_at ? { last_status_email_at: resultado.last_status_email_at } : {}),
     });
     setIsResolving(false);
-    void queryClient.invalidateQueries({ queryKey: chavesTI.comentariosChamado(task.id) });
   };
 
   // ─── Anexos do comentário ──────────────────────────────────────────────────
@@ -554,11 +534,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     // Notifica o solicitante caso não seja ele próprio a enviar a mensagem (melhor esforço)
     if (task.requested_by !== userId) {
       try {
-        const { data: requesterData } = await supabase
-          .from('user_profiles')
-          .select('email, name')
-          .eq('id', task.requested_by)
-          .single();
+        const requesterData = await buscarContatoSolicitanteTI(task.requested_by);
 
         await sendNotification({
           userId: task.requested_by,
@@ -645,19 +621,16 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
 
   // ─── Tag handlers ──────────────────────────────────────────────────────────
   const handleAddTag = async () => {
-    const tag = newTagInput.trim().toLowerCase();
-    if (!tag || !isITManager) return;
-    
-    const currentTags = task.tags || [];
-    if (currentTags.includes(tag)) {
-      setNewTagInput('');
+    if (!isITManager) return;
+    const updatedTags = adicionarTagChamado(task.tags, newTagInput);
+    if (!updatedTags) {
+      if (newTagInput.trim()) setNewTagInput('');
       return;
     }
 
-    const updatedTags = [...currentTags, tag];
     setIsAddingTag(true);
     try {
-      await supabase.from('it_requests').update({ tags: updatedTags }).eq('id', task.id);
+      await atualizarChamado.mutateAsync({ id: task.id, campos: { tags: updatedTags } });
       onUpdate({ id: task.id, tags: updatedTags });
       setNewTagInput('');
     } catch (err) {
@@ -669,12 +642,11 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
 
   const handleRemoveTag = async (tagToRemove: string) => {
     if (!isITManager) return;
-    
-    const currentTags = task.tags || [];
-    const updatedTags = currentTags.filter(t => t !== tagToRemove);
-    
+
+    const updatedTags = removerTagChamado(task.tags, tagToRemove);
+
     try {
-      await supabase.from('it_requests').update({ tags: updatedTags }).eq('id', task.id);
+      await atualizarChamado.mutateAsync({ id: task.id, campos: { tags: updatedTags } });
       onUpdate({ id: task.id, tags: updatedTags });
     } catch (err) {
       console.error('Erro ao remover tag:', err);
@@ -688,14 +660,22 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     if (current.includes(newUserId)) return;
     const updated = [...current, newUserId];
     onUpdate({ id: task.id, assigned_to: updated });
-    await supabase.from('it_requests').update({ assigned_to: updated }).eq('id', task.id);
+    try {
+      await atualizarChamado.mutateAsync({ id: task.id, campos: { assigned_to: updated } });
+    } catch (err) {
+      console.error('Erro ao adicionar responsável:', err);
+    }
   };
 
   const handleRemoveAssignee = async (removeUserId: string) => {
     if (!isITManager) return;
     const updated = (task.assigned_to || []).filter((id) => id !== removeUserId);
     onUpdate({ id: task.id, assigned_to: updated });
-    await supabase.from('it_requests').update({ assigned_to: updated }).eq('id', task.id);
+    try {
+      await atualizarChamado.mutateAsync({ id: task.id, campos: { assigned_to: updated } });
+    } catch (err) {
+      console.error('Erro ao remover responsável:', err);
+    }
   };
 
   const handleTagInputKeyDown = (e: React.KeyboardEvent) => {
@@ -1183,7 +1163,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                     <CustomDropdown
                       value={task.priority}
                       options={PRIORITY_OPTIONS.map(p => ({ value: p.value, label: p.label, dot: p.dot, color: p.text }))}
-                      onChange={(v) => saveField('priority', v)}
+                      onChange={(v) => saveField('priority', v as ITRequest['priority'])}
                       renderTrigger={(selected) => {
                         if (!selected) return <span className="text-gray-400">Selecionar...</span>;
                         return (
@@ -1320,7 +1300,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                   <div className="space-y-2">
                     {/* Current Tags */}
                     <div className="flex flex-wrap gap-1.5">
-                      {(task.tags || []).map((tag, idx) => (
+                      {(task.tags || []).map((tag) => (
                         <motion.span
                           key={tag}
                           initial={{ opacity: 0, scale: 0.9 }}

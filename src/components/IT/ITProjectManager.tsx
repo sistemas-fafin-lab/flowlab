@@ -73,10 +73,9 @@ const emptySprintForm  = (): SprintFormData  => ({ name: '', goal: '', start_dat
 interface ITProjectManagerProps {
   userId: string;
   onClose: () => void;
-  onDataChanged: () => void;
 }
 
-const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, onDataChanged }) => {
+const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose }) => {
   const {
     data: projetosBrutos = [],
     isLoading: loadingProjetos,
@@ -175,7 +174,6 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
       }
       setShowProjectForm(false);
       setEditingProject(null);
-      onDataChanged();
     } catch (err: unknown) {
       setError('Erro ao salvar projeto.');
       console.error('[ITProjectManager] saveProject error:', err);
@@ -189,7 +187,6 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
       await excluirProjeto.mutateAsync(deleteProjectId);
       setDeleteProjectId(null);
       if (editingProject?.id === deleteProjectId) cancelProjectForm();
-      onDataChanged();
     } catch (err: unknown) {
       setError('Erro ao excluir projeto.');
       console.error('[ITProjectManager] deleteProject error:', err);
@@ -245,7 +242,6 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
       }
 
       cancelSprintForm(projectId);
-      onDataChanged();
     } catch (err: unknown) {
       const code = (err as { code?: string } | null)?.code;
       if (code === '23505') {
@@ -263,7 +259,6 @@ const ITProjectManager: React.FC<ITProjectManagerProps> = ({ userId, onClose, on
     try {
       await excluirSprint.mutateAsync(deleteSprintId);
       setDeleteSprintId(null);
-      onDataChanged();
     } catch (err: unknown) {
       setError('Erro ao excluir sprint.');
       console.error('[ITProjectManager] deleteSprint error:', err);

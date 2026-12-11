@@ -10,14 +10,16 @@ import {
   Check,
   Trash2,
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import Select from '../Select';
 import {
   ordenarProjetosPorNome,
   sprintsDoProjeto,
+  useAtualizarChamadoTI,
   useCriarProjetoTI,
+  useOcultarCardKanbanTI,
   useProjetosTI,
   useSprintsTI,
+  type KanbanColumn,
 } from '../../modules/ti';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -92,6 +94,8 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
   const [cardColumn, setCardColumn] = useState(request.kanban_status ?? 'backlog');
 
   const criarProjeto = useCriarProjetoTI();
+  const atualizarChamado = useAtualizarChamadoTI();
+  const ocultarCard = useOcultarCardKanbanTI();
   const { data: projetosBrutos = [], isLoading: loadingProjects } = useProjetosTI({
     enabled: view === 'add-card',
   });
@@ -126,16 +130,14 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
       });
 
       if (addToKanban) {
-        const { error: reqErr } = await supabase
-          .from('it_requests')
-          .update({
+        await atualizarChamado.mutateAsync({
+          id: request.id,
+          campos: {
             project_id: project.id,
             kanban_hidden: false,
-            kanban_status: createColumn,
-          })
-          .eq('id', request.id);
-
-        if (reqErr) throw reqErr;
+            kanban_status: createColumn as KanbanColumn,
+          },
+        });
       }
 
       onSuccess();
@@ -149,17 +151,15 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
     setSaving(true);
     setError(null);
     try {
-      const { error: reqErr } = await supabase
-        .from('it_requests')
-        .update({
+      await atualizarChamado.mutateAsync({
+        id: request.id,
+        campos: {
           project_id: selectedProjectId || null,
           sprint_id: selectedSprintId || null,
           kanban_hidden: false,
-          kanban_status: cardColumn,
-        })
-        .eq('id', request.id);
-
-      if (reqErr) throw reqErr;
+          kanban_status: cardColumn as KanbanColumn,
+        },
+      });
 
       onSuccess();
     } catch {
@@ -172,12 +172,7 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
     setSaving(true);
     setError(null);
     try {
-      const { error: reqErr } = await supabase
-        .from('it_requests')
-        .update({ kanban_hidden: true })
-        .eq('id', request.id);
-
-      if (reqErr) throw reqErr;
+      await ocultarCard.mutateAsync(request.id);
 
       onSuccess();
     } catch {

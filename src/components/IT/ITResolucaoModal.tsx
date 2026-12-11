@@ -2,16 +2,18 @@ import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle2, Loader2, Sparkles, Undo2, X } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import { chamarEva } from '../../modules/eva/services/agenteApi';
-import { descartarAnexosIT, enviarAnexosIT } from '../../lib/itStorage';
+import {
+  buscarContatoSolicitanteTI,
+  montarAvisoStatusChamado,
+  useRegistrarEmailStatusChamadoTI,
+  useResolverChamadoTI,
+} from '../../modules/ti';
 import { useAuth } from '../../hooks/useAuth';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
-import { IT_REQUESTS_PATH, itRequestUrl } from '../../utils/itRequestLink';
 import { juntarAnexos, nomearCapturasColadas } from '../../utils/itAnexos';
 import {
   RESOLUCAO_MAX_CARACTERES,
-  blocoResolucaoEmail,
   validarResolucao,
 } from '../../utils/itResolucao';
 import { juntarNoTexto } from '../../utils/itModelosResposta';
@@ -21,9 +23,6 @@ import ModelosResposta from './ModelosResposta';
 // Modal "Resolver chamado": o único caminho das telas para levar um chamado a
 // "Resolvido" (tela de Solicitações, drawer e Kanban). Pede o texto de resolução,
 // aceita anexos, grava tudo pela RPC it_resolver_chamado e avisa o solicitante.
-
-// Cooldown anti-spam: no máximo 1 email de mudança de status a cada 5 min por chamado.
-const STATUS_EMAIL_COOLDOWN_MS = 5 * 60 * 1000;
 
 export interface ChamadoParaResolver {
   id: string;
@@ -80,6 +79,8 @@ const ConteudoResolucao: React.FC<Omit<ITResolucaoModalProps, 'chamado'> & { cha
   const { userProfile } = useAuth();
   const userId = userProfile?.id ?? '';
   const { sendNotification } = useNotificationCenter();
+  const resolverChamado = useResolverChamadoTI();
+  const registrarEmailStatus = useRegistrarEmailStatusChamadoTI();
   const [texto, setTexto] = useState('');
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [erro, setErro] = useState<string | null>(null);
@@ -121,45 +122,25 @@ const ConteudoResolucao: React.FC<Omit<ITResolucaoModalProps, 'chamado'> & { cha
   };
 
   const notificarSolicitante = async (resolucao: string, qtdAnexos: number): Promise<string | null> => {
-    const { data: solicitante } = await supabase
-      .from('user_profiles')
-      .select('email, name')
-      .eq('id', chamado.requested_by)
-      .single();
-
-    const ultimoEmail = chamado.last_status_email_at ? new Date(chamado.last_status_email_at).getTime() : 0;
-    const enviarEmail = !!solicitante?.email && Date.now() - ultimoEmail >= STATUS_EMAIL_COOLDOWN_MS;
-    const trecho = resolucao.length > 140 ? `${resolucao.slice(0, 140).trimEnd()}…` : resolucao;
-
-    await sendNotification({
-      userId: chamado.requested_by,
-      title: 'Chamado de TI resolvido',
-      content: `O chamado ${chamado.codigo} foi resolvido: ${trecho}`,
-      module: 'IT',
-      type: 'success',
-      link: IT_REQUESTS_PATH,
-      sendEmail: enviarEmail,
-      emailData: enviarEmail
-        ? {
-            to: solicitante!.email,
-            templateSlug: 'it_ticket_resolved',
-            variables: {
-              user_name: solicitante!.name || chamado.requester_name || 'Usuário',
-              ticket_code: chamado.codigo,
-              ticket_title: chamado.title,
-              status_label: 'Resolvido',
-              action_url: itRequestUrl(chamado.id),
-              resolution_block: blocoResolucaoEmail(resolucao, qtdAnexos),
-            },
-          }
-        : undefined,
+    const solicitante = await buscarContatoSolicitanteTI(chamado.requested_by);
+    const aviso = montarAvisoStatusChamado({
+      chamadoId: chamado.id,
+      codigo: chamado.codigo,
+      titulo: chamado.title,
+      solicitanteId: chamado.requested_by,
+      solicitanteNome: solicitante?.name || chamado.requester_name,
+      solicitanteEmail: solicitante?.email,
+      novoStatus: 'resolved',
+      lastStatusEmailAt: chamado.last_status_email_at,
+      resolucao,
+      qtdAnexosResolucao: qtdAnexos,
     });
 
-    if (!enviarEmail) return null;
+    await sendNotification(aviso);
+
+    if (!aviso.sendEmail) return null;
     // Registra o envio para o cooldown (otimista — evita reenvio em rajada)
-    const agora = new Date().toISOString();
-    await supabase.from('it_requests').update({ last_status_email_at: agora }).eq('id', chamado.id);
-    return agora;
+    return registrarEmailStatus.mutateAsync(chamado.id);
   };
 
   const resolver = async () => {
@@ -168,35 +149,27 @@ const ConteudoResolucao: React.FC<Omit<ITResolucaoModalProps, 'chamado'> & { cha
     setSalvando(true);
     setErro(null);
     const resolucao = texto.trim();
-    let anexos: Awaited<ReturnType<typeof enviarAnexosIT>> = [];
     try {
-      anexos = await enviarAnexosIT(arquivos, userId, chamado.id);
-      const { data, error } = await supabase.rpc('it_resolver_chamado', {
-        p_id: chamado.id,
-        p_resolucao: resolucao,
-        p_anexos: anexos,
-        p_concluir_card: concluirCard,
+      const { resultado, qtdAnexos } = await resolverChamado.mutateAsync({
+        chamadoId: chamado.id,
+        userId,
+        resolucao,
+        arquivos,
+        concluirCard,
       });
-      if (error) throw new Error(error.message);
-      const linha = (Array.isArray(data) ? data[0] : data) as Partial<ResultadoResolucao> | null;
 
       let ultimoEmail: string | null = null;
       try {
-        ultimoEmail = await notificarSolicitante(resolucao, anexos.length);
+        ultimoEmail = await notificarSolicitante(resolucao, qtdAnexos);
       } catch (notifyErr) {
         console.error('Erro ao notificar solicitante sobre a resolução:', notifyErr);
       }
 
       onResolvido({
-        status: 'resolved',
-        kanban_status: linha?.kanban_status ?? (concluirCard ? 'done' : ''),
-        resolution: linha?.resolution ?? resolucao,
-        resolved_at: linha?.resolved_at ?? new Date().toISOString(),
-        resolved_by: linha?.resolved_by ?? userId,
+        ...resultado,
         ...(ultimoEmail ? { last_status_email_at: ultimoEmail } : {}),
       });
     } catch (e) {
-      await descartarAnexosIT(anexos);
       setErro(e instanceof Error ? e.message : 'Não foi possível resolver o chamado. Tente de novo.');
       setSalvando(false);
     }

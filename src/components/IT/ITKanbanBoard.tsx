@@ -27,7 +27,6 @@ import {
   Lightbulb,
   UserPlus,
   MoreVertical,
-  GripVertical,
   FolderOpen,
   Layers,
   Zap,
@@ -38,8 +37,6 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useAuth } from '../../hooks/useAuth';
 import { useNotification } from '../../hooks/useNotification';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
-import { supabase } from '../../lib/supabase';
-import { IT_REQUESTS_PATH, itRequestUrl } from '../../utils/itRequestLink';
 import Notification from '../Notification';
 import ITTaskDrawer from './ITTaskDrawer';
 import ITProjectManager from './ITProjectManager';
@@ -47,58 +44,37 @@ import ITResolucaoModal, { type ResultadoResolucao } from './ITResolucaoModal';
 import { exigeResolucao } from '../../utils/itResolucao';
 import { KanbanBoard, type KanbanBoardColumnConfig } from '../shared/KanbanBoard';
 import {
+  agruparColunasPorProjeto,
+  calcES,
+  filtrarEDistribuirKanban,
+  montarAvisoStatusChamado,
   ordenarProjetosPorCriacao,
   ordenarSprintsPorCriacao,
+  somarESColuna,
+  useAtualizarCardKanbanLocalTI,
+  useChamadosKanbanTI,
+  useCriarTarefaKanbanTI,
+  useMoverCardKanbanTI,
+  useOcultarCardKanbanTI,
   useProjetosTI,
+  useRegistrarEmailStatusChamadoTI,
+  useReordenarColunaKanbanTI,
   useSprintsTI,
-  type ITProject,
+  type FiltroTipoKanban,
+  type ITRequest,
+  type KanbanColumn,
+  type ModoVisaoKanban,
 } from '../../modules/ti';
+
+// Re-exportados para consumidores legados (EVA).
+export type { ITRequest, KanbanColumn };
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export interface ITRequest {
-  id: string;
-  codigo: string;
-  title: string;
-  description: string | null;
-  request_type: 'suporte' | 'desenvolvimento' | 'consultoria' | 'novo_colaborador';
-  priority: 'low' | 'medium' | 'high' | 'critical';
-  status: 'pending' | 'in_progress' | 'resolved' | 'cancelled';
-  kanban_status: KanbanColumn;
-  requested_by: string;
-  assigned_to: string[];
-  created_at: string;
-  updated_at: string;
-  last_status_email_at?: string | null;
-  // Resolução obrigatória dos chamados (20261023120000_it_chamados_resolucao_anexos)
-  resolution?: string | null;
-  resolved_at?: string | null;
-  // ITSM upgrade fields
-  is_internal?: boolean;
-  /** null = aberto pela tela; 'lab-brain' = aberto pela integração do LAB-BRAIN. */
-  origem?: string | null;
-  estimated_hours?: number | null;
-  function_quantity?: number | null;
-  due_date?: string | null;
-  tags?: string[];
-  // Project / Sprint
-  project_id?: string | null;
-  sprint_id?: string | null;
-  // Joined
-  requester_name?: string;
-  requester_email?: string;
-  assignee_names?: string[];
-  project_name?: string;
-  project_color?: string;
-  sprint_name?: string;
-}
-
-export type KanbanColumn = 'backlog' | 'todo' | 'in_progress' | 'review' | 'done';
-
-type FilterType = 'all' | 'suporte' | 'desenvolvimento' | 'consultoria' | 'novo_colaborador';
-type ViewMode = 'all' | 'by_project' | 'by_sprint';
+type FilterType = FiltroTipoKanban;
+type ViewMode = ModoVisaoKanban;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONSTANTS
@@ -126,19 +102,7 @@ const TYPE_CONFIG: Record<string, { label: string; icon: React.ComponentType<{ c
   novo_colaborador: { label: 'Novo colab.', icon: UserPlus, color: 'text-sky-500 dark:text-sky-400',   bg: 'bg-sky-100 dark:bg-sky-900/30' },
 };
 
-const PRIORITY_MULTIPLIER: Record<string, number> = {
-  low: 1.0, medium: 1.5, high: 2.0, critical: 2.6,
-};
-
-export function calcES(q: number | null | undefined, priority: string): number | null {
-  if (q == null) return null;
-  const p = PRIORITY_MULTIPLIER[priority] ?? 1.0;
-  return Math.min(13, Math.round(q * p));
-}
-
 // Nenhum helper de estilo necessário — a casca física usa provided.draggableProps.style diretamente.
-
-const STATUS_EMAIL_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutos
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONTEXT MENU TYPE
@@ -166,13 +130,12 @@ const DraggableCard: React.FC<{
   // call event.preventDefault() — so dragHandleProps on the whole card is safe
   // and buttons inside it work normally.
 
-  const handleClick = (e: React.MouseEvent) => {
+  const handleClick = () => {
     onCardClick(item);
   };
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    console.log('[ITKanbanBoard/DraggableCard] Delete button clicked for task:', item.id, item.title);
     onDeleteClick(item);
   };
 
@@ -413,15 +376,28 @@ const ITKanbanBoard: React.FC = () => {
   const isITManager = (userProfile?.permissions ?? []).includes('canManageIT');
   const { notification, showError, showSuccess, hideNotification } = useNotification();
   const { sendNotification } = useNotificationCenter(userId);
-  const [requests, setRequests] = useState<ITRequest[]>([]);
-  const [loading, setLoading] = useState(true);
+
+  // ─── Queries & Mutations ───────────────────────────────────────────────────
+  const {
+    data: requests,
+    isLoading: loading,
+    isError: erroKanban,
+    refetch: refetchChamados,
+    equipeTITodos: allUsers,
+  } = useChamadosKanbanTI();
+  const criarTarefa = useCriarTarefaKanbanTI();
+  const moverCard = useMoverCardKanbanTI();
+  const reordenarColuna = useReordenarColunaKanbanTI();
+  const atualizarCardLocal = useAtualizarCardKanbanLocalTI();
+  const ocultarCard = useOcultarCardKanbanTI();
+  const registrarEmailStatus = useRegistrarEmailStatusChamadoTI();
+
   const [selectedTask, setSelectedTask] = useState<ITRequest | null>(null);
 
   // ─── Filter states ─────────────────────────────────────────────────────────
   const [filterType, setFilterType] = useState<FilterType>('all');
   const [filterUserId, setFilterUserId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [allUsers, setAllUsers] = useState<{ id: string; name: string }[]>([]);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const userDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -442,11 +418,11 @@ const ITKanbanBoard: React.FC = () => {
   // ─── Inline Add states ─────────────────────────────────────────────────────
   const [inlineAddColumn, setInlineAddColumn] = useState<KanbanColumn | null>(null);
   const [inlineAddText, setInlineAddText] = useState('');
-  const [isAddingTask, setIsAddingTask] = useState(false);
+  const isAddingTask = criarTarefa.isPending;
 
   // ─── Context Menu state ────────────────────────────────────────────────────
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
-  const [isDeletingTask, setIsDeletingTask] = useState(false);
+  const isDeletingTask = ocultarCard.isPending;
   const contextMenuRef = useRef<HTMLDivElement>(null);
 
   // ─── Delete confirmation state ─────────────────────────────────────────────
@@ -454,15 +430,16 @@ const ITKanbanBoard: React.FC = () => {
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [draggingOverColumn, setDraggingOverColumn] = useState<KanbanColumn | null>(null);
 
-  // Race-condition guard: IDs being deleted right now (optimistic + fetch filter)
-  const deletingIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (erroKanban) showError('Erro ao carregar o quadro Kanban.');
+  }, [erroKanban, showError]);
 
   const handleCardClick = (item: ITRequest) => setSelectedTask(item);
 
-  const handleTaskUpdate = (updated: Partial<ITRequest> & { id: string }) => {
-    setRequests((prev) => prev.map((r) => r.id === updated.id ? { ...r, ...updated } : r));
-    setSelectedTask((prev) => prev && prev.id === updated.id ? { ...prev, ...updated } : prev);
-  };
+  const handleTaskUpdate = useCallback((updated: Partial<ITRequest> & { id: string }) => {
+    atualizarCardLocal(updated);
+    setSelectedTask((prev) => (prev && prev.id === updated.id ? { ...prev, ...updated } : prev));
+  }, [atualizarCardLocal]);
 
   // ─── Chamado levado a "Concluído" ─────────────────────────────────────────
   // Concluir um chamado (não tarefa interna) resolve o chamado, e isso pede o texto
@@ -484,70 +461,28 @@ const ITKanbanBoard: React.FC = () => {
     setResolvingTask(null);
   };
 
-  // ─── Fetch ──────────────────────────────────────────────────────────────────
-  const fetchRequests = useCallback(async () => {
+  /** Avisa o solicitante (sino + e-mail com cooldown de 5 min) quando concluído sem passar pelo modal. */
+  const notificarConclusaoKanban = useCallback(async (task: ITRequest, contextoErro: string) => {
+    if (!task.requested_by || task.status === 'resolved') return;
+    const aviso = montarAvisoStatusChamado({
+      chamadoId: task.id,
+      codigo: task.codigo,
+      titulo: task.title,
+      solicitanteId: task.requested_by,
+      solicitanteNome: task.requester_name,
+      solicitanteEmail: task.requester_email,
+      novoStatus: 'resolved',
+      lastStatusEmailAt: task.last_status_email_at,
+    });
     try {
-      // Fetch users map for assignee name resolution (assigned_to is now UUID[])
-      const [requestsResult, usersResult] = await Promise.all([
-        supabase
-          .from('it_requests')
-          .select('*, requester:user_profiles!requested_by(name, email), project:it_projects!project_id(id,name,color), sprint:it_sprints!sprint_id(id,name,status)')
-          .eq('kanban_hidden', false)
-          .order('updated_at', { ascending: false }),
-        supabase.from('user_profiles').select('id, name, department'),
-      ]);
-
-      let { data, error } = requestsResult;
-      const usersRaw = (usersResult.data || []) as { id: string; name: string; department?: string | null }[];
-      // Map completo (todos os usuários) para resolver nomes de solicitantes/responsáveis
-      const usersMap = Object.fromEntries(usersRaw.map((u) => [u.id, u.name]));
-      // Dropdown de filtro: apenas pessoas do departamento de TI
-      const itUsers = usersRaw
-        .filter((u) => u.department === 'TI')
-        .map((u) => ({ id: u.id, name: u.name }));
-      setAllUsers(itUsers.sort((a, b) => a.name.localeCompare(b.name)));
-
-      if (error && (error as any).code === '42703') {
-        // Column does not exist yet — fallback query without kanban_hidden
-        const fallback = await supabase
-          .from('it_requests')
-          .select('*, requester:user_profiles!requested_by(name, email)')
-          .neq('status', 'cancelled')
-          .order('updated_at', { ascending: false });
-        data = fallback.data;
-        error = fallback.error;
+      await sendNotification(aviso);
+      if (aviso.sendEmail) {
+        await registrarEmailStatus.mutateAsync(task.id);
       }
-
-      if (error) throw error;
-
-      const rawData = (data || []).map((r: any) => ({
-        ...r,
-        requester_name: r.requester?.name,
-        requester_email: r.requester?.email,
-        assignee_names: (r.assigned_to || []).map((id: string) => usersMap[id]).filter(Boolean),
-        project_name:   r.project?.name  ?? null,
-        project_color:  r.project?.color ?? null,
-        sprint_name:    r.sprint?.name   ?? null,
-      }));
-
-      // Race-condition filter: ignore cards that are being deleted right now
-      const filteredData = rawData.filter((r) => !deletingIdsRef.current.has(r.id));
-      if (deletingIdsRef.current.size > 0) {
-        console.log('[ITKanbanBoard/fetchRequests] Race-condition guard active. Filtering out pending-delete IDs:', Array.from(deletingIdsRef.current), 'Removed from fetch:', rawData.length - filteredData.length);
-      }
-
-      setRequests(filteredData);
-    } catch (err) {
-      console.error('Erro ao buscar chamados para Kanban:', err);
-      showError('Erro ao carregar o quadro Kanban.');
-    } finally {
-      setLoading(false);
+    } catch (notifyErr) {
+      console.error(contextoErro, notifyErr);
     }
-  }, [showError]);
-
-  useEffect(() => {
-    fetchRequests();
-  }, [fetchRequests]);
+  }, [sendNotification, registrarEmailStatus]);
 
   // Close sprint dropdown on outside click
   useEffect(() => {
@@ -583,97 +518,27 @@ const ITKanbanBoard: React.FC = () => {
   }, [userDropdownOpen]);
 
   // ─── Columns data (with filters applied) ─────────────────────────────────────
-  const columnItems = useMemo(() => {
-    // Race-condition guard: strip cards being deleted so they never reappear
-    let filtered = requests.filter((r) => !deletingIdsRef.current.has(r.id));
-
-    // Filter by type
-    if (filterType !== 'all') {
-      filtered = filtered.filter((r) => r.request_type === filterType);
-    }
-
-    // Filter by assignee/user
-    if (filterUserId) {
-      filtered = filtered.filter((r) => r.assigned_to.includes(filterUserId) || r.requested_by === filterUserId);
-    }
-
-    // Filter by sprint (by_sprint view mode)
-    if (viewMode === 'by_sprint' && selectedSprintId) {
-      filtered = filtered.filter((r) => r.sprint_id === selectedSprintId);
-    }
-
-    // Filter by project (by_project view mode)
-    if (viewMode === 'by_project' && selectedProjectId) {
-      filtered = filtered.filter((r) => r.project_id === selectedProjectId);
-    }
-
-    // Search across all relevant fields
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      filtered = filtered.filter((r) => {
-        const searchableStrings = [
-          r.codigo,
-          r.title,
-          r.description ?? '',
-          r.request_type,
-          r.priority,
-          r.status,
-          r.kanban_status,
-          r.requester_name ?? '',
-          r.project_name ?? '',
-          r.sprint_name ?? '',
-          ...(r.tags ?? []),
-          ...(r.assignee_names ?? []),
-        ];
-        return searchableStrings.some((s) => s.toLowerCase().includes(q));
-      });
-    }
-
-    // Then distribute into columns
-    const map: Record<KanbanColumn, ITRequest[]> = {
-      backlog: [],
-      todo: [],
-      in_progress: [],
-      review: [],
-      done: [],
-    };
-    filtered.forEach((r) => {
-      if (map[r.kanban_status]) map[r.kanban_status].push(r);
-    });
-    return map;
-  }, [requests, filterType, filterUserId, userId, viewMode, selectedSprintId, selectedProjectId, searchQuery]);
+  const columnItems = useMemo(
+    () =>
+      filtrarEDistribuirKanban(requests, {
+        tipo: filterType,
+        usuarioId: filterUserId,
+        modoVisao: viewMode,
+        sprintId: selectedSprintId,
+        projetoId: selectedProjectId,
+        busca: searchQuery,
+      }),
+    [requests, filterType, filterUserId, viewMode, selectedSprintId, selectedProjectId, searchQuery],
+  );
 
   // ─── Project grouping (only used in by_project mode) ──────────────────────
   const columnItemsByProject = useMemo(() => {
     if (viewMode !== 'by_project') return null;
-    const result: Record<KanbanColumn, { project: ITProject | null; items: ITRequest[] }[]> = {
-      backlog: [], todo: [], in_progress: [], review: [], done: [],
-    };
-    (Object.keys(columnItems) as KanbanColumn[]).forEach((col) => {
-      const byProjectId: Record<string, ITRequest[]> = {};
-      const unassigned: ITRequest[] = [];
-      columnItems[col].forEach((r) => {
-        if (r.project_id) {
-          if (!byProjectId[r.project_id]) byProjectId[r.project_id] = [];
-          byProjectId[r.project_id].push(r);
-        } else {
-          unassigned.push(r);
-        }
-      });
-      // Assigned projects first (sorted by project name)
-      const assignedGroups = Object.entries(byProjectId)
-        .map(([pid, items]) => ({ project: projects.find(p => p.id === pid) ?? null, items }))
-        .sort((a, b) => (a.project?.name ?? '').localeCompare(b.project?.name ?? ''));
-      result[col] = [
-        ...assignedGroups,
-        ...(unassigned.length > 0 ? [{ project: null, items: unassigned }] : []),
-      ];
-    });
-    return result;
+    return agruparColunasPorProjeto(columnItems, projects);
   }, [columnItems, projects, viewMode]);
 
   // ─── Total filtered count ──────────────────────────────────────────────────
-  const filteredCount = useMemo(() => 
+  const filteredCount = useMemo(() =>
     Object.values(columnItems).reduce((acc, col) => acc + col.length, 0)
   , [columnItems]);
 
@@ -691,7 +556,6 @@ const ITKanbanBoard: React.FC = () => {
   const handleInlineAddSubmit = async (columnId: KanbanColumn, title: string) => {
     if (!userId || !title.trim()) return;
 
-    setIsAddingTask(true);
     try {
       const sprintContext = viewMode === 'by_sprint' && selectedSprintId
         ? {
@@ -700,27 +564,18 @@ const ITKanbanBoard: React.FC = () => {
           }
         : {};
 
-      const { error } = await supabase.from('it_requests').insert({
-        title: title.trim(),
-        request_type: 'desenvolvimento',
-        priority: 'medium',
-        status: 'pending',
+      await criarTarefa.mutateAsync({
+        userId,
+        title,
         kanban_status: columnId,
-        requested_by: userId,
-        is_internal: true,
         ...sprintContext,
       });
 
-      if (error) throw error;
-
       showSuccess('Tarefa criada com sucesso!');
       handleInlineAddClose();
-      await fetchRequests();
     } catch (err) {
       console.error('Erro ao criar tarefa:', err);
       showError('Erro ao criar tarefa.');
-    } finally {
-      setIsAddingTask(false);
     }
   };
 
@@ -762,81 +617,24 @@ const ITKanbanBoard: React.FC = () => {
 
   const handleContextStatusChange = async (newStatus: KanbanColumn) => {
     if (!contextMenu) return;
-    if (newStatus === 'done' && contextMenu.task.kanban_status !== 'done' && exigeResolucao(contextMenu.task)) {
-      setResolvingTask(contextMenu.task);
+    const task = contextMenu.task;
+    if (newStatus === 'done' && task.kanban_status !== 'done' && exigeResolucao(task)) {
+      setResolvingTask(task);
       handleContextMenuClose();
       return;
     }
+    handleContextMenuClose();
     try {
-      const updatePayload: Record<string, unknown> = { kanban_status: newStatus };
-      if (newStatus === 'done') {
-        updatePayload.status = 'resolved';
-      }
-      await supabase
-        .from('it_requests')
-        .update(updatePayload)
-        .eq('id', contextMenu.task.id);
-      
-      setRequests((prev) =>
-        prev.map((r) => r.id === contextMenu.task.id ? { ...r, kanban_status: newStatus, ...(newStatus === 'done' ? { status: 'resolved' } : {}) } : r)
-      );
+      await moverCard.mutateAsync({ id: task.id, kanban_status: newStatus });
       showSuccess('Status atualizado!');
 
-      // Notifica o solicitante quando o chamado é concluído via menu de contexto
-      // (já resolvido antes, o aviso saiu na resolução)
       if (newStatus === 'done') {
-        const task = contextMenu.task;
-        if (task && task.requested_by && task.status !== 'resolved') {
-          const statusLabel = 'Resolvido';
-          const lastEmailAt = task.last_status_email_at ? new Date(task.last_status_email_at).getTime() : 0;
-          const withinCooldown = Date.now() - lastEmailAt < STATUS_EMAIL_COOLDOWN_MS;
-          const shouldSendEmail = !!task.requester_email && !withinCooldown;
-
-          try {
-            await sendNotification({
-              userId: task.requested_by,
-              title: 'Chamado de TI resolvido',
-              content: `O chamado ${task.codigo} foi concluído e marcado como resolvido.`,
-              module: 'IT',
-              type: 'success',
-              link: IT_REQUESTS_PATH,
-              sendEmail: shouldSendEmail,
-              emailData: shouldSendEmail
-                ? {
-                    to: task.requester_email!,
-                    templateSlug: 'it_ticket_resolved',
-                    variables: {
-                      user_name: task.requester_name || 'Usuário',
-                      ticket_code: task.codigo,
-                      ticket_title: task.title,
-                      status_label: statusLabel,
-                      action_url: itRequestUrl(task.id),
-                    },
-                  }
-                : undefined,
-            });
-
-            if (shouldSendEmail) {
-              await supabase
-                .from('it_requests')
-                .update({ last_status_email_at: new Date().toISOString() })
-                .eq('id', contextMenu.task.id);
-              setRequests((prev) =>
-                prev.map((r) =>
-                  r.id === contextMenu.task.id ? { ...r, last_status_email_at: new Date().toISOString() } : r
-                )
-              );
-            }
-          } catch (notifyErr) {
-            console.error('Erro ao notificar solicitante sobre resolução via contexto:', notifyErr);
-          }
-        }
+        await notificarConclusaoKanban(task, 'Erro ao notificar solicitante sobre resolução via contexto:');
       }
     } catch (err) {
       console.error('Erro ao atualizar status:', err);
       showError('Erro ao atualizar status.');
     }
-    handleContextMenuClose();
   };
 
   const handleContextDelete = () => {
@@ -848,47 +646,14 @@ const ITKanbanBoard: React.FC = () => {
   const handleConfirmDelete = async () => {
     if (!deleteConfirmTask) return;
     const taskId = deleteConfirmTask.id;
-
-    // 1. Guarda o ID para bloquear reappearance em fetch concorrente
-    deletingIdsRef.current.add(taskId);
-    console.log('[ITKanbanBoard/delete] Race-condition guard: added ID to deletingIdsRef:', taskId);
-
-    // 2. Optimistic removal: remove do estado local IMEDIATAMENTE
-    setRequests((prev) => {
-      const next = prev.filter((r) => r.id !== taskId);
-      console.log('[ITKanbanBoard/delete] Optimistic local removal. Before:', prev.length, 'After:', next.length);
-      return next;
-    });
     setDeleteConfirmTask(null);
-    setIsDeletingTask(true);
 
     try {
-      // 3. Persiste no banco
-      const { error } = await supabase
-        .from('it_requests')
-        .update({ kanban_hidden: true })
-        .eq('id', taskId);
-
-      if (error) throw error;
-
-      console.log('[ITKanbanBoard/delete] DB update success for ID:', taskId);
+      await ocultarCard.mutateAsync(taskId);
       showSuccess('Card removido do Kanban!');
     } catch (err) {
       console.error('[ITKanbanBoard/delete] DB update failed:', err);
       showError('Erro ao remover card do Kanban. Recarregando dados...');
-      // Remove do ref para não bloquear o card permanentemente
-      deletingIdsRef.current.delete(taskId);
-      // Força sincronização com o servidor para reverter estado
-      await fetchRequests();
-    } finally {
-      // Delay para garantir que nenhum fetch "atrasado" venha depois
-      setTimeout(() => {
-        const wasDeleted = deletingIdsRef.current.delete(taskId);
-        if (wasDeleted) {
-          console.log('[ITKanbanBoard/delete] Cleaned up deletingIdsRef for ID:', taskId);
-        }
-      }, 800);
-      setIsDeletingTask(false);
     }
   };
 
@@ -920,114 +685,32 @@ const ITKanbanBoard: React.FC = () => {
       return;
     }
 
-    // Reordena localmente para manter a animacao de drop suave
-    setRequests((prev) => {
-      const columns: Record<KanbanColumn, ITRequest[]> = {
-        backlog: [],
-        todo: [],
-        in_progress: [],
-        review: [],
-        done: [],
-      };
+    const movimento = {
+      origem: sourceCol,
+      destino: destinationCol,
+      indiceOrigem: source.index,
+      indiceDestino: destination.index,
+    };
 
-      prev.forEach((request) => {
-        columns[request.kanban_status].push(request);
+    if (sourceCol === destinationCol) {
+      reordenarColuna(movimento);
+      return;
+    }
+
+    // Persistência apenas quando muda de coluna (com atualização otimista e rollback em erro)
+    try {
+      await moverCard.mutateAsync({
+        id: draggableId,
+        kanban_status: destinationCol,
+        movimento,
       });
 
-      const sourceList = [...columns[sourceCol]];
-      const [moved] = sourceList.splice(source.index, 1);
-      if (!moved) return prev;
-
-      const movedWithStatus: ITRequest = {
-        ...moved,
-        kanban_status: destinationCol,
-        ...(destinationCol === 'done' ? { status: 'resolved' } : {}),
-      };
-
-      if (sourceCol === destinationCol) {
-        sourceList.splice(destination.index, 0, movedWithStatus);
-        columns[sourceCol] = sourceList;
-      } else {
-        const destinationList = [...columns[destinationCol]];
-        destinationList.splice(destination.index, 0, movedWithStatus);
-        columns[sourceCol] = sourceList;
-        columns[destinationCol] = destinationList;
-      }
-
-      return COLUMNS.flatMap((column) => columns[column.id]);
-    });
-
-    if (sourceCol === destinationCol) return;
-
-    // Persistencia apenas quando muda de coluna
-    try {
-      const updatePayload: Record<string, unknown> = { kanban_status: destinationCol };
-      if (destinationCol === 'done') {
-        updatePayload.status = 'resolved';
-      }
-      const { error } = await supabase
-        .from('it_requests')
-        .update(updatePayload)
-        .eq('id', draggableId);
-
-      if (error) throw error;
-
-      // Notifica o solicitante quando o chamado é concluído no Kanban
-      // (já resolvido antes, o aviso saiu na resolução)
-      if (destinationCol === 'done') {
-        const task = requests.find((r) => r.id === draggableId);
-        if (task && task.requested_by && task.status !== 'resolved') {
-          const statusLabel = 'Resolvido';
-          const lastEmailAt = task.last_status_email_at ? new Date(task.last_status_email_at).getTime() : 0;
-          const withinCooldown = Date.now() - lastEmailAt < STATUS_EMAIL_COOLDOWN_MS;
-          const shouldSendEmail = !!task.requester_email && !withinCooldown;
-
-          try {
-            await sendNotification({
-              userId: task.requested_by,
-              title: 'Chamado de TI resolvido',
-              content: `O chamado ${task.codigo} foi concluído e marcado como resolvido.`,
-              module: 'IT',
-              type: 'success',
-              link: IT_REQUESTS_PATH,
-              sendEmail: shouldSendEmail,
-              emailData: shouldSendEmail
-                ? {
-                    to: task.requester_email!,
-                    templateSlug: 'it_ticket_resolved',
-                    variables: {
-                      user_name: task.requester_name || 'Usuário',
-                      ticket_code: task.codigo,
-                      ticket_title: task.title,
-                      status_label: statusLabel,
-                      action_url: itRequestUrl(task.id),
-                    },
-                  }
-                : undefined,
-            });
-
-            if (shouldSendEmail) {
-              await supabase
-                .from('it_requests')
-                .update({ last_status_email_at: new Date().toISOString() })
-                .eq('id', draggableId);
-              // Atualiza estado local para refletir o cooldown
-              setRequests((prev) =>
-                prev.map((r) =>
-                  r.id === draggableId ? { ...r, last_status_email_at: new Date().toISOString() } : r
-                )
-              );
-            }
-          } catch (notifyErr) {
-            console.error('Erro ao notificar solicitante sobre resolução no Kanban:', notifyErr);
-          }
-        }
+      if (destinationCol === 'done' && draggedTask) {
+        await notificarConclusaoKanban(draggedTask, 'Erro ao notificar solicitante sobre resolução no Kanban:');
       }
     } catch (err) {
       console.error('Erro ao mover card:', err);
       showError('Erro ao atualizar posição do chamado.');
-      console.log('[ITKanbanBoard/drag] Drag save failed — calling fetchRequests() which MAY cause race condition with pending deletes. deletingIdsRef:', Array.from(deletingIdsRef.current));
-      await fetchRequests();
     }
   };
 
@@ -1394,7 +1077,7 @@ const ITKanbanBoard: React.FC = () => {
             </button>
           )}
           <button
-            onClick={() => { setLoading(true); fetchRequests(); void refetchProjetos(); void refetchSprints(); }}
+            onClick={() => { void refetchChamados(); void refetchProjetos(); void refetchSprints(); }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-medium rounded-lg bg-slate-100/50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-300 border border-transparent hover:border-slate-300 dark:hover:border-slate-600 transition-all"
           >
             <RefreshCw className="w-3.5 h-3.5" />
@@ -1413,7 +1096,7 @@ const ITKanbanBoard: React.FC = () => {
         getItemCount={(columnId) => columnItems[columnId as KanbanColumn]?.length ?? 0}
         renderColumnBadge={(columnId) => {
           const items = columnItems[columnId as KanbanColumn] ?? [];
-          const totalES = items.reduce((acc, item) => acc + (calcES(item.function_quantity, item.priority) ?? 0), 0);
+          const totalES = somarESColuna(items);
           if (totalES <= 0) return null;
           return (
             <span className="text-xs font-semibold text-violet-600 dark:text-violet-400 bg-violet-100 dark:bg-violet-900/30 px-2 py-0.5 rounded-md tabular-nums">
@@ -1446,7 +1129,6 @@ const ITKanbanBoard: React.FC = () => {
           const col = columnId as KanbanColumn;
           const items = columnItems[col] ?? [];
           const onDeleteClick = (task: ITRequest) => {
-            console.log('[ITKanbanBoard] Opening delete modal for task:', task.id, task.title);
             setDeleteConfirmTask(task);
           };
 
@@ -1521,7 +1203,6 @@ const ITKanbanBoard: React.FC = () => {
           <ITProjectManager
             userId={userId}
             onClose={() => setShowProjectManager(false)}
-            onDataChanged={fetchRequests}
           />
         )}
       </AnimatePresence>

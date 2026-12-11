@@ -29,8 +29,22 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../hooks/useAuth';
 import { useNotification } from '../../hooks/useNotification';
 import { hasPermission } from '../../utils/permissions';
-import { supabase } from '../../lib/supabase';
-import { descartarAnexosIT, enviarAnexosIT } from '../../lib/itStorage';
+import {
+  filtrarChamadosLista,
+  montarAvisoStatusChamado,
+  useAbrirChamadoTI,
+  useAtribuirChamadoListaTI,
+  useAtualizarChamadoTI,
+  useChamadosListaTI,
+  useComentariosChamadoTI,
+  useCpfJaCadastradoTI,
+  useEnviarComentarioChamadoTI,
+  validarAnexosAbertura,
+  type ITRequest,
+  type ITRequestStatus,
+  type ITRequestType,
+  type ITTaskComment,
+} from '../../modules/ti';
 import Notification from '../Notification';
 import Select from '../Select';
 import MultiSelect from '../MultiSelect';
@@ -44,9 +58,9 @@ import { AnexosPendentes, BotaoAnexar, ListaAnexos } from './ITAnexos';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
 import { IT_REQUESTS_PATH } from '../../utils/itRequestLink';
 import type { ITRequestNavState, ITRequestTab } from '../../utils/itRequestLink';
-import { juntarAnexos, lerAnexos, nomearCapturasColadas, type AnexoIT } from '../../utils/itAnexos';
+import { juntarAnexos, nomearCapturasColadas, type AnexoIT } from '../../utils/itAnexos';
 import { formatCPF, normalizeCPF } from '../../utils/cpf';
-import { calcularAtribuicao, opcoesResponsavel, type PessoaTI } from '../../utils/itAtribuicao';
+import { calcularAtribuicao, opcoesResponsavel } from '../../utils/itAtribuicao';
 import { juntarNoTexto } from '../../utils/itModelosResposta';
 import { DepartmentLabels } from '../../types';
 import {
@@ -59,58 +73,7 @@ import {
   type NovoColaboradorForm,
 } from '../../utils/itNovoColaborador';
 
-// ═══════════════════════════════════════════════════════════════════════════════
-// TYPES
-// ═══════════════════════════════════════════════════════════════════════════════
-
-type ITRequestType = 'suporte' | 'desenvolvimento' | 'consultoria' | 'novo_colaborador';
-
-interface ITRequest {
-  id: string;
-  codigo: string;
-  title: string;
-  description: string | null;
-  request_type: ITRequestType;
-  priority: 'low' | 'medium' | 'high' | 'critical';
-  status: 'pending' | 'in_progress' | 'resolved' | 'cancelled';
-  kanban_status: 'backlog' | 'todo' | 'in_progress' | 'review' | 'done';
-  kanban_hidden: boolean;
-  is_internal?: boolean;
-  /** null = aberto pela tela; 'lab-brain' = aberto pela integração do LAB-BRAIN. */
-  origem?: string | null;
-  project_id?: string | null;
-  sprint_id?: string | null;
-  requested_by: string;
-  assigned_to: string[];
-  created_at: string;
-  updated_at: string;
-  last_status_email_at?: string | null;
-  resolution?: string | null;
-  resolved_at?: string | null;
-  attachments?: { url: string; name: string; size: number }[];
-  requester_name?: string;
-  requester_email?: string;
-  assignee_names?: string[];
-}
-
-/** Mensagem da conversa; 'resolution' é o texto gravado ao resolver o chamado. */
-interface ComentarioChamado {
-  id: string;
-  user_id: string;
-  content: string;
-  created_at: string;
-  kind: 'comment' | 'resolution';
-  attachments: AnexoIT[];
-  author_name?: string;
-}
-
-type LinhaComentario = Omit<ComentarioChamado, 'kind' | 'attachments' | 'author_name'> & {
-  kind?: string | null;
-  attachments?: unknown;
-  author?: { name: string } | null;
-};
-
-type LinhaChamado = ITRequest & { requester?: { name: string; email: string } | null };
+const EMPTY_COMMENTS: ITTaskComment[] = [];
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // CONSTANTS
@@ -373,18 +336,27 @@ const ITRequestManagement: React.FC = () => {
   // 'Gerenciar TI' no custom_role — sem atalho pelo nome do cargo.
   const canViewSla = hasPermission(userPermissions, 'canManageIT');
 
+  // ─── Queries & Mutations ────────────────────────────────────────────────────
+  const escopoLista = isITManager ? 'todos' : userId;
+  const {
+    data: requests,
+    isLoading: loading,
+    isError: erroLista,
+    equipeTIAtiva: equipeTI,
+    nomesUsuarios,
+  } = useChamadosListaTI(escopoLista, { enabled: Boolean(userId) });
+  const abrirChamado = useAbrirChamadoTI();
+  const atualizarChamado = useAtualizarChamadoTI();
+  const atribuirChamadoNaLista = useAtribuirChamadoListaTI(escopoLista, nomesUsuarios);
+  const enviarComentario = useEnviarComentarioChamadoTI();
+
+  useEffect(() => {
+    if (erroLista) showError('Erro ao carregar chamados de TI.');
+  }, [erroLista, showError]);
+
   // ─── State ──────────────────────────────────────────────────────────────────
-  const [requests, setRequests] = useState<ITRequest[]>([]);
-  // Equipe de TI (department = 'TI', sem removidos nem desativados) e o nome de todos os usuários,
-  // para a lista "Atribuir" e para mostrar quem já é responsável.
-  const [equipeTI, setEquipeTI] = useState<PessoaTI[]>([]);
-  const [nomesUsuarios, setNomesUsuarios] = useState<Record<string, string>>({});
-  // Gravações de responsáveis, uma de cada vez por chamado: marcar duas pessoas seguidas não pode
-  // deixar a primeira gravação chegar depois da segunda e desfazê-la.
-  const filaAtribuicao = useRef(new Map<string, Promise<void>>());
-  const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmitting = abrirChamado.isPending;
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterType, setFilterType] = useState<string>('all');
@@ -409,31 +381,31 @@ const ITRequestManagement: React.FC = () => {
     kanban_status: string; kanban_hidden: boolean;
   } | null>(null);
 
-  // ─── Chat state ──────────────────────────────────────────────────────────────
-  const [comments, setComments] = useState<ComentarioChamado[]>([]);
+  // ─── Chat state (chave compartilhada com ITTaskDrawer) ───────────────────────
+  const {
+    data: comments = EMPTY_COMMENTS,
+    refetch: refetchComentarios,
+  } = useComentariosChamadoTI(selectedRequest?.id ?? null);
   const [commentText, setCommentText] = useState('');
   const [anexosMensagem, setAnexosMensagem] = useState<File[]>([]);
-  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const isSubmittingComment = enviarComentario.isPending;
   const [arrastandoNoChat, setArrastandoNoChat] = useState(false);
   const commentsEndRef = useRef<HTMLDivElement>(null);
 
   // Abriu outro chamado: aba 'details' (exceto deep-link com ?tab=chat, consumido
-  // uma única vez), rascunho limpo e a conversa recarregada — os detalhes também
-  // mostram a resolução com os anexos dela.
+  // uma única vez) e rascunho limpo.
   useEffect(() => {
     if (!selectedRequest) return;
     setActiveTab(pendingTabRef.current ?? 'details');
     pendingTabRef.current = null;
-    setComments([]);
     setCommentText('');
     setAnexosMensagem([]);
-    fetchComments(selectedRequest.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRequest?.id]);
 
   // Ao voltar para a conversa, busca as mensagens novas
   useEffect(() => {
-    if (selectedRequest && activeTab === 'chat') fetchComments(selectedRequest.id);
+    if (selectedRequest && activeTab === 'chat') void refetchComentarios();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
@@ -457,27 +429,17 @@ const ITRequestManagement: React.FC = () => {
   const isNovoColaborador = formData.request_type === NOVO_COLABORADOR_TYPE;
   const [novoColab, setNovoColab] = useState<NovoColaboradorForm>(NOVO_COLABORADOR_VAZIO);
   const [novoColabErros, setNovoColabErros] = useState<NovoColaboradorErros>({});
-  const [cpfJaCadastrado, setCpfJaCadastrado] = useState(false);
+  const cpfDigits = normalizeCPF(novoColab.cpf);
+  // Aviso (não bloqueia): o CPF já tem conta no FlowLab — pode ser recontratação
+  // ou pedido só de apLIS/e-mail.
+  const { data: cpfJaCadastrado = false } = useCpfJaCadastradoTI(cpfDigits, {
+    enabled: isNovoColaborador && cpfDigits.length === 11,
+  });
 
   const setNovoColabField = <K extends keyof NovoColaboradorForm>(key: K, value: NovoColaboradorForm[K]) => {
     setNovoColab((p) => ({ ...p, [key]: value }));
     setNovoColabErros((p) => ({ ...p, [key]: undefined }));
   };
-
-  // Aviso (não bloqueia): o CPF já tem conta no FlowLab — pode ser recontratação
-  // ou pedido só de apLIS/e-mail.
-  useEffect(() => {
-    const digits = normalizeCPF(novoColab.cpf);
-    if (!isNovoColaborador || digits.length !== 11) {
-      setCpfJaCadastrado(false);
-      return;
-    }
-    let cancelled = false;
-    supabase.rpc('cpf_ja_cadastrado', { p_cpf: digits }).then(({ data }) => {
-      if (!cancelled) setCpfJaCadastrado(data === true);
-    });
-    return () => { cancelled = true; };
-  }, [novoColab.cpf, isNovoColaborador]);
 
   // ─── Attachment state ────────────────────────────────────────────────────────
   const [attachments, setAttachments] = useState<File[]>([]);
@@ -498,21 +460,8 @@ const ITRequestManagement: React.FC = () => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
 
-    const allowedTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/jpg'];
-    const maxSize = 10 * 1024 * 1024;
-    const validFiles: File[] = [];
-
-    for (const file of files) {
-      if (!allowedTypes.includes(file.type)) {
-        showError('Tipo de arquivo inválido. Apenas PDF, PNG e JPEG são permitidos.');
-        continue;
-      }
-      if (file.size > maxSize) {
-        showError(`"${file.name}" excede o limite de 10MB.`);
-        continue;
-      }
-      validFiles.push(file);
-    }
+    const { validos: validFiles, erros } = validarAnexosAbertura(files);
+    for (const erro of erros) showError(erro);
 
     if (!validFiles.length) return;
 
@@ -534,62 +483,6 @@ const ITRequestManagement: React.FC = () => {
     setAttachments((prev) => prev.filter((_, i) => i !== index));
     setAttachmentPreviews((prev) => prev.filter((_, i) => i !== index));
   };
-
-  // ─── Fetch ──────────────────────────────────────────────────────────────────
-  const fetchRequests = async () => {
-    try {
-      const [usersResult] = await Promise.all([
-        supabase.from('user_profiles').select('id, name, department, disabled_at, deleted_at'),
-      ]);
-      const usuarios = (usersResult.data || []) as {
-        id: string;
-        name: string;
-        department?: string | null;
-        disabled_at?: string | null;
-        deleted_at?: string | null;
-      }[];
-      const usersMap = Object.fromEntries(usuarios.map((u) => [u.id, u.name]));
-      setNomesUsuarios(usersMap);
-      setEquipeTI(
-        usuarios
-          .filter((u) => u.department === 'TI' && !u.disabled_at && !u.deleted_at)
-          .map((u) => ({ id: u.id, name: u.name })),
-      );
-
-      let query = supabase
-        .from('it_requests')
-        .select('*, requester:user_profiles!requested_by(name, email)')
-        .eq('is_internal', false)
-        .order('created_at', { ascending: false });
-
-      // Non-managers see only their own requests
-      if (!isITManager) {
-        query = query.eq('requested_by', userId);
-      }
-
-      const { data, error } = await query;
-      if (error) throw error;
-
-      const formatted: ITRequest[] = ((data || []) as LinhaChamado[]).map((r) => ({
-        ...r,
-        requester_name: r.requester?.name,
-        requester_email: r.requester?.email,
-        assignee_names: (r.assigned_to || []).map((id: string) => usersMap[id]).filter(Boolean),
-      }));
-
-      setRequests(formatted);
-    } catch (error) {
-      console.error('Erro ao carregar chamados:', error);
-      showError('Erro ao carregar chamados de TI.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (userId) fetchRequests();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId, isITManager]);
 
   // ─── Abertura automática de um chamado ──────────────────────────────────────
   // 1) Captura o alvo a cada navegação (location.key muda mesmo quando o sino é
@@ -623,19 +516,15 @@ const ITRequestManagement: React.FC = () => {
   }, [pendingOpen, loading, requests, searchParams, setSearchParams, location.state, location.pathname, navigate]);
 
   // ─── Filtered list ──────────────────────────────────────────────────────────
-  const filteredRequests = useMemo(() => {
-    return requests.filter((r) => {
-      const q = searchQuery.toLowerCase();
-      const matchesSearch =
-        !q ||
-        r.codigo.toLowerCase().includes(q) ||
-        r.title.toLowerCase().includes(q) ||
-        (r.requester_name || '').toLowerCase().includes(q);
-      const matchesStatus = filterStatus === 'all' || r.status === filterStatus;
-      const matchesType = filterType === 'all' || r.request_type === filterType;
-      return matchesSearch && matchesStatus && matchesType;
-    });
-  }, [requests, searchQuery, filterStatus, filterType]);
+  const filteredRequests = useMemo(
+    () =>
+      filtrarChamadosLista(requests, {
+        busca: searchQuery,
+        status: filterStatus,
+        tipo: filterType,
+      }),
+    [requests, searchQuery, filterStatus, filterType],
+  );
 
   // Clique num cartão do painel: filtra a lista e rola até ela
   const filtrarPeloPainel = (status: string) => {
@@ -656,46 +545,16 @@ const ITRequestManagement: React.FC = () => {
       description = montarDescricaoNovoColaborador(novoColab);
     }
     if (!title) return;
-    setIsSubmitting(true);
 
     try {
-      // 1. Upload attachments to storage first
-      const uploadedAttachments: { url: string; name: string; size: number }[] = [];
-
-      for (const file of attachments) {
-        const timestamp = Date.now();
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const filePath = `${userId}/${timestamp}_${safeName}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from('it-attachments')
-          .upload(filePath, file, { cacheControl: '3600', upsert: false });
-
-        if (uploadError) throw uploadError;
-
-        const { data: urlData } = supabase.storage
-          .from('it-attachments')
-          .getPublicUrl(filePath);
-
-        uploadedAttachments.push({
-          url: urlData.publicUrl,
-          name: file.name,
-          size: file.size,
-        });
-      }
-
-      // 2. Insert the request record with attachments
-      const { error } = await supabase.from('it_requests').insert({
+      await abrirChamado.mutateAsync({
+        userId,
         title,
         description,
         request_type: formData.request_type,
         priority: formData.priority,
-        requested_by: userId,
-        attachments: uploadedAttachments,
-        kanban_hidden: true,
+        arquivos: attachments,
       });
-
-      if (error) throw error;
 
       showSuccess('Chamado criado com sucesso!');
       setFormData({ title: '', description: '', request_type: 'suporte', priority: 'medium' });
@@ -704,34 +563,11 @@ const ITRequestManagement: React.FC = () => {
       setAttachments([]);
       setAttachmentPreviews([]);
       setShowForm(false);
-      await fetchRequests();
     } catch (error) {
       console.error('Erro ao criar chamado:', error);
       showError('Erro ao criar chamado. Tente novamente.');
-    } finally {
-      setIsSubmitting(false);
     }
   };
-
-  // ─── Fetch comments ────────────────────────────────────────────────────────
-  async function fetchComments(requestId: string) {
-    const { data } = await supabase
-      .from('it_task_comments')
-      .select('*, author:user_profiles!user_id(name)')
-      .eq('task_id', requestId)
-      .order('created_at', { ascending: true });
-    setComments(
-      ((data || []) as LinhaComentario[]).map((c) => ({
-        id: c.id,
-        user_id: c.user_id,
-        content: c.content ?? '',
-        created_at: c.created_at,
-        kind: c.kind === 'resolution' ? 'resolution' : 'comment',
-        attachments: lerAnexos(c.attachments),
-        author_name: c.author?.name,
-      }))
-    );
-  }
 
   // ─── Anexos da mensagem ────────────────────────────────────────────────────
   const adicionarAnexosMensagem = (novos: File[]) => {
@@ -744,26 +580,18 @@ const ITRequestManagement: React.FC = () => {
   const handleCommentSubmit = async () => {
     const text = commentText.trim();
     if ((!text && !anexosMensagem.length) || !userId || !selectedRequest) return;
-    setIsSubmittingComment(true);
-    let enviados: AnexoIT[] = [];
     try {
-      enviados = await enviarAnexosIT(anexosMensagem, userId, selectedRequest.id);
-      const { error } = await supabase.from('it_task_comments').insert({
-        task_id: selectedRequest.id,
-        user_id: userId,
-        content: text,
-        attachments: enviados,
+      await enviarComentario.mutateAsync({
+        chamadoId: selectedRequest.id,
+        userId,
+        conteudo: text,
+        arquivos: anexosMensagem,
       });
-      if (error) throw error;
       setCommentText('');
       setAnexosMensagem([]);
-      await fetchComments(selectedRequest.id);
     } catch (error) {
-      await descartarAnexosIT(enviados);
       console.error('Erro ao enviar mensagem:', error);
       showError(error instanceof Error ? error.message : 'Não foi possível enviar a mensagem.');
-    } finally {
-      setIsSubmittingComment(false);
     }
   };
 
@@ -779,28 +607,26 @@ const ITRequestManagement: React.FC = () => {
       return;
     }
     try {
-      const { error } = await supabase
-        .from('it_requests')
-        .update({ status: newStatus })
-        .eq('id', requestId);
-
-      if (error) throw error;
+      await atualizarChamado.mutateAsync({
+        id: requestId,
+        campos: { status: newStatus as ITRequestStatus },
+      });
       showSuccess('Status atualizado!');
 
       try {
-        await sendNotification({
-          userId: req.requested_by,
-          title: 'Status do chamado atualizado',
-          content: `O status do chamado ${req.codigo} mudou para ${STATUS_CONFIG[newStatus]?.label ?? newStatus}.`,
-          module: 'IT',
-          type: newStatus === 'cancelled' ? 'warning' : 'info',
-          link: IT_REQUESTS_PATH,
-        });
+        await sendNotification(
+          montarAvisoStatusChamado({
+            chamadoId: req.id,
+            codigo: req.codigo,
+            titulo: req.title,
+            solicitanteId: req.requested_by,
+            novoStatus: newStatus as ITRequestStatus,
+          }),
+        );
       } catch (notifyErr) {
         console.error('Erro ao notificar solicitante sobre mudança de status:', notifyErr);
       }
 
-      await fetchRequests();
       // Reaberto: o banco limpa a resolução; o modal aberto acompanha
       setSelectedRequest((prev) =>
         prev && prev.id === requestId
@@ -822,9 +648,7 @@ const ITRequestManagement: React.FC = () => {
       resolved_at: resultado.resolved_at,
       ...(resultado.last_status_email_at ? { last_status_email_at: resultado.last_status_email_at } : {}),
     };
-    setRequests((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
     setSelectedRequest((prev) => (prev && prev.id === id ? { ...prev, ...patch } : prev));
-    if (selectedRequest?.id === id) fetchComments(id);
     setResolvendo(null);
     showSuccess(`Chamado ${codigo} resolvido!`);
   };
@@ -841,59 +665,35 @@ const ITRequestManagement: React.FC = () => {
     const { adicionados, removidos, novoStatus } = calcularAtribuicao(atuais, novos, req.status, userId);
     if (!adicionados.length && !removidos.length) return;
 
-    const aplicar = (patch: Partial<ITRequest>) => {
-      setRequests((prev) => prev.map((r) => (r.id === requestId ? { ...r, ...patch } : r)));
-      setSelectedRequest((prev) => (prev && prev.id === requestId ? { ...prev, ...patch } : prev));
-    };
-    const antes: Partial<ITRequest> = {
-      assigned_to: atuais,
-      assignee_names: req.assignee_names,
-      status: req.status,
-    };
-    aplicar({
-      assigned_to: novos,
-      assignee_names: novos.map((id) => nomesUsuarios[id]).filter(Boolean),
-      ...(novoStatus ? { status: novoStatus } : {}),
-    });
-
-    const gravar = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('it_requests')
-          .update({ assigned_to: novos, ...(novoStatus ? { status: novoStatus } : {}) })
-          .eq('id', requestId)
-          .select('id');
-        if (error) throw error;
-        // O RLS não dá erro quando recusa a gravação: só não altera nenhuma linha.
-        if (!data?.length) throw new Error('Sem permissão para atribuir este chamado.');
-      } catch (error) {
+    atribuirChamadoNaLista({
+      requestId,
+      atuais,
+      novos,
+      assigneeNamesAtuais: req.assignee_names,
+      statusAtual: req.status,
+      novoStatus,
+      onPatchLocal: (patch) =>
+        setSelectedRequest((prev) => (prev && prev.id === requestId ? { ...prev, ...patch } : prev)),
+      onErro: (error) => {
         console.error('Erro ao atribuir chamado:', error);
         showError('Não foi possível atribuir o chamado.');
-        aplicar(antes);
-        await fetchRequests();
-        return;
-      }
-      for (const id of adicionados.filter((id) => id !== userId)) {
-        try {
-          await sendNotification({
-            userId: id,
-            title: 'Chamado atribuído a você',
-            content: `O chamado ${req.codigo} foi atribuído a você: ${req.title}`,
-            module: 'IT',
-            type: 'info',
-            link: IT_REQUESTS_PATH,
-          });
-        } catch (notifyErr) {
-          console.error('Erro ao avisar o responsável do chamado:', notifyErr);
+      },
+      onSucesso: async () => {
+        for (const id of adicionados.filter((id) => id !== userId)) {
+          try {
+            await sendNotification({
+              userId: id,
+              title: 'Chamado atribuído a você',
+              content: `O chamado ${req.codigo} foi atribuído a você: ${req.title}`,
+              module: 'IT',
+              type: 'info',
+              link: IT_REQUESTS_PATH,
+            });
+          } catch (notifyErr) {
+            console.error('Erro ao avisar o responsável do chamado:', notifyErr);
+          }
         }
-      }
-    };
-
-    const anterior = filaAtribuicao.current.get(requestId) ?? Promise.resolve();
-    const atual = anterior.then(gravar);
-    filaAtribuicao.current.set(requestId, atual);
-    void atual.finally(() => {
-      if (filaAtribuicao.current.get(requestId) === atual) filaAtribuicao.current.delete(requestId);
+      },
     });
   };
 
@@ -1422,7 +1222,7 @@ const ITRequestManagement: React.FC = () => {
                           project_id: req.project_id,
                           sprint_id: req.sprint_id,
                           kanban_status: req.kanban_status,
-                          kanban_hidden: req.kanban_hidden,
+                          kanban_hidden: Boolean(req.kanban_hidden),
                         })}
                         className={`px-2.5 py-1.5 text-xs font-semibold border rounded-lg transition-colors whitespace-nowrap ${
                           req.kanban_hidden === false
@@ -1846,10 +1646,7 @@ const ITRequestManagement: React.FC = () => {
           request={kanbanModalReq}
           userId={userId}
           onClose={() => setKanbanModalReq(null)}
-          onSuccess={async () => {
-            setKanbanModalReq(null);
-            await fetchRequests();
-          }}
+          onSuccess={() => setKanbanModalReq(null)}
         />
       )}
     </div>
