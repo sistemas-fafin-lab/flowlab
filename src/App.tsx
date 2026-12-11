@@ -1,7 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
-import { DataCacheProvider } from './hooks/useDataCache';
 import { ClienteDeDados } from './lib/ClienteDeDados';
 import { hasPermission } from './utils/permissions';
 // Ficam no pacote principal só o que aparece antes de qualquer tela: login,
@@ -178,7 +177,6 @@ const AuthenticatedApp: React.FC = () => {
 
   return (
     <ClienteDeDados usuarioId={user.id}>
-    <DataCacheProvider>
       <Layout>
         <Suspense fallback={<LoadingSpinner />}>
         <Routes>
@@ -799,7 +797,6 @@ const AuthenticatedApp: React.FC = () => {
       </Routes>
         </Suspense>
     </Layout>
-    </DataCacheProvider>
     </ClienteDeDados>
   );
 };

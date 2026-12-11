@@ -3,7 +3,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
-import type { NotificationType } from '../../../hooks/useNotificationCenter';
+import type { NotificationType } from '../domain/central';
 
 export interface Destinatario {
   id: string;

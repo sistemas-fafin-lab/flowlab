@@ -21,7 +21,7 @@ O modelo de dados é **single-tenant**: as 81 tabelas do schema não têm `tenan
 | Build tool           | Vite                     | 5.4      | dev server; `vite.devApi.ts` serve `/api/*` com os mesmos arquivos da Vercel |
 | Estilização          | TailwindCSS              | 3.4      | Design system próprio (`docs/DESIGN_SYSTEM_FLOWLAB.md`) |
 | Roteamento           | React Router             | 6.28     | SPA, `future` flags v7 habilitadas |
-| Data fetching/estado | @tanstack/react-query    | 5.101    | + cache context próprio (`useDataCache`) |
+| Data fetching/estado | @tanstack/react-query    | 5.101    | Um cliente na parte logada (`src/lib/ClienteDeDados.tsx`, ADR 0002) |
 | Animações            | Framer Motion            | 12.x     | |
 | Dashboard            | react-grid-layout, recharts | 2.x / 3.7 | Widgets drag-and-drop |
 | Fluxos/mapas         | @xyflow/react, @dnd-kit  | 12.x / 6.x | Mind map de projetos de TI, kanban |
@@ -54,7 +54,7 @@ flowlab/
 │   │   ├── qualidade/          # Ocorrências, cortesias, IHQ, registro de câncer (portado de outro projeto)
 │   │   ├── rh/                  # Colaboradores, departamentos (aprovador de SC, gestores) + holerites
 │   │   └── board/               # Kanban multi-departamento (acesso via custom_roles.board_id)
-│   ├── hooks/                   # Hooks compartilhados (useAuth, useInventory, useDataCache, ...)
+│   ├── hooks/                   # Hooks compartilhados (useAuth, useInventory, useNotificationCenter, ...)
 │   ├── contexts/                # AuthContext
 │   ├── lib/                     # Cliente Supabase + types gerados do DB
 │   ├── types/                   # Tipos globais da aplicação

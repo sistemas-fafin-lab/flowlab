@@ -324,7 +324,8 @@ const ITRequestManagement: React.FC = () => {
   const { userProfile } = useAuth();
   const { notification, showSuccess, showError, hideNotification } = useNotification();
   const userId = userProfile?.id || '';
-  const { sendNotification } = useNotificationCenter(userId);
+  // Sem userId: aqui só se envia; passar o id abriria outro canal do Realtime à toa.
+  const { sendNotification } = useNotificationCenter();
   const userPermissions = userProfile?.permissions || [];
 
   // ─── Permission layer ───────────────────────────────────────────────────────

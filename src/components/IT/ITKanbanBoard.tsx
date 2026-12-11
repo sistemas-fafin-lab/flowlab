@@ -375,7 +375,8 @@ const ITKanbanBoard: React.FC = () => {
   // Gerir projetos: a mesma chave das policies de it_projects/it_sprints (20261015180000).
   const isITManager = (userProfile?.permissions ?? []).includes('canManageIT');
   const { notification, showError, showSuccess, hideNotification } = useNotification();
-  const { sendNotification } = useNotificationCenter(userId);
+  // Sem userId: aqui só se envia; passar o id abriria outro canal do Realtime à toa.
+  const { sendNotification } = useNotificationCenter();
 
   // ─── Queries & Mutations ───────────────────────────────────────────────────
   const {
