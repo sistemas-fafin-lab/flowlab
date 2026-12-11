@@ -1,10 +1,25 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
-import { supabase } from '../../../lib/supabase';
 import { compararSetores, importarGuias, type ComparacaoSetor } from '../hooks/api';
+import {
+  useAlterarAtivoMotivoSugerido,
+  useExcluirFonteExcluida,
+  useExcluirMotivoSugerido,
+  useFontesExcluidas,
+  useInserirMotivoSugerido,
+  useMotivosSugeridos,
+  useSalvarFonteExcluida,
+} from '../hooks/useConfigGuias';
+import {
+  formatarResumoImportacao,
+  intervaloImportacao,
+  periodoPadraoImportacao,
+  proximaOrdemMotivo,
+  validarFonteExcluida,
+} from '../utils/configuracao';
+import { diaLab } from '../utils/datas';
 import { ROTULO_SETOR, type SetorGuia } from '../utils/dominio';
-import type { FonteExcluida, MotivoSugerido } from '../types';
 import { BOTAO_SEC, CAMPO, CARD } from './compartilhados';
 
 // Configuração da Situação de Guias (canGerenciarGuias; RLS de guia_fontes_excluidas e
@@ -13,6 +28,8 @@ import { BOTAO_SEC, CAMPO, CARD } from './compartilhados';
 // no apLIS com o cargo no FlowLab (guias-setores-usuarios), que decide o setor das guias.
 
 type Aba = 'fontes' | 'motivos' | 'importar' | 'setores';
+
+const mensagemErro = (e: unknown): string | null => (e instanceof Error ? e.message : null);
 
 const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
   const [aba, setAba] = useState<Aba>('fontes');
@@ -69,37 +86,33 @@ const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
 
 const Fontes: React.FC = () => {
   const { user } = useAuth();
-  const [fontes, setFontes] = useState<FonteExcluida[]>([]);
+  const { data: fontes = [], error: erroLeitura } = useFontesExcluidas();
+  const salvar = useSalvarFonteExcluida();
+  const excluir = useExcluirFonteExcluida();
   const [erro, setErro] = useState<string | null>(null);
   const [novoId, setNovoId] = useState('');
   const [novoNome, setNovoNome] = useState('');
 
-  const carregar = useCallback(async () => {
-    const { data, error } = await supabase.from('guia_fontes_excluidas').select('id_fonte_pagadora, nome').order('nome');
-    if (error) setErro(error.message);
-    else setFontes((data ?? []) as FonteExcluida[]);
-  }, []);
-  useEffect(() => void carregar(), [carregar]);
+  const ocupada = salvar.isPending || excluir.isPending;
+  const erroExibido = erro ?? mensagemErro(erroLeitura);
 
-  const executar = async (p: PromiseLike<{ error: { message: string } | null }>) => {
-    const { error } = await p;
-    setErro(error ? error.message : null);
-    await carregar();
-  };
-
-  const adicionar = async () => {
-    const id = Number(novoId);
-    if (!Number.isInteger(id) || id <= 0 || !novoNome.trim()) {
-      setErro('Informe o código da fonte pagadora no apLIS e o nome.');
+  const adicionar = () => {
+    const validacao = validarFonteExcluida(novoId, novoNome);
+    if ('erro' in validacao) {
+      setErro(validacao.erro);
       return;
     }
-    await executar(
-      supabase
-        .from('guia_fontes_excluidas')
-        .upsert({ id_fonte_pagadora: id, nome: novoNome.trim(), updated_at: new Date().toISOString(), updated_by: user?.id ?? null }),
+    setErro(null);
+    salvar.mutate(
+      { ...validacao.fonte, updated_by: user?.id ?? null },
+      {
+        onSuccess: () => {
+          setNovoId('');
+          setNovoNome('');
+        },
+        onError: (e) => setErro(e.message),
+      },
     );
-    setNovoId('');
-    setNovoNome('');
   };
 
   return (
@@ -107,11 +120,11 @@ const Fontes: React.FC = () => {
       <p className="text-sm text-gray-600 dark:text-gray-400">
         Toda fonte pagadora entra na fila, menos as desta lista. Vale para as próximas importações: as guias que já estão na fila ficam, e uma fonte retirada daqui só traz as admissões antigas com o "Importar período".
       </p>
-      {erro && <p className="text-sm text-red-600">{erro}</p>}
+      {erroExibido && <p className="text-sm text-red-600">{erroExibido}</p>}
       <div className="flex flex-wrap items-end gap-2">
         <input className={`${CAMPO} w-28`} inputMode="numeric" placeholder="Código" value={novoId} onChange={(e) => setNovoId(e.target.value)} aria-label="Código da fonte pagadora" />
         <input className={`${CAMPO} flex-1`} placeholder="Nome" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} aria-label="Nome da fonte pagadora" />
-        <button type="button" className={BOTAO_SEC} onClick={() => void adicionar()}>
+        <button type="button" className={BOTAO_SEC} onClick={adicionar} disabled={ocupada}>
           <Plus className="h-4 w-4" /> Adicionar
         </button>
       </div>
@@ -124,8 +137,12 @@ const Fontes: React.FC = () => {
             <button
               type="button"
               aria-label={`Retirar ${f.nome} da lista (passa a entrar na fila)`}
-              className="rounded-lg p-1 text-gray-500 hover:bg-red-50 hover:text-red-600"
-              onClick={() => void executar(supabase.from('guia_fontes_excluidas').delete().eq('id_fonte_pagadora', f.id_fonte_pagadora))}
+              className="rounded-lg p-1 text-gray-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              disabled={ocupada}
+              onClick={() => {
+                setErro(null);
+                excluir.mutate(f.id_fonte_pagadora, { onError: (e) => setErro(e.message) });
+              }}
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -137,38 +154,36 @@ const Fontes: React.FC = () => {
 };
 
 const Motivos: React.FC = () => {
-  const [motivos, setMotivos] = useState<MotivoSugerido[]>([]);
+  const { data: motivos = [], error: erroLeitura } = useMotivosSugeridos();
+  const inserir = useInserirMotivoSugerido();
+  const alterarAtivo = useAlterarAtivoMotivoSugerido();
+  const excluir = useExcluirMotivoSugerido();
   const [erro, setErro] = useState<string | null>(null);
   const [novo, setNovo] = useState('');
 
-  const carregar = useCallback(async () => {
-    const { data, error } = await supabase.from('guia_motivos_sugeridos').select('id, texto, ordem, ativo').order('ordem');
-    if (error) setErro(error.message);
-    else setMotivos((data ?? []) as MotivoSugerido[]);
-  }, []);
-  useEffect(() => void carregar(), [carregar]);
+  const ocupada = inserir.isPending || alterarAtivo.isPending || excluir.isPending;
+  const erroExibido = erro ?? mensagemErro(erroLeitura);
 
-  const executar = async (p: PromiseLike<{ error: { message: string } | null }>) => {
-    const { error } = await p;
-    setErro(error ? error.message : null);
-    await carregar();
+  const adicionar = () => {
+    const texto = novo.trim();
+    if (!texto) return;
+    setErro(null);
+    inserir.mutate(
+      { texto, ordem: proximaOrdemMotivo(motivos) },
+      {
+        onSuccess: () => setNovo(''),
+        onError: (e) => setErro(e.message),
+      },
+    );
   };
 
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-600 dark:text-gray-400">Sugestões que aparecem ao marcar Não recebido ou Devolvido. O motivo continua livre.</p>
-      {erro && <p className="text-sm text-red-600">{erro}</p>}
+      {erroExibido && <p className="text-sm text-red-600">{erroExibido}</p>}
       <div className="flex gap-2">
         <input className={`${CAMPO} flex-1`} placeholder="Novo motivo" value={novo} onChange={(e) => setNovo(e.target.value)} aria-label="Novo motivo" />
-        <button
-          type="button"
-          className={BOTAO_SEC}
-          onClick={() => {
-            if (!novo.trim()) return;
-            const ordem = (motivos[motivos.length - 1]?.ordem ?? 0) + 10;
-            void executar(supabase.from('guia_motivos_sugeridos').insert({ texto: novo.trim(), ordem })).then(() => setNovo(''));
-          }}
-        >
+        <button type="button" className={BOTAO_SEC} onClick={adicionar} disabled={ocupada}>
           <Plus className="h-4 w-4" /> Adicionar
         </button>
       </div>
@@ -182,15 +197,23 @@ const Motivos: React.FC = () => {
                   type="checkbox"
                   className="checkbox-flow"
                   checked={m.ativo}
-                  onChange={(e) => void executar(supabase.from('guia_motivos_sugeridos').update({ ativo: e.target.checked, updated_at: new Date().toISOString() }).eq('id', m.id))}
+                  disabled={ocupada}
+                  onChange={(e) => {
+                    setErro(null);
+                    alterarAtivo.mutate({ id: m.id, ativo: e.target.checked }, { onError: (err) => setErro(err.message) });
+                  }}
                 />
                 Ativo
               </label>
               <button
                 type="button"
                 aria-label={`Excluir ${m.texto}`}
-                className="rounded-lg p-1 text-gray-500 hover:bg-red-50 hover:text-red-600"
-                onClick={() => void executar(supabase.from('guia_motivos_sugeridos').delete().eq('id', m.id))}
+                className="rounded-lg p-1 text-gray-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                disabled={ocupada}
+                onClick={() => {
+                  setErro(null);
+                  excluir.mutate(m.id, { onError: (err) => setErro(err.message) });
+                }}
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -202,26 +225,22 @@ const Motivos: React.FC = () => {
   );
 };
 
-const hojeIso = () => new Date().toISOString().slice(0, 10);
-const diasAtras = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
-
 const Importar: React.FC = () => {
-  const [desde, setDesde] = useState(diasAtras(7));
-  const [ate, setAte] = useState(hojeIso());
+  const [periodo, setPeriodo] = useState(periodoPadraoImportacao);
   const [rodando, setRodando] = useState(false);
   const [resultado, setResultado] = useState<string | null>(null);
 
   const rodar = async () => {
+    const intervalo = intervaloImportacao(periodo.desde, periodo.ate);
+    if (!intervalo) {
+      setResultado('Informe um período válido.');
+      return;
+    }
     setRodando(true);
     setResultado(null);
     try {
-      // Dias inteiros no relógio de Brasília: 00h do início até 00h do dia seguinte ao fim.
-      const resumos = await importarGuias(`${desde}T00:00:00-03:00`, new Date(Date.parse(`${ate}T00:00:00-03:00`) + 86_400_000).toISOString());
-      setResultado(
-        resumos
-          .map((r) => `Sistema de Admissão: ${r.status === 'ok' ? `${r.lidas} lidas, ${r.importadas} novas na fila` : r.erro ?? r.status}`)
-          .join(' · '),
-      );
+      const resumos = await importarGuias(intervalo.desdeIso, intervalo.ateIso);
+      setResultado(formatarResumoImportacao(resumos));
     } catch (e) {
       setResultado(e instanceof Error ? e.message : 'Não foi possível importar.');
     } finally {
@@ -237,13 +256,26 @@ const Importar: React.FC = () => {
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
           De
-          <input type="date" className={CAMPO} value={desde} max={ate} onChange={(e) => setDesde(e.target.value)} />
+          <input
+            type="date"
+            className={CAMPO}
+            value={periodo.desde}
+            max={periodo.ate}
+            onChange={(e) => setPeriodo((p) => ({ ...p, desde: e.target.value }))}
+          />
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
           Até
-          <input type="date" className={CAMPO} value={ate} min={desde} max={hojeIso()} onChange={(e) => setAte(e.target.value)} />
+          <input
+            type="date"
+            className={CAMPO}
+            value={periodo.ate}
+            min={periodo.desde}
+            max={diaLab(0)}
+            onChange={(e) => setPeriodo((p) => ({ ...p, ate: e.target.value }))}
+          />
         </label>
-        <button type="button" className={BOTAO_SEC} onClick={() => void rodar()} disabled={rodando}>
+        <button type="button" className={BOTAO_SEC} onClick={() => void rodar()} disabled={rodando || !periodo.desde || !periodo.ate}>
           {rodando && <Loader2 className="h-4 w-4 animate-spin" />}
           Importar
         </button>
