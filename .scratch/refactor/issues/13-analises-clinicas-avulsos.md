@@ -8,15 +8,15 @@ de exames (`ac_exames`) e mantendo o comportamento atual.
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (na branch `refactor/plano-arquitetura`, 11/12/2026; falta ir ao ar)
 
-- [ ] **Catálogo de exames (`ac_exames`) compartilhado** em `src/modules/analises-clinicas/hooks/`:
+- [x] **Catálogo de exames (`ac_exames`) compartilhado** em `src/modules/analises-clinicas/hooks/`:
       - Hook `useExamesAtivos` (`['analises-clinicas', 'exames', 'ativos']`, colunas
         `id, nome, mnemonico, material, is_cultura`, `.eq('ativo', true).order('nome')`),
         consumido por `RecoletasPage`, `CulturasPage` (derivando `is_cultura === true` por
         função pura ou chave `['analises-clinicas', 'exames', 'culturas']`) e
         `PainelColetasPage`.
-- [ ] **Exames do laudo e agendamentos elegíveis (`LaudosPage`)**:
+- [x] **Exames do laudo e agendamentos elegíveis (`LaudosPage`)**:
       - Hook `useExamesDoAgendamento(agendamentoId)` (`['analises-clinicas', 'agendamento-exames', agendamentoId]`,
         colunas `id, exame_nome, is_cultura, concluido`, ordem `created_at ASC, exame_nome ASC`).
       - Mutação `useAlternarExameConcluido` (`UPDATE ac_agendamento_exames SET concluido, concluido_em`)
@@ -26,7 +26,7 @@ de exames (`ac_exames`) e mantendo o comportamento atual.
       - Hook `useAgendamentosParaNovoLaudo` (`['analises-clinicas', 'agendamentos-para-laudo']`)
         juntando `ac_agendamentos` (`em_coleta`/`coletado`), `ac_laudos` existentes e
         contagem de `ac_agendamento_exames`.
-- [ ] **Agendamentos recentes do LAB-HUB (`ApoioImportarAgendamentoModal` e `EnvioApoioPage`)**:
+- [x] **Agendamentos recentes do LAB-HUB (`ApoioImportarAgendamentoModal` e `EnvioApoioPage`)**:
       - Hook `useAgendamentosLabhubRecentes` (`['analises-clinicas', 'agendamentos-labhub', 'recentes']`):
         `ac_agendamentos` com `labhub_id IS NOT NULL`, `data_hora DESC`, `limit(50)` para
         `ApoioImportarAgendamentoModal`.
@@ -35,7 +35,7 @@ de exames (`ac_exames`) e mantendo o comportamento atual.
         `data_hora DESC`, `limit(200)` para `EnvioApoioPage`.
       - Manter `useDocumentosAgendamento` sem cache longo (as signed URLs do LAB-HUB vencem
         em ~15 min — ver comentário em `useDocumentosAgendamento.ts:73–76`).
-- [ ] **Funções puras extraídas para `src/modules/analises-clinicas/domain/` com teste:**
+- [x] **Funções puras extraídas para `src/modules/analises-clinicas/domain/` com teste:**
       - `LaudosPage`: cruzamento agendamentos × laudos existentes × contagem de exames,
         progresso percentual, filtro posto/busca e ordenação pt-BR, validação de contagem.
       - `RecoletasPage`: `diasDecorridos(iso, agora)` / `atrasada(recoleta, agora)`, cálculo
@@ -45,15 +45,15 @@ de exames (`ac_exames`) e mantendo o comportamento atual.
         navegação de etapas (`proximaEtapa`, `etapaAnterior`).
       - `ApoioImportarAgendamentoModal`: `importavel(doc)`, pré-seleção de `pedido_medico`
         respeitando `vagas` e filtro de agendamentos por nome.
-- [ ] Nenhum `.tsx` em `src/modules/analises-clinicas/` importa `supabase` (`LaudosPage`,
+- [x] Nenhum `.tsx` em `src/modules/analises-clinicas/` importa `supabase` (`LaudosPage`,
       `RecoletasPage`, `CulturasPage`, `ApoioImportarAgendamentoModal`, `PainelColetasPage`
       e `EnvioApoioPage` limpos). Os hooks legados em `hooks/` (`useLaudos`, `useRecoletas`,
       `useCulturas`, `usePostos`, etc.) podem continuar como estão — já estão fora das telas.
-- [ ] Conferir no dev (banco de teste): abrir Laudos (marcar/desmarcar exame e abrir modal
+- [x] Conferir no dev (banco de teste): abrir Laudos (marcar/desmarcar exame e abrir modal
       de Novo laudo), Recoletas (abrir Nova recoleta e buscar exame), Culturas (abrir Nova
       cultura), Painel de Coletas (buscar exame) e Envio ao Apoio (abrir Importar
       agendamento).
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
       completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Pesquisa (10/Dez/2026)
@@ -103,3 +103,24 @@ telas — compartilhar a chave elimina buscas repetidas ao abrir os modais.
   memória os 50 agendamentos mais recentes do LAB-HUB.
 
 ## Comments
+
+**11/Dez/2026 — feito.**
+- **Regras puras em `src/modules/analises-clinicas/domain/`** (45 novos testes):
+  - `datas.ts` (`datas.test.ts`, +3 testes): `diasDecorridos(iso, agora)`.
+  - `exames.ts` (`exames.test.ts`, 6 testes): `normalizarBusca`, `filtrarExamesDeCultura` e `filtrarExamesPorTermo` (com suporte a `excluirIds` e `limite`).
+  - `laudos.ts` (`laudos.test.ts`, 17 testes): `cruzamentoAgendamentosParaLaudo`, `filtrarAgendamentosParaLaudo`, `progressoExames`, `postosDosLaudos`, `filtrarEOrdenarLaudos` (pt-BR), `validarContagemManualLaudo` e `validarExamesTotalOpcional`.
+  - `recoletas.ts` (`recoletas.test.ts`, 5 testes): `recoletaAtrasada` e `calcularTentativasPorId` (com proteção contra ciclos e auto-referências).
+  - `culturas.ts` (`culturas.test.ts`, 7 testes): `culturaAtrasada`, `calcularKpisCulturas` (incluindo taxa de positividade) e navegação de etapas (`proximaEtapa`, `etapaAnterior`).
+  - `apoioImportacao.ts` (`apoioImportacao.test.ts`, 7 testes): `importavel`, `preSelecionarPedidosMedicos`, `filtrarAgendamentosPorNome` e `agendamentosApoioPendentes`.
+- **Hooks react-query em `src/modules/analises-clinicas/hooks/`** (reexportados em `src/modules/analises-clinicas/index.ts`):
+  - `useExamesAtivos.ts`: `useExamesAtivos` (`['analises-clinicas', 'exames', 'ativos']`), compartilhado por `RecoletasPage`, `CulturasPage` (derivando `is_cultura` via `filtrarExamesDeCultura`) e `PainelColetasPage`.
+  - `useLaudoExames.ts`: `useExamesDoAgendamento(agendamentoId)` (`['analises-clinicas', 'agendamento-exames', agendamentoId]`), `useAlternarExameConcluido` (invalidando a chave e acionando `onRefetch` para sincronizar com o trigger `trg_ac_exame_concluido_sync`), `useAgendamentosParaNovoLaudo` (`['analises-clinicas', 'agendamentos-para-laudo']`) e `useInvalidarAgendamentosParaNovoLaudo`.
+  - `useAgendamentosLabhub.ts`: `useAgendamentosLabhubRecentes` (`['analises-clinicas', 'agendamentos-labhub', 'recentes']`) para `ApoioImportarAgendamentoModal` e `useAgendamentosApoioResumo` (`['analises-clinicas', 'agendamentos-apoio']`) para `EnvioApoioPage`. `useDocumentosAgendamento` mantido sem cache longo.
+- **Telas migradas:** `LaudosPage.tsx`, `RecoletasPage.tsx`, `CulturasPage.tsx`, `ApoioImportarAgendamentoModal.tsx`, `PainelColetasPage.tsx` e `EnvioApoioPage.tsx` — nenhum `.tsx` em `src/modules/analises-clinicas/` importa `supabase`.
+
+**Verificação:**
+- `npx tsc --noEmit`: 0 erros novos (apenas os 25 antigos de `MindMapNodes` / `ITProjectMindMap`).
+- `npx eslint` nos arquivos tocados: 0 erros e 0 warnings.
+- `npm test`: 317 arquivos, 3803 testes passando (45 novos nesta issue).
+- `npm run build`: build limpo.
+- `npm run dev` contra o banco de teste (`eqzqkztgzcngnxmihdom`): conferidos `/analises-clinicas/laudos` (marcação e desmarcação de `17 ALFA HIDROXIPROGESTERONA` refletindo 0→1→0 de 3 exames no modal e no card, e modal `Novo laudo`), `/analises-clinicas/recoletas` (`Nova recoleta` com busca acento-insensível `acido` no catálogo), `/analises-clinicas/culturas` (`Nova cultura` reutilizando o cache de `ac_exames` filtrado por cultura), `/analises-clinicas/coletas` e `/analises-clinicas/envio-alvaro` (`Importar do agendamento` listando e filtrando os 7 agendamentos do LAB-HUB).
