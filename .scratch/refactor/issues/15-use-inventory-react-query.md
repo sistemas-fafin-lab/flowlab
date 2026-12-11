@@ -165,6 +165,30 @@ passam a invalidar também as chaves já migradas nas issues 01–08.
     entrega rebuscados; linha e arquivo do bucket conferidos no banco.
   - Limpeza: produto excluído pela tela (movimentação e saldo em cascata) e a linha do
     histórico de alterações apagada pelo pooler. Contagens de volta a 298 / 169.
-  - Não exercidos no navegador (gravariam dados que a tela não desfaz no banco de teste):
-    aprovar/decidir SC, dar baixa, baixa por vencimento e reposição do Monitor, criar cotação.
+  - Ações que gravam e a tela não desfaz (11/12, com produto de teste `TST-ISSUE15-VAL` criado
+    pelo pooler, 20 un no Estoque, validade em 3 dias):
+    - Monitor de Validade, **Solicitar Reposição**: criou a REQ687 (SC, prioritária, 20 un =
+      2 × mínimo, "Estoque atual: 20 un" lido só dos locais centrais com `.range`); lista
+      rebuscada.
+    - Monitor de Validade, **Dar Baixa**: saída de 20 sem local de origem (legado) e produto
+      zerado; o card saiu da lista sem recarregar (37 → 36 monitorados).
+    - Gestão de Solicitações, **Aprovar** a REQ687 (`requests_decidir_sc`, sem aprovador no
+      RH): "Aprovado por … no lugar do aprovador" sem recarregar; lista e previsão de entrega
+      rebuscadas.
+    - **Iniciar Cotação** (o `createQuotation` do `useInventory`; o modal da tela de Cotações
+      usa o do `useQuotation`): cotação `open` com 1 item de 20 un.
+    - **Finalizar** (dar baixa) a REQ687 com recebedor e assinatura: saída `sale` de 20 do
+      Estoque com `request_id`, REQ687 `completed`, Aprovadas 10 → 9 e Concluídas 470 → 471
+      sem recarregar. Sem erro no console.
+    - Limpeza pelo pooler: cotação (cascata), REQ687 e produto (movimentações e saldo em
+      cascata). Contagens de volta a 298 produtos / 677 solicitações / 5 cotações / 169 em
+      Estoque Baixo.
+  - **Defeito anterior ao refactor, fora do escopo:** `createQuotation` convida os
+    fornecedores com `status: 'invited'`, mas `quotation_invited_suppliers_status_check` só
+    aceita `pending`, `responded`, `declined` e `no_response` (desde
+    `20260219120000_expand_quotations_module`). O insert dá 400 (23514), o erro só vai ao
+    console e a cotação fica sem convidados. O mesmo código está no `main`. Resolvido na
+    issue 37, tirando o convite automático.
+  - Rejeitar SC (`decideRequest` com `rejected`) não foi exercido; a aprovação cobre a mesma
+    chamada e a mesma invalidação.
 
