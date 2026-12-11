@@ -82,6 +82,19 @@ describe('registrarAdmissoes', () => {
     expect(r).toEqual({ lidas: 1202, importadas: 1201, atualizadas: 0, readmissoes: 0, ignoradas: 1 });
   });
 
+  it('tudo o que vem do sistema de Admissão é do setor de Admissão', async () => {
+    let enviadas: { setor: string | null }[] = [];
+    const deps: DependenciasRegistro = {
+      fontesExcluidas: async () => excluidas,
+      async registrar(linhas) {
+        enviadas = linhas;
+        return { importadas: 0, atualizadas: 0, readmissoes: 0, ignoradas: 0 };
+      },
+    };
+    await registrarAdmissoes([adm('0000000000001', CASSI, '2026-12-01T10:00:00Z'), { ...adm('0000000000002', CASSI, null), admitidaPorLogin: 'outra' }], 'admissao', deps);
+    expect(enviadas.map((l) => l.setor)).toEqual(['admissao', 'admissao']);
+  });
+
   it('lista vazia não consulta nada', async () => {
     const deps: DependenciasRegistro = {
       fontesExcluidas: async () => { throw new Error('não deveria'); },

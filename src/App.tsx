@@ -386,7 +386,7 @@ const AuthenticatedApp: React.FC = () => {
         <Route
           path={SITUACAO_GUIAS_PATH}
           element={
-            <ProtectedRoute anyOf={['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias']} permissions={userPermissions}>
+            <ProtectedRoute anyOf={['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias', 'canEnviarGuias']} permissions={userPermissions}>
               <SituacaoGuiasPage />
             </ProtectedRoute>
           }

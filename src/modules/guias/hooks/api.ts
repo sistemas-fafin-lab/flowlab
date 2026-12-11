@@ -3,7 +3,7 @@
 
 import { supabase } from '../../../lib/supabase';
 import type { Guia } from '../types';
-import type { EscolhaDestino, StatusGuia } from '../utils/dominio';
+import type { EscolhaDestino, SetorGuia, StatusGuia } from '../utils/dominio';
 
 /** Disparado depois de cada ação, para as telas e os contadores do menu recarregarem. */
 export const EVENTO_GUIAS_ALTERADAS = 'flowlab:guias-alteradas';
@@ -83,9 +83,9 @@ export async function marcarRecebidas(ids: string[]): Promise<{ marcadas: number
 }
 
 export type ResultadoBipagem =
-  | { tipo: 'recebida'; guia: Guia; mensagem: string; tarefa: ResultadoTarefa | null; incluida: boolean }
+  | { tipo: 'recebida'; guia: Guia; mensagem: string; tarefa: ResultadoTarefa | null }
   | { tipo: 'ja_recebida'; guia: Guia; mensagem: string }
-  | { tipo: 'nao_elegivel' | 'aplis_indisponivel'; mensagem: string };
+  | { tipo: 'nao_enviada'; mensagem: string };
 
 export async function biparGuia(codRequisicao: string): Promise<ResultadoBipagem> {
   const r = await postar<{ resultado: ResultadoBipagem }>('guias-bipar', { codRequisicao });
@@ -99,8 +99,52 @@ export async function retentarTarefa(guiaId: string, confirmoNoAplis = false): P
   return r;
 }
 
-export async function importarGuias(fonte: 'admissao' | 'aplis' | 'ambas', desde: string, ate: string) {
-  const r = await postar<{ resumos: (ResumoSincronizacao & { fonte: string; lidas: number })[] }>('guias-importar', { fonte, desde, ate });
+export async function importarGuias(desde: string, ate: string) {
+  const r = await postar<{ resumos: (ResumoSincronizacao & { fonte: string; lidas: number })[] }>('guias-importar', { desde, ate });
   avisar();
   return r.resumos;
+}
+
+export interface PreviaEnvio {
+  cod: string;
+  paciente: string | null;
+  convenio: string | null;
+  clinica: string | null;
+  reenvio: boolean;
+}
+
+/** Um bipe no envio do Atendimento: a guia pode entrar? Não grava nada. */
+/** Prévia de um bipe e o setor do envio de quem bipa (Admissão se a pessoa usa o sistema de Admissão). */
+export async function previaEnvio(
+  codRequisicao: string,
+): Promise<{ resultado: { ok: true; previa: PreviaEnvio } | { ok: false; mensagem: string }; setor: SetorGuia }> {
+  return postar('guias-envio-previa', { codRequisicao });
+}
+
+/** Setor dos envios de quem está logado (prévia sem requisição). */
+export async function setorDoMeuEnvio(): Promise<SetorGuia> {
+  const r = await postar<{ setor: SetorGuia }>('guias-envio-previa', {});
+  return r.setor;
+}
+
+export async function enviarGuias(codsRequisicao: string[]): Promise<{ setor: SetorGuia; enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }> {
+  const r = await postar<{ setor: SetorGuia; enviadas: number; reenviadas: number; recusadas: { cod: string; motivo: string }[] }>('guias-enviar', { codsRequisicao });
+  avisar();
+  return r;
+}
+
+export interface ComparacaoSetor {
+  login: string;
+  nomeAplis: string | null;
+  setoresAplis: string[];
+  nomeFlow: string | null;
+  cargoFlow: string | null;
+  setorAplis: SetorGuia | null;
+  setorFlow: SetorGuia | null;
+  setor: SetorGuia | null;
+  diverge: boolean;
+}
+
+export async function compararSetores(): Promise<{ usuarios: ComparacaoSetor[]; aplisDisponivel: boolean }> {
+  return postar<{ usuarios: ComparacaoSetor[]; aplisDisponivel: boolean }>('guias-setores-usuarios', {});
 }

@@ -6,9 +6,12 @@
 // Linhas repetidas da mesma requisição vão em ordem de admissão: a primeira cria a guia e as
 // seguintes viram `readmissao` no histórico. Sem fonte pagadora, a linha é ignorada (a
 // reconciliação pelo backup do apLIS a traz com a fonte).
+//
+// Só o sistema de Admissão grava por aqui, e tudo o que vem dele é do setor de Admissão (quem usa
+// o sistema de Admissão é da Admissão). A outra entrada da fila é o envio bipado (envio.ts).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { OrigemGuia } from '../../../src/modules/guias/utils/dominio.js';
+import type { OrigemGuia, SetorGuia } from '../../../src/modules/guias/utils/dominio.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 
 export interface AdmissaoLida {
@@ -23,6 +26,9 @@ export interface AdmissaoLida {
   admitidaEm: string | null;
   admitidaPorLogin: string | null;
   admitidaPorNome: string | null;
+  /** Local de Origem no apLIS (o sistema de Admissão não tem). */
+  clinicaId?: number | null;
+  clinicaNome?: string | null;
 }
 
 export interface ResumoRegistro {
@@ -44,6 +50,9 @@ interface LinhaRpc {
   admitida_em: string | null;
   admitida_por_login: string | null;
   admitida_por_nome: string | null;
+  clinica_id: number | null;
+  clinica_nome: string | null;
+  setor: SetorGuia | null;
 }
 
 export interface DependenciasRegistro {
@@ -89,6 +98,9 @@ export function prepararLinhas(
       admitida_em: a.admitidaEm,
       admitida_por_login: a.admitidaPorLogin ? a.admitidaPorLogin.trim().toLowerCase() : null,
       admitida_por_nome: a.admitidaPorNome,
+      clinica_id: a.clinicaId ?? null,
+      clinica_nome: a.clinicaNome ?? null,
+      setor: null,
     });
   }
   linhas.sort((x, y) => {
@@ -109,6 +121,7 @@ export async function registrarAdmissoes(
   if (!admissoes.length) return resumo;
   const { linhas, foraDaFila } = prepararLinhas(admissoes, await deps.fontesExcluidas());
   resumo.ignoradas += foraDaFila;
+  if (origem === 'admissao') for (const l of linhas) l.setor = 'admissao';
   for (let i = 0; i < linhas.length; i += LOTE) {
     const r = await deps.registrar(linhas.slice(i, i + LOTE), origem);
     resumo.importadas += r.importadas;

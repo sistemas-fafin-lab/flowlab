@@ -161,8 +161,10 @@ export const ALL_PERMISSION_KEYS: { key: string; label: string; group: string; d
   // openspec/changes/situacao-de-guias: o Faturamento confere as guias físicas que a Admissão
   // envia (e o Flow abre/conclui as tarefas no apLIS); Admissão e Atendimento só consultam.
   { key: 'canConferirGuias', label: 'Conferir guias (Recebimento de guias)', group: 'Situação de Guias', description: 'Bipar e marcar guias como Recebido, Não recebido ou Devolvido; abre e conclui as tarefas no apLIS.' },
-  { key: 'canViewSituacaoGuias', label: 'Consultar Situação das guias', group: 'Situação de Guias', description: 'Ver o que o Faturamento conferiu das requisições admitidas, sem alterar nada.' },
+  { key: 'canViewSituacaoGuias', label: 'Consultar Situação das guias', group: 'Situação de Guias', description: 'Ver o que foi enviado e o que o Faturamento conferiu, sem alterar nada.' },
   { key: 'canGerenciarGuias', label: 'Configurar Situação de Guias', group: 'Situação de Guias', description: 'Fontes pagadoras que entram na fila, motivos sugeridos e reimportação de um período.' },
+  { key: 'canEnviarGuias', label: 'Enviar guias ao Faturamento (bipar o envio)', group: 'Situação de Guias', description: 'Na Situação das guias, bipar as requisições do Atendimento e enviá-las ao Faturamento.' },
+  { key: 'canSupervisionarGuias', label: 'Supervisor do Faturamento: desmarcar guia recebida', group: 'Situação de Guias', description: 'Desfazer um Recebido no Recebimento de guias (os demais só marcam).' },
   // ── Controle de Custos ──────────────────────────────────────────────────────
   // Fora das chaves do Faturamento de propósito: custo e margem são sensíveis e poucos
   // veem (20261026150000). Gerenciar implica ver, na tela e na RLS das tabelas custo_*.

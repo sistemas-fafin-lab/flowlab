@@ -7,7 +7,7 @@ import DatePicker from '../../../components/DatePicker';
 import Switch from '../../../components/Switch';
 import { PAYMENT_METHOD_LABELS, PAYMENT_TYPE_LABELS } from '../../../utils/paymentUtils';
 import { FORMAS, TIPOS, type FiltrosPagamentos, type OpcoesRecortes, type OrdemPedidos, type PeriodoPagamento } from '../domain/filtrosPagamentos';
-import { useTravarRolagem } from '../hooks/useTravarRolagem';
+import { useTravarRolagem } from '../../../hooks/useTravarRolagem';
 import { ALCA_MODAL, CABECALHO_MODAL, CAMPO, CORPO_MODAL, FUNDO_MODAL, PAINEL_MODAL, RODAPE_MODAL, ROTULO } from './estilos';
 
 // Os recortes que não cabem na barra. Aplica na hora (a lista é filtrada no navegador, sem ida

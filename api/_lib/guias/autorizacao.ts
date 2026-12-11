@@ -6,7 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdminClient } from '../supabase.js';
 
-export type ChaveGuias = 'canConferirGuias' | 'canViewSituacaoGuias' | 'canGerenciarGuias';
+export type ChaveGuias = 'canConferirGuias' | 'canViewSituacaoGuias' | 'canGerenciarGuias' | 'canEnviarGuias' | 'canSupervisionarGuias';
 
 export interface OperadorGuias {
   id: string;

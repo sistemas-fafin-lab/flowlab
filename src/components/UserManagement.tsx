@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Users, Edit, Shield, Plus, X, Save, UserCog, User, ShieldCheck, DollarSign, Settings, Check, Trash2, Lock, Search, SlidersHorizontal, UserPlus, KanbanSquare, Ban, UserCheck, Building2 } from 'lucide-react';
+import { Users, Edit, Shield, Plus, X, UserCog, User, ShieldCheck, DollarSign, Settings, Check, Trash2, Lock, Search, SlidersHorizontal, UserPlus, KanbanSquare, Ban, UserCheck, Building2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useNotification } from '../hooks/useNotification';
 import { useDialog } from '../hooks/useDialog';
-import { UserProfile, Department, CustomRole } from '../types';
+import { UserProfile, CustomRole } from '../types';
 import { DEPARTMENTS, getDepartmentLabel, ALL_PERMISSION_KEYS, hasPermission } from '../utils/permissions';
 import { useBoards } from '../modules/board';
 import Notification from './Notification';
@@ -15,48 +15,27 @@ import {
   cargosQuePodeDar,
   chavesUsuarios,
   ErroContaUsuario,
-  mensagemAposSalvarUsuario,
-  normalizarValorAlcada,
   useAlcadas,
   useCargos,
-  useCriarCargo,
   useDesativarUsuario,
-  useEditarCargo,
   useExcluirCargo,
   useExcluirUsuario,
-  useLoginAplis,
   useNiveisDeAlcada,
   useReativarUsuario,
-  useSalvarEdicaoUsuario,
   useSalvarNiveisDeAlcada,
   useUsuarios,
   type NivelAlcada,
 } from '../modules/usuarios';
-import { cpfDaEdicao, formatCPF } from '../utils/cpf';
-
-const GROUP_COLORS: Record<string, {
-  dot: string;
-  activePill: string;
-  activeText: string;
-  groupHeader: string;
-  groupBg: string;
-}> = {
-  'Dashboard':      { dot: 'bg-purple-500',  activePill: 'bg-purple-100 dark:bg-purple-900/40 border-purple-300 dark:border-purple-700',  activeText: 'text-purple-700 dark:text-purple-300',  groupHeader: 'text-purple-600 dark:text-purple-400',  groupBg: 'border-l-2 border-purple-300 dark:border-purple-700 pl-3' },
-  'Produtos':       { dot: 'bg-blue-500',    activePill: 'bg-blue-100 dark:bg-blue-900/40 border-blue-300 dark:border-blue-700',      activeText: 'text-blue-700 dark:text-blue-300',      groupHeader: 'text-blue-600 dark:text-blue-400',      groupBg: 'border-l-2 border-blue-300 dark:border-blue-700 pl-3' },
-  'Movimentações':  { dot: 'bg-cyan-500',    activePill: 'bg-cyan-100 dark:bg-cyan-900/40 border-cyan-300 dark:border-cyan-700',      activeText: 'text-cyan-700 dark:text-cyan-300',      groupHeader: 'text-cyan-600 dark:text-cyan-400',      groupBg: 'border-l-2 border-cyan-300 dark:border-cyan-700 pl-3' },
-  'Solicitações':   { dot: 'bg-emerald-500', activePill: 'bg-emerald-100 dark:bg-emerald-900/40 border-emerald-300 dark:border-emerald-700', activeText: 'text-emerald-700 dark:text-emerald-300', groupHeader: 'text-emerald-600 dark:text-emerald-400', groupBg: 'border-l-2 border-emerald-300 dark:border-emerald-700 pl-3' },
-  'Monitoramento':  { dot: 'bg-orange-500',  activePill: 'bg-orange-100 dark:bg-orange-900/40 border-orange-300 dark:border-orange-700',  activeText: 'text-orange-700 dark:text-orange-300',  groupHeader: 'text-orange-600 dark:text-orange-400',  groupBg: 'border-l-2 border-orange-300 dark:border-orange-700 pl-3' },
-  'Administração':  { dot: 'bg-rose-500',    activePill: 'bg-rose-100 dark:bg-rose-900/40 border-rose-300 dark:border-rose-700',      activeText: 'text-rose-700 dark:text-rose-300',      groupHeader: 'text-rose-600 dark:text-rose-400',      groupBg: 'border-l-2 border-rose-300 dark:border-rose-700 pl-3' },
-  'Tecnologia':     { dot: 'bg-violet-500',  activePill: 'bg-violet-100 dark:bg-violet-900/40 border-violet-300 dark:border-violet-700',  activeText: 'text-violet-700 dark:text-violet-300',  groupHeader: 'text-violet-600 dark:text-violet-400',  groupBg: 'border-l-2 border-violet-300 dark:border-violet-700 pl-3' },
-  'Sistemas Externos': { dot: 'bg-slate-500', activePill: 'bg-slate-100 dark:bg-slate-900/40 border-slate-300 dark:border-slate-700', activeText: 'text-slate-700 dark:text-slate-300', groupHeader: 'text-slate-600 dark:text-slate-400', groupBg: 'border-l-2 border-slate-300 dark:border-slate-700 pl-3' },
-  'RH':             { dot: 'bg-teal-500',    activePill: 'bg-teal-100 dark:bg-teal-900/40 border-teal-300 dark:border-teal-700',      activeText: 'text-teal-700 dark:text-teal-300',      groupHeader: 'text-teal-600 dark:text-teal-400',      groupBg: 'border-l-2 border-teal-300 dark:border-teal-700 pl-3' },
-};
+import UsuarioEdicaoModal from './usuarios/UsuarioEdicaoModal';
+import CargoFormModal from './usuarios/CargoFormModal';
+import { GROUP_COLORS } from './usuarios/tipos';
 
 const UserManagement: React.FC = () => {
   const queryClient = useQueryClient();
   const { userProfile } = useAuth();
   const { notification, showSuccess, showError, showWarning, hideNotification } = useNotification();
   const { confirmDialog, showConfirmDialog, hideConfirmDialog, handleConfirmDialogConfirm } = useDialog();
+  const notificar = { showSuccess, showError, showWarning };
   const usersQuery = useUsuarios();
   const users = usersQuery.data ?? [];
   const loading = usersQuery.isLoading;
@@ -71,22 +50,15 @@ const UserManagement: React.FC = () => {
   const desativarUsuarioMutation = useDesativarUsuario();
   const reativarUsuarioMutation = useReativarUsuario();
   const excluirUsuarioMutation = useExcluirUsuario();
-  const salvarEdicaoMutation = useSalvarEdicaoUsuario();
-  const criarCargoMutation = useCriarCargo();
-  const editarCargoMutation = useEditarCargo();
   const excluirCargoMutation = useExcluirCargo();
   const salvarNiveisMutation = useSalvarNiveisDeAlcada();
 
-  const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [usuarioEmEdicao, setUsuarioEmEdicao] = useState<UserProfile | null>(null);
   const [showNewUserForm, setShowNewUserForm] = useState(false);
   const [showLevelConfig, setShowLevelConfig] = useState(false);
-  const isSubmitting = salvarEdicaoMutation.isPending;
   const isSavingLevels = salvarNiveisMutation.isPending;
-  const isSavingRole = criarCargoMutation.isPending || editarCargoMutation.isPending;
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
-  const topRef = React.useRef<HTMLDivElement>(null);
 
   // ─── Tab management ─────────────────────────────────────────────────────────
   const [activeTab, setActiveTab] = useState<'users' | 'roles' | 'departamentos'>('users');
@@ -102,32 +74,9 @@ const UserManagement: React.FC = () => {
   // Cadastro: sem Gerenciar cargos, só cargos sem permissão acima das de quem cadastra
   // (a rota /api/users/create aplica a mesma regra).
   const cargosPermitidosNoCadastro = cargosQuePodeDar(customRoles, userProfile?.permissions || []);
-  const [showRoleForm, setShowRoleForm] = useState(false);
-  const [editingRole, setEditingRole] = useState<CustomRole | null>(null);
-  const [roleFormData, setRoleFormData] = useState({
-    name: '',
-    description: '',
-    permissions: [] as string[],
-    boardId: '' as string,
-  });
+  // Modal de cargo: 'novo' = criar.
+  const [cargoEmEdicao, setCargoEmEdicao] = useState<CustomRole | 'novo' | null>(null);
   const { boards } = useBoards();
-
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    cpf: '',
-    customRoleId: '' as string,
-    department: 'AREA_TECNICA' as Department,
-    approvalLevel: 'none',
-    customMaxAmount: '' as string | number,
-    canApprove: false,
-  });
-
-  // Login do apLIS (Situação de Guias): lido sob demanda ao abrir a edição e gravado pela RPC definir_login_aplis.
-  const [loginAplis, setLoginAplis] = useState('');
-  const [loginAplisOriginal, setLoginAplisOriginal] = useState('');
-  const loginAplisAplicadoParaRef = React.useRef<string | null>(null);
-  const loginAplisQuery = useLoginAplis(editingUser?.id ?? null);
 
   // State for editing approval level configs (`null` = ainda sem alteração local; usa `approvalLevels`).
   const [editingLevels, setEditingLevels] = useState<NivelAlcada[] | null>(null);
@@ -151,17 +100,6 @@ const UserManagement: React.FC = () => {
     if (niveisQuery.error) console.error('Erro ao carregar configuração de alçadas:', niveisQuery.error);
   }, [niveisQuery.error]);
 
-  useEffect(() => {
-    // Resposta atrasada de outro usuário (ou depois de fechar o formulário) é descartada
-    // pela chave do hook, e o que já foi digitado não é sobrescrito.
-    if (!editingUser || !loginAplisQuery.isSuccess || loginAplisQuery.isFetching) return;
-    if (loginAplisAplicadoParaRef.current === editingUser.id) return;
-    loginAplisAplicadoParaRef.current = editingUser.id;
-    const login = loginAplisQuery.data ?? '';
-    setLoginAplis((atual) => atual || login);
-    setLoginAplisOriginal(login);
-  }, [editingUser, loginAplisQuery.isSuccess, loginAplisQuery.isFetching, loginAplisQuery.data]);
-
   const handleSaveLevelConfig = async () => {
     try {
       await salvarNiveisMutation.mutateAsync(niveisEmEdicao);
@@ -174,33 +112,7 @@ const UserManagement: React.FC = () => {
     }
   };
 
-  const handleEdit = (user: UserProfile) => {
-    const userLimit = userApprovalLimits[user.id];
-    const mesmoUsuario = editingUser?.id === user.id;
-    setFormData({
-      name: user.name,
-      email: user.email,
-      cpf: formatCPF(user.cpf ?? ''),
-      customRoleId: user.customRoleId || '',
-      department: user.department,
-      approvalLevel: userLimit?.approvalLevel || 'none',
-      customMaxAmount: userLimit?.customMaxAmount ?? '',
-      canApprove: userLimit?.canApprove || false,
-    });
-    setEditingUser(user);
-    setShowAddForm(true);
-    if (!mesmoUsuario) {
-      loginAplisAplicadoParaRef.current = null;
-    }
-    const login = mesmoUsuario && loginAplisQuery.isSuccess ? (loginAplisQuery.data ?? '') : '';
-    setLoginAplis(login);
-    setLoginAplisOriginal(login);
-    
-    // Scroll suave para o topo onde o formulário é exibido
-    setTimeout(() => {
-      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 100);
-  };
+  const handleEdit = (user: UserProfile) => setUsuarioEmEdicao(user);
 
   const handleDeactivateUser = (user: UserProfile) => {
     if (user.id === userProfile?.id) {
@@ -285,109 +197,6 @@ const UserManagement: React.FC = () => {
     );
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    try {
-      if (editingUser) {
-        // CPF validado antes de confirmar troca de e-mail ou gravar qualquer coisa.
-        // Ao ganhar CPF, o trigger do perfil cria (ou vincula) o colaborador do RH; o banco
-        // recusa um CPF que diverge do colaborador já ligado ou que é de outra pessoa
-        // (user_profiles_cpf_igual_ao_do_rh).
-        const cpfEditado = cpfDaEdicao(formData.cpf, editingUser.cpf ?? null);
-        if ('erro' in cpfEditado) {
-          showError(cpfEditado.erro);
-          return;
-        }
-
-        const novoEmail = formData.email.trim().toLowerCase();
-        const emailAlterado = novoEmail !== editingUser.email.trim().toLowerCase();
-        if (emailAlterado) {
-          const confirmado = window.confirm(
-            `Alterar o e-mail de login de ${editingUser.email} para ${novoEmail}?\n\n` +
-            'A troca vale imediatamente: o acesso pelo endereço antigo deixa de funcionar. A senha não muda.'
-          );
-          if (!confirmado) {
-            return;
-          }
-        }
-
-        const customAmount = normalizarValorAlcada(formData.customMaxAmount);
-
-        const resultado = await salvarEdicaoMutation.mutateAsync({
-          userId: editingUser.id,
-          nome: formData.name,
-          email: formData.email,
-          emailAtual: editingUser.email,
-          loginAplis,
-          loginAplisOriginal,
-          customRoleId: formData.customRoleId,
-          departamento: formData.department,
-          departamentoAtual: editingUser.department,
-          cpfEditado,
-          alcada: {
-            approvalLevel: formData.approvalLevel,
-            customMaxAmount: customAmount,
-            canApprove: formData.canApprove,
-          },
-        });
-
-        const mensagem = mensagemAposSalvarUsuario({
-          emailAlterado: resultado.emailAlterado,
-          ehProprioUsuario: editingUser.id === userProfile?.id,
-          novoEmail: resultado.novoEmail,
-          departamento: formData.department,
-          departamentoRh: resultado.departamentoRh,
-        });
-
-        if (mensagem.tipo === 'warning') {
-          showWarning(mensagem.titulo, mensagem.texto);
-        } else {
-          showSuccess(mensagem.titulo, mensagem.texto);
-        }
-      } else {
-        // For new users, we would need to handle auth.users creation
-        // This is typically done through Supabase Auth API
-        showError('Criação de novos usuários deve ser feita através do sistema de autenticação.');
-        return;
-      }
-
-      handleCancel();
-    } catch (error) {
-      if (error instanceof ErroContaUsuario) {
-        showError(error.message);
-        return;
-      }
-      console.error('Erro ao salvar usuário:', error);
-      showError('Erro ao salvar usuário. Tente novamente.');
-    }
-  };
-
-  const handleCancel = () => {
-    setFormData({
-      name: '',
-      email: '',
-      cpf: '',
-      customRoleId: '',
-      department: 'AREA_TECNICA',
-      approvalLevel: 'none',
-      customMaxAmount: '',
-      canApprove: false,
-    });
-    setEditingUser(null);
-    setShowAddForm(false);
-    loginAplisAplicadoParaRef.current = null;
-    setLoginAplis('');
-    setLoginAplisOriginal('');
-  };
-
-  const handleDepartmentChange = (department: Department) => {
-    setFormData(prev => ({
-      ...prev,
-      department
-    }));
-  };
-
   // Chamado pelo NewUserForm após cadastro bem-sucedido
   // `semFlow`: só o apLIS e/ou o LabPoints foram criados, sem conta nova no Flow nem e-mail de boas-vindas dele.
   const handleUserCreated = async (warnings: string[], aplisCriado?: string | null, semFlow?: boolean) => {
@@ -408,66 +217,7 @@ const UserManagement: React.FC = () => {
   };
 
   // ─── Roles CRUD helpers ─────────────────────────────────────────────────────
-  const handleEditRole = (role: CustomRole) => {
-    setRoleFormData({
-      name: role.name,
-      description: role.description || '',
-      permissions: [...role.permissions],
-      boardId: role.boardId || '',
-    });
-    setEditingRole(role);
-    setShowRoleForm(true);
-  };
-
-  const handleCancelRole = () => {
-    setRoleFormData({ name: '', description: '', permissions: [], boardId: '' });
-    setEditingRole(null);
-    setShowRoleForm(false);
-  };
-
-  const togglePermission = (key: string) => {
-    setRoleFormData(prev => ({
-      ...prev,
-      permissions: prev.permissions.includes(key)
-        ? prev.permissions.filter(p => p !== key)
-        : [...prev.permissions, key],
-    }));
-  };
-
-  const toggleAllPermissions = () => {
-    const allKeys = ALL_PERMISSION_KEYS.map(p => p.key);
-    setRoleFormData(prev => ({
-      ...prev,
-      permissions: prev.permissions.length === allKeys.length ? [] : allKeys,
-    }));
-  };
-
-  const handleSaveRole = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!roleFormData.name.trim()) return;
-
-    try {
-      if (editingRole) {
-        await editarCargoMutation.mutateAsync({
-          id: editingRole.id,
-          dados: roleFormData,
-        });
-        showSuccess('Cargo atualizado com sucesso!');
-      } else {
-        await criarCargoMutation.mutateAsync(roleFormData);
-        showSuccess('Cargo criado com sucesso!');
-      }
-
-      handleCancelRole();
-    } catch (error) {
-      console.error('Erro ao salvar cargo:', error);
-      const mensagemErro =
-        error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
-          ? error.message
-          : '';
-      showError(mensagemErro.includes('unique') ? 'Já existe um cargo com este nome.' : 'Erro ao salvar cargo.');
-    }
-  };
+  const handleEditRole = (role: CustomRole) => setCargoEmEdicao(role);
 
   const handleDeleteRole = async (role: CustomRole) => {
     if (role.isSystem) return;
@@ -480,12 +230,6 @@ const UserManagement: React.FC = () => {
       console.error('Erro ao excluir cargo:', error);
       showError('Erro ao excluir cargo.');
     }
-  };
-
-  // Get selected role's permission info for the user edit form
-  const getSelectedRolePermissions = (): string[] => {
-    const role = customRoles.find(r => r.id === formData.customRoleId);
-    return role?.permissions || [];
   };
 
   // ─── Derived: filtered users ────────────────────────────────────────────────
@@ -525,7 +269,7 @@ const UserManagement: React.FC = () => {
   }
 
   return (
-    <div className="space-y-6" ref={topRef}>
+    <div className="space-y-6">
       <Notification
         type={notification.type}
         title={notification.title}
@@ -731,291 +475,27 @@ const UserManagement: React.FC = () => {
         </div>
       )}
 
-      {/* Add/Edit Form */}
-      {activeTab === 'users' && showAddForm && (
-        <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-100 dark:border-gray-700 p-6 animate-scale-in">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
-              {editingUser ? 'Editar Usuário' : 'Novo Usuário'}
-            </h3>
-            <button
-              onClick={handleCancel}
-              className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-all duration-200"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+      {usuarioEmEdicao && (
+        <UsuarioEdicaoModal
+          key={usuarioEmEdicao.id}
+          usuario={usuarioEmEdicao}
+          limite={userApprovalLimits[usuarioEmEdicao.id]}
+          cargos={customRoles}
+          niveis={approvalLevels}
+          rotuloNivel={getApprovalLevelLabel}
+          notificar={notificar}
+          aoFechar={() => setUsuarioEmEdicao(null)}
+        />
+      )}
 
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Nome Completo *
-              </label>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                required
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100"
-                placeholder="Nome do usuário"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Email *
-              </label>
-              <input
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                required
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 dark:disabled:bg-gray-600 transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100"
-                placeholder="email@empresa.com"
-              />
-              {editingUser && (
-                <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  Este é o e-mail de login. Alterá-lo vale imediatamente e derruba o acesso pelo endereço antigo; a senha não muda.
-                </p>
-              )}
-            </div>
-
-            {editingUser && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Login do apLIS
-              </label>
-              <input
-                type="text"
-                value={loginAplis}
-                onChange={(e) => setLoginAplis(e.target.value)}
-                autoComplete="off"
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100"
-                placeholder="ex.: maria.silva"
-              />
-              <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                Liga quem admitiu a guia no apLIS a este usuário (tarefas de devolução). Deixe vazio se a pessoa não usa o apLIS.
-              </p>
-            </div>
-            )}
-
-            {editingUser && (
-              <div>
-                <label htmlFor="editar-usuario-cpf" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  CPF
-                </label>
-                <input
-                  id="editar-usuario-cpf"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={formData.cpf}
-                  onChange={(e) => setFormData(prev => ({ ...prev, cpf: formatCPF(e.target.value) }))}
-                  className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100 tabular-nums"
-                  placeholder="000.000.000-00"
-                />
-                <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  Liga a conta ao colaborador do RH. Contas de setor podem ficar sem CPF.
-                </p>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Departamento *
-              </label>
-              <select
-                value={formData.department}
-                onChange={(e) => handleDepartmentChange(e.target.value as Department)}
-                required
-                className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100 cursor-pointer"
-              >
-                {DEPARTMENTS.map(dept => (
-                  <option key={dept} value={dept}>{getDepartmentLabel(dept)}</option>
-                ))}
-              </select>
-            </div>
-
-<div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                Cargo *
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
-                {customRoles.map(role => {
-                  const isSelected = formData.customRoleId === role.id;
-                  const coveragePct = Math.round((role.permissions.length / ALL_PERMISSION_KEYS.length) * 100);
-                  const activeGroups = [...new Set(ALL_PERMISSION_KEYS.filter(p => role.permissions.includes(p.key)).map(p => p.group))];
-                  return (
-                    <button
-                      key={role.id}
-                      type="button"
-                      onClick={() => setFormData(prev => ({ ...prev, customRoleId: role.id }))}
-                      className={`relative group text-left rounded-xl border-2 p-3 transition-all duration-150 ${
-                        isSelected
-                          ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/20 shadow-md shadow-blue-500/10'
-                          : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700/30 hover:border-blue-300 dark:hover:border-blue-600 hover:shadow-sm'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2 mb-2">
-                        <span className={`text-sm font-semibold leading-tight ${
-                          isSelected ? 'text-blue-700 dark:text-blue-300' : 'text-gray-800 dark:text-gray-200'
-                        }`}>{role.name}</span>
-                        {isSelected && (
-                          <span className="flex-shrink-0 w-4 h-4 rounded-full bg-blue-500 dark:bg-blue-400 flex items-center justify-center">
-                            <Check className="w-2.5 h-2.5 text-white" />
-                          </span>
-                        )}
-                        {role.isSystem && !isSelected && (
-                          <Lock className="flex-shrink-0 w-3 h-3 text-gray-400 dark:text-gray-500" />
-                        )}
-                      </div>
-                      <div className="flex gap-1 flex-wrap mb-2">
-                        {activeGroups.map(g => (
-                          <span key={g} className={`w-2 h-2 rounded-full ${GROUP_COLORS[g]?.dot || 'bg-gray-400'}`} title={g} />
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1 h-1 bg-gray-200 dark:bg-gray-600 rounded-full overflow-hidden">
-                          <div
-                            className={`h-1 rounded-full transition-all duration-300 ${
-                              isSelected ? 'bg-gradient-to-r from-blue-400 to-indigo-400' : 'bg-gradient-to-r from-gray-300 to-gray-400 dark:from-gray-500 dark:to-gray-600'
-                            }`}
-                            style={{ width: `${coveragePct}%` }}
-                          />
-                        </div>
-                        <span className="text-[10px] text-gray-400 dark:text-gray-500 tabular-nums whitespace-nowrap">{coveragePct}%</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              {customRoles.length === 0 && (
-                <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">Nenhum cargo cadastrado. Crie cargos na aba "Cargos e Permissões".</p>
-              )}
-            </div>
-
-            {/* Approval Limits Section */}
-            {hasPermission(getSelectedRolePermissions(), 'canApproveRequests') && (
-              <>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    <DollarSign className="w-4 h-4 inline mr-1" />
-                    Alçada de Aprovação
-                  </label>
-                  <select
-                    value={formData.approvalLevel}
-                    onChange={(e) => setFormData(prev => ({ ...prev, approvalLevel: e.target.value, customMaxAmount: '' }))}
-                    className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100 cursor-pointer"
-                  >
-                    {approvalLevels.map(level => (
-                      <option key={level.level} value={level.level}>
-                        {getApprovalLevelLabel(level.level)}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Valor padrão do nível: R$ {(approvalLevels.find(l => l.level === formData.approvalLevel)?.maxAmount || 0).toLocaleString('pt-BR')}
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Valor Personalizado (opcional)
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400">R$</span>
-                    <input
-                      type="number"
-                      value={formData.customMaxAmount}
-                      onChange={(e) => setFormData(prev => ({ ...prev, customMaxAmount: e.target.value }))}
-                      min="0"
-                      step="100"
-                      className="w-full pl-10 pr-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100"
-                      placeholder="Deixe vazio para usar valor do nível"
-                    />
-                  </div>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    Defina um valor específico para este usuário (sobrescreve o valor do nível)
-                  </p>
-                </div>
-
-                <div className="flex items-center">
-                  <label className="flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={formData.canApprove}
-                      onChange={(e) => setFormData(prev => ({ ...prev, canApprove: e.target.checked }))}
-                      className="w-5 h-5 rounded border-gray-300 dark:border-gray-600 text-blue-600 focus:ring-blue-500"
-                    />
-                    <span className="ml-3 text-sm font-medium text-gray-700 dark:text-gray-300">
-                      Pode aprovar cotações
-                    </span>
-                  </label>
-                </div>
-              </>
-            )}
-
-            <div className="md:col-span-2">
-              <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/30 dark:to-indigo-900/30 p-4 rounded-xl border border-blue-100 dark:border-blue-800">
-                <h4 className="text-sm font-medium text-blue-800 dark:text-blue-200 mb-2">Permissões do Cargo Selecionado:</h4>
-                <div className="text-xs text-blue-700 dark:text-blue-300">
-                  {formData.customRoleId ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {getSelectedRolePermissions().map(perm => {
-                        const info = ALL_PERMISSION_KEYS.find(p => p.key === perm);
-                        return (
-                          <span key={perm} className="px-2 py-0.5 bg-blue-100 dark:bg-blue-800/50 rounded-md">
-                            {info?.label || perm}
-                          </span>
-                        );
-                      })}
-                      {getSelectedRolePermissions().length === 0 && (
-                        <p className="text-gray-500">Nenhuma permissão atribuída a este cargo.</p>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="text-gray-500">Selecione um cargo para ver as permissões.</p>
-                  )}
-                  {formData.canApprove && formData.approvalLevel !== 'none' && (
-                    <p className="text-green-700 dark:text-green-300 font-medium mt-2">
-                      • Alçada de aprovação: {formData.customMaxAmount 
-                        ? `R$ ${parseFloat(String(formData.customMaxAmount)).toLocaleString('pt-BR')} (personalizado)`
-                        : getApprovalLevelLabel(formData.approvalLevel)
-                      }
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="md:col-span-2 flex justify-end space-x-3">
-              <button
-                type="button"
-                onClick={handleCancel}
-                className="px-4 py-2.5 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-600 transition-all duration-200 font-medium"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="px-6 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 flex items-center font-medium shadow-md shadow-blue-500/25 hover:shadow-lg hover:shadow-blue-500/30"
-              >
-                {isSubmitting ? (
-                  <>
-                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2"></div>
-                    Salvando...
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-4 h-4 mr-2" />
-                    {editingUser ? 'Atualizar' : 'Criar'}
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
+      {cargoEmEdicao && (
+        <CargoFormModal
+          key={cargoEmEdicao === 'novo' ? 'novo' : cargoEmEdicao.id}
+          cargo={cargoEmEdicao === 'novo' ? null : cargoEmEdicao}
+          boards={boards}
+          notificar={notificar}
+          aoFechar={() => setCargoEmEdicao(null)}
+        />
       )}
 
       {/* Search & Filters */}
@@ -1085,22 +565,22 @@ const UserManagement: React.FC = () => {
           <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
             <thead className="bg-gradient-to-r from-gray-50 to-slate-50 dark:from-gray-700 dark:to-slate-700">
               <tr>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   Usuário
                 </th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   Departamento
                 </th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   Perfil
                 </th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   Alçada
                 </th>
-                <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                   Criado em
                 </th>
-                <th className="w-px px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
+                <th className="w-px px-4 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
                   Ações
                 </th>
               </tr>
@@ -1127,12 +607,12 @@ const UserManagement: React.FC = () => {
 
                 return (
                 <tr key={user.id} className="hover:bg-blue-50/50 dark:hover:bg-blue-900/20 transition-colors duration-150">
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-4 whitespace-nowrap">
                     <div className="flex items-center">
                       <div className={`w-10 h-10 rounded-xl flex items-center justify-center mr-3 shadow-md ${roleGradient}`}>
                         {roleIcon}
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{user.name}</span>
                           {isDeleted ? (
@@ -1145,14 +625,14 @@ const UserManagement: React.FC = () => {
                             </span>
                           ) : null}
                         </div>
-                        <div className="text-sm text-gray-500 dark:text-gray-400">{user.email}</div>
+                        <div className="max-w-[16rem] truncate text-sm text-gray-500 dark:text-gray-400" title={user.email}>{user.email}</div>
                       </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-4 whitespace-nowrap">
                     <span className="text-sm text-gray-700 dark:text-gray-300 font-medium">{getDepartmentLabel(user.department)}</span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-4 whitespace-nowrap">
                     <span className={`px-3 py-1 text-xs font-medium rounded-full ${
                       nivel === 'admin' ? 'bg-gradient-to-r from-red-100 to-rose-100 dark:from-red-900/50 dark:to-rose-900/50 text-red-800 dark:text-red-200' :
                       nivel === 'operacao' ? 'bg-gradient-to-r from-blue-100 to-indigo-100 dark:from-blue-900/50 dark:to-indigo-900/50 text-blue-800 dark:text-blue-200' :
@@ -1161,7 +641,7 @@ const UserManagement: React.FC = () => {
                       {user.roleName || 'Sem cargo'}
                     </span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-4 whitespace-nowrap">
                     {userLimit?.canApprove ? (
                       <div className="flex flex-col">
                         <div className="flex items-center">
@@ -1181,10 +661,10 @@ const UserManagement: React.FC = () => {
                       <span className="text-sm text-gray-400 dark:text-gray-500">Sem alçada</span>
                     )}
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                  <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                     {new Date(user.createdAt).toLocaleDateString('pt-BR')}
                   </td>
-                  <td className="w-px px-6 py-4 whitespace-nowrap text-sm font-medium">
+                  <td className="w-px px-4 py-4 whitespace-nowrap text-sm font-medium">
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => handleEdit(user)}
@@ -1263,177 +743,15 @@ const UserManagement: React.FC = () => {
       {/* ─── Aba: Cargos e Permissões ─────────────────────────────────────── */}
       {activeTab === 'roles' && (
         <div className="space-y-6 animate-fade-in-up">
-          {/* Role Form */}
-          {showRoleForm ? (
-            <div className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-xl rounded-2xl shadow-lg border border-gray-100 dark:border-gray-700 p-6 animate-scale-in">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
-                  {editingRole ? 'Editar Cargo' : 'Novo Cargo'}
-                </h3>
-                <button
-                  onClick={handleCancelRole}
-                  className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-all duration-200"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <form onSubmit={handleSaveRole} className="space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Nome do Cargo *
-                    </label>
-                    <input
-                      type="text"
-                      value={roleFormData.name}
-                      onChange={(e) => setRoleFormData(prev => ({ ...prev, name: e.target.value }))}
-                      required
-                      disabled={editingRole?.isSystem}
-                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100 disabled:opacity-50"
-                      placeholder="Ex: Analista Financeiro"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Descrição
-                    </label>
-                    <input
-                      type="text"
-                      value={roleFormData.description}
-                      onChange={(e) => setRoleFormData(prev => ({ ...prev, description: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100"
-                      placeholder="Descrição das responsabilidades"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Board (Kanban Setorial)
-                    </label>
-                    <select
-                      value={roleFormData.boardId}
-                      onChange={(e) => setRoleFormData(prev => ({ ...prev, boardId: e.target.value }))}
-                      className="w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100"
-                    >
-                      <option value="">Nenhum</option>
-                      {boards.map(board => (
-                        <option key={board.id} value={board.id}>{board.label}</option>
-                      ))}
-                    </select>
-                    <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">
-                      Cargos vinculados a um board enxergam automaticamente o Kanban daquele departamento em "Board Setorial".
-                    </p>
-                  </div>
-                </div>
-
-                {/* Permissions Grid */}
-                <div>
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-3">
-                      <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">Permissões</span>
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                        {roleFormData.permissions.length} / {ALL_PERMISSION_KEYS.length}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={toggleAllPermissions}
-                      className="text-xs px-3 py-1.5 rounded-lg font-medium border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all duration-150"
-                    >
-                      {roleFormData.permissions.length === ALL_PERMISSION_KEYS.length ? '✕  Desmarcar todos' : '✓  Marcar todos'}
-                    </button>
-                  </div>
-
-                  <div className="space-y-3">
-                    {Object.entries(
-                      ALL_PERMISSION_KEYS.reduce((groups, perm) => {
-                        (groups[perm.group] = groups[perm.group] || []).push(perm);
-                        return groups;
-                      }, {} as Record<string, typeof ALL_PERMISSION_KEYS>)
-                    ).map(([group, perms]) => {
-                      const style = GROUP_COLORS[group] || GROUP_COLORS['Administração'];
-                      const activeCount = perms.filter(p => roleFormData.permissions.includes(p.key)).length;
-                      return (
-                        <div key={group} className="rounded-2xl bg-gray-50/80 dark:bg-gray-700/20 p-4 border border-gray-100 dark:border-gray-700/50">
-                          <div className={`flex items-center justify-between mb-3 ${style.groupBg}`}>
-                            <div className="flex items-center gap-2">
-                              <span className={`w-2 h-2 rounded-full ${style.dot}`} />
-                              <h4 className={`text-xs font-bold uppercase tracking-wider ${style.groupHeader}`}>{group}</h4>
-                            </div>
-                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                              activeCount > 0
-                                ? `${style.activePill} ${style.activeText}`
-                                : 'bg-gray-100 dark:bg-gray-700 text-gray-400 dark:text-gray-500'
-                            }`}>
-                              {activeCount}/{perms.length}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {perms.map(perm => {
-                              const isActive = roleFormData.permissions.includes(perm.key);
-                              return (
-                                <button
-                                  key={perm.key}
-                                  type="button"
-                                  onClick={() => togglePermission(perm.key)}
-                                  title={perm.description}
-                                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all duration-150 select-none ${
-                                    isActive
-                                      ? `${style.activePill} ${style.activeText} shadow-sm`
-                                      : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-600 text-gray-500 dark:text-gray-400 hover:border-gray-300 dark:hover:border-gray-500'
-                                  }`}
-                                >
-                                  {isActive && <Check className="w-3 h-3 flex-shrink-0" />}
-                                  {perm.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="flex justify-end gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={handleCancelRole}
-                    className="px-4 py-2.5 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-600 transition-all duration-200 font-medium"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSavingRole}
-                    className="px-6 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 transition-all duration-200 flex items-center font-medium shadow-md shadow-blue-500/25"
-                  >
-                    {isSavingRole ? (
-                      <>
-                        <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2"></div>
-                        Salvando...
-                      </>
-                    ) : (
-                      <>
-                        <Save className="w-4 h-4 mr-2" />
-                        {editingRole ? 'Atualizar Cargo' : 'Criar Cargo'}
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-          ) : (
-            <div className="flex justify-end">
-              <button
-                onClick={() => { setEditingRole(null); setRoleFormData({ name: '', description: '', permissions: [], boardId: '' }); setShowRoleForm(true); }}
-                className="flex items-center px-4 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl hover:from-blue-600 hover:to-indigo-600 transition-all duration-200 shadow-md shadow-blue-500/25 font-medium"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Novo Cargo
-              </button>
-            </div>
-          )}
+          <div className="flex justify-end">
+            <button
+              onClick={() => setCargoEmEdicao('novo')}
+              className="flex items-center px-4 py-2.5 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl hover:from-blue-600 hover:to-indigo-600 transition-all duration-200 shadow-md shadow-blue-500/25 font-medium"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Novo Cargo
+            </button>
+          </div>
 
           {/* Roles List */}
           {loadingRoles ? (

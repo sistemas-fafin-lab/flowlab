@@ -1,29 +1,43 @@
-// Lista de guias das duas telas: pendentes de qualquer data + Recebido do período, lida no
-// Supabase (RLS) em páginas de 1.000 (um mês passa de 4.000 guias). Ao abrir, a cada 60 s e no
-// "Atualizar", pede ao servidor a leitura do sistema de Admissão (o servidor limita a uma
-// leitura a cada 5 min) e relê a lista.
+// Lista de guias das duas telas, lida no Supabase (RLS) em páginas de 1.000 (um mês passa de
+// 4.000 guias), já limitada pelas datas de envio e de conferência escolhidas: os contadores
+// "enviadas × recebidas" contam o mesmo conjunto. As pendentes enviadas antes do período ficam
+// fora e são contadas à parte (aviso na tela). Ao abrir, a cada 60 s e no "Atualizar", pede ao
+// servidor a leitura do sistema de Admissão (o servidor limita a uma leitura a cada 5 min).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import type { EventoGuia, Guia } from '../types';
-import { intervaloDoPeriodo, type Periodo } from '../utils/datas';
+import { diaLab, intervaloDeDias } from '../utils/datas';
 import { EVENTO_GUIAS_ALTERADAS, sincronizarGuias } from './api';
 
 const PAGINA = 1000;
 const ATUALIZAR_MS = 60_000;
 
 export const COLUNAS_GUIA =
-  'id, cod_requisicao, paciente_nome, id_fonte_pagadora, fonte_pagadora_nome, id_convenio, convenio_nome, admitida_em, admitida_por_login, admitida_por_nome, origem, status, motivo, conferida_em, conferida_por_nome, tarefa_cod_aplis, tarefa_situacao, data_referencia, created_at';
+  'id, cod_requisicao, paciente_nome, id_fonte_pagadora, fonte_pagadora_nome, id_convenio, convenio_nome, admitida_em, admitida_por_login, admitida_por_nome, origem, status, motivo, conferida_em, conferida_por_nome, tarefa_cod_aplis, tarefa_situacao, clinica_nome, setor, envio_id, enviada_em, enviada_por_nome, data_referencia, created_at';
 
-export async function buscarGuias(periodo: Periodo): Promise<Guia[]> {
-  const { inicio, fim } = intervaloDoPeriodo(periodo);
-  const filtro = `status.neq.recebido,and(data_referencia.gte.${inicio.toISOString()},data_referencia.lt.${fim.toISOString()})`;
+/** Datas dos filtros ('AAAA-MM-DD'; '' = sem limite). */
+export interface FiltroDatas {
+  envioDe: string;
+  envioAte: string;
+  confDe: string;
+  confAte: string;
+}
+
+/** Padrão das telas: enviadas nos últimos 7 dias, qualquer data de conferência. */
+export const datasPadrao = (): FiltroDatas => ({ envioDe: diaLab(-6), envioAte: diaLab(0), confDe: '', confAte: '' });
+
+export async function buscarGuias(d: FiltroDatas): Promise<Guia[]> {
+  const envio = intervaloDeDias(d.envioDe, d.envioAte);
+  const conf = intervaloDeDias(d.confDe, d.confAte);
   const todas: Guia[] = [];
   for (let de = 0; ; de += PAGINA) {
-    const { data, error } = await supabase
-      .from('guias')
-      .select(COLUNAS_GUIA)
-      .or(filtro)
+    let q = supabase.from('guias').select(COLUNAS_GUIA);
+    if (envio.inicio) q = q.gte('data_referencia', envio.inicio.toISOString());
+    if (envio.fim) q = q.lt('data_referencia', envio.fim.toISOString());
+    if (conf.inicio) q = q.gte('conferida_em', conf.inicio.toISOString());
+    if (conf.fim) q = q.lt('conferida_em', conf.fim.toISOString());
+    const { data, error } = await q
       .order('data_referencia', { ascending: false })
       .order('id', { ascending: true })
       .range(de, de + PAGINA - 1);
@@ -54,17 +68,27 @@ export async function buscarEventos(ids: string[]): Promise<EventoGuia[]> {
   return eventos;
 }
 
+/** Pendentes (não Recebido) enviadas antes do "De" do envio: ficam fora da lista. */
+async function pendentesAntes(d: FiltroDatas): Promise<number> {
+  const { inicio } = intervaloDeDias(d.envioDe, '');
+  if (!inicio || d.confDe || d.confAte) return 0;
+  const { count } = await supabase.from('guias').select('id', { count: 'exact', head: true }).neq('status', 'recebido').lt('data_referencia', inicio.toISOString());
+  return count ?? 0;
+}
+
 async function ultimaLeituraAdmissao(): Promise<string | null> {
   const { data } = await supabase.from('guia_importacao_estado').select('ultimo_sucesso_em').eq('fonte', 'admissao').maybeSingle();
   return (data as { ultimo_sucesso_em?: string | null } | null)?.ultimo_sucesso_em ?? null;
 }
 
-export function useGuias(periodo: Periodo) {
+export function useGuias(datas: FiltroDatas) {
+  const { envioDe, envioAte, confDe, confAte } = datas;
   const [guias, setGuias] = useState<Guia[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [ultimaLeitura, setUltimaLeitura] = useState<string | null>(null);
   const [avisoLeitura, setAvisoLeitura] = useState<string | null>(null);
+  const [antes, setAntes] = useState(0);
   const pedido = useRef(0);
 
   const carregar = useCallback(async (sincronizar: boolean) => {
@@ -75,9 +99,11 @@ export function useGuias(periodo: Periodo) {
         if (meu !== pedido.current) return;
         setAvisoLeitura(r?.status === 'erro' ? 'O sistema de Admissão não respondeu; a lista mostra o que já foi importado.' : null);
       }
-      const [lista, ultima] = await Promise.all([buscarGuias(periodo), ultimaLeituraAdmissao()]);
+      const d = { envioDe, envioAte, confDe, confAte };
+      const [lista, ultima, nAntes] = await Promise.all([buscarGuias(d), ultimaLeituraAdmissao(), pendentesAntes(d).catch(() => 0)]);
       if (meu !== pedido.current) return;
       setGuias(lista);
+      setAntes(nAntes);
       setUltimaLeitura(ultima);
       setErro(null);
     } catch (e) {
@@ -85,7 +111,7 @@ export function useGuias(periodo: Periodo) {
     } finally {
       if (meu === pedido.current) setCarregando(false);
     }
-  }, [periodo]);
+  }, [envioDe, envioAte, confDe, confAte]);
 
   useEffect(() => {
     setCarregando(true);
@@ -110,7 +136,7 @@ export function useGuias(periodo: Periodo) {
     });
   }, []);
 
-  return { guias, carregando, erro, ultimaLeitura, avisoLeitura, recarregar: () => carregar(true), substituir };
+  return { guias, carregando, erro, ultimaLeitura, avisoLeitura, pendentesAntes: antes, recarregar: () => carregar(true), substituir };
 }
 
 /** Contadores do menu: Aguardando (Faturamento) e Precisam de atenção (consulta). Só contagem, sem linhas. */

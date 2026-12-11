@@ -1,4 +1,4 @@
-import type { OrigemGuia, SituacaoTarefa, StatusGuia } from './utils/dominio';
+import type { OrigemGuia, SetorGuia, SituacaoTarefa, StatusGuia } from './utils/dominio';
 
 /** Linha de public.guias como a tela lê (RLS: canConferirGuias, canViewSituacaoGuias ou canGerenciarGuias). */
 export interface Guia {
@@ -19,6 +19,14 @@ export interface Guia {
   conferida_por_nome: string | null;
   tarefa_cod_aplis: string | null;
   tarefa_situacao: SituacaoTarefa;
+  /** Local de Origem da requisição no apLIS. */
+  clinica_nome: string | null;
+  setor: SetorGuia | null;
+  /** Envio bipado pelo Atendimento (null = entrou sozinha). */
+  envio_id: string | null;
+  enviada_em: string | null;
+  enviada_por_nome: string | null;
+  /** Data de envio: a do envio bipado; senão a da admissão; senão a da criação. */
   data_referencia: string;
   created_at: string;
 }

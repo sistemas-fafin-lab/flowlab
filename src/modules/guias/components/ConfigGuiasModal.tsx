@@ -2,15 +2,17 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { supabase } from '../../../lib/supabase';
-import { importarGuias } from '../hooks/api';
+import { compararSetores, importarGuias, type ComparacaoSetor } from '../hooks/api';
+import { ROTULO_SETOR, type SetorGuia } from '../utils/dominio';
 import type { FonteExcluida, MotivoSugerido } from '../types';
 import { BOTAO_SEC, CAMPO, CARD } from './compartilhados';
 
 // Configuração da Situação de Guias (canGerenciarGuias; RLS de guia_fontes_excluidas e
 // guia_motivos_sugeridos): quais fontes pagadoras ficam fora da fila, as sugestões de motivo e o
-// reprocessamento manual de um período (guias-importar).
+// reprocessamento manual de um período (guias-importar). "Setores dos usuários" compara o setor
+// no apLIS com o cargo no FlowLab (guias-setores-usuarios), que decide o setor das guias.
 
-type Aba = 'fontes' | 'motivos' | 'importar';
+type Aba = 'fontes' | 'motivos' | 'importar' | 'setores';
 
 const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
   const [aba, setAba] = useState<Aba>('fontes');
@@ -39,6 +41,7 @@ const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
               ['fontes', 'Fontes excluídas'],
               ['motivos', 'Motivos sugeridos'],
               ['importar', 'Importar período'],
+              ['setores', 'Setores dos usuários'],
             ] as const
           ).map(([id, rotulo]) => (
             <button
@@ -57,6 +60,7 @@ const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
           {aba === 'fontes' && <Fontes />}
           {aba === 'motivos' && <Motivos />}
           {aba === 'importar' && <Importar />}
+          {aba === 'setores' && <Setores />}
         </div>
       </div>
     </div>
@@ -202,7 +206,6 @@ const hojeIso = () => new Date().toISOString().slice(0, 10);
 const diasAtras = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
 const Importar: React.FC = () => {
-  const [fonte, setFonte] = useState<'ambas' | 'admissao' | 'aplis'>('ambas');
   const [desde, setDesde] = useState(diasAtras(7));
   const [ate, setAte] = useState(hojeIso());
   const [rodando, setRodando] = useState(false);
@@ -213,10 +216,10 @@ const Importar: React.FC = () => {
     setResultado(null);
     try {
       // Dias inteiros no relógio de Brasília: 00h do início até 00h do dia seguinte ao fim.
-      const resumos = await importarGuias(fonte, `${desde}T00:00:00-03:00`, new Date(Date.parse(`${ate}T00:00:00-03:00`) + 86_400_000).toISOString());
+      const resumos = await importarGuias(`${desde}T00:00:00-03:00`, new Date(Date.parse(`${ate}T00:00:00-03:00`) + 86_400_000).toISOString());
       setResultado(
         resumos
-          .map((r) => `${r.fonte === 'admissao' ? 'Sistema de Admissão' : 'Backup do apLIS'}: ${r.status === 'ok' ? `${r.lidas} lidas, ${r.importadas} novas na fila` : r.erro ?? r.status}`)
+          .map((r) => `Sistema de Admissão: ${r.status === 'ok' ? `${r.lidas} lidas, ${r.importadas} novas na fila` : r.erro ?? r.status}`)
           .join(' · '),
       );
     } catch (e) {
@@ -229,17 +232,9 @@ const Importar: React.FC = () => {
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-600 dark:text-gray-400">
-        Relê um período (até 31 dias) e inclui na fila o que falta. Nenhuma guia existente muda de status. Use para a carga inicial ou para recuperar uma falha de leitura.
+        Relê no sistema de Admissão um período (até 31 dias) e inclui na fila o que foi confirmado como enviado ao Faturamento e ainda falta. Nenhuma guia existente muda de status. Use para a carga inicial ou para recuperar uma falha de leitura.
       </p>
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
-          Fonte
-          <select className={CAMPO} value={fonte} onChange={(e) => setFonte(e.target.value as typeof fonte)}>
-            <option value="ambas">Sistema de Admissão e backup do apLIS</option>
-            <option value="admissao">Só o sistema de Admissão</option>
-            <option value="aplis">Só o backup do apLIS</option>
-          </select>
-        </label>
         <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
           De
           <input type="date" className={CAMPO} value={desde} max={ate} onChange={(e) => setDesde(e.target.value)} />
@@ -259,3 +254,56 @@ const Importar: React.FC = () => {
 };
 
 export default ConfigGuiasModal;
+
+const rotulo = (s: SetorGuia | null) => (s ? ROTULO_SETOR[s] : '—');
+
+/** Setor no apLIS × cargo no FlowLab de quem admite guias; o que vale e onde os dois não batem. */
+const Setores: React.FC = () => {
+  const [dados, setDados] = useState<{ usuarios: ComparacaoSetor[]; aplisDisponivel: boolean } | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => {
+    compararSetores().then(setDados, (e: unknown) => setErro(e instanceof Error ? e.message : 'Não foi possível carregar.'));
+  }, []);
+  if (erro) return <p className="text-sm text-red-600">{erro}</p>;
+  if (!dados) return <Loader2 className="mx-auto my-8 h-6 w-6 animate-spin text-gray-400" />;
+  const divergentes = dados.usuarios.filter((u) => u.diverge).length;
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-gray-600 dark:text-gray-400">
+        Conferência de cadastro: o setor de cada usuário no apLIS (2 Admissão, 24 Atendimento) e o cargo no FlowLab. Não decide o setor das guias: o que vem do
+        sistema de Admissão é sempre Admissão, e o envio bipado é Admissão se quem bipa usa o sistema de Admissão, senão Atendimento.
+      </p>
+      {!dados.aplisDisponivel && <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">O backup do apLIS não respondeu: só o cargo do FlowLab aparece.</p>}
+      {divergentes > 0 && <p className="font-semibold text-amber-700">{divergentes} {divergentes === 1 ? 'usuário com setores que não batem' : 'usuários com setores que não batem'}</p>}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[620px] text-left text-xs">
+          <thead className="text-gray-500">
+            <tr>
+              <th className="py-1.5 pr-2">Usuário (FlowLab · cargo)</th>
+              <th className="py-1.5 pr-2">apLIS (login · setores)</th>
+              <th className="py-1.5 pr-2">Setor das guias</th>
+            </tr>
+          </thead>
+          <tbody>
+            {dados.usuarios.map((u) => (
+              <tr key={u.login} className={`border-t border-gray-100 dark:border-gray-700 ${u.diverge ? 'bg-amber-50 dark:bg-amber-900/20' : ''}`}>
+                <td className="py-1.5 pr-2">
+                  {u.nomeFlow ?? <span className="text-gray-400">sem usuário vinculado</span>}
+                  {u.cargoFlow && <span className="block text-gray-500">{u.cargoFlow} → {rotulo(u.setorFlow)}</span>}
+                </td>
+                <td className="py-1.5 pr-2">
+                  {u.nomeAplis ?? u.login} <span className="text-gray-500">· {u.login}</span>
+                  <span className="block text-gray-500">{u.setoresAplis.length ? u.setoresAplis.join(', ') : 'sem setor'} → {rotulo(u.setorAplis)}</span>
+                </td>
+                <td className="py-1.5 pr-2 font-semibold">
+                  {rotulo(u.setor)}
+                  {u.diverge && <span className="block font-normal text-amber-700">não bate</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};

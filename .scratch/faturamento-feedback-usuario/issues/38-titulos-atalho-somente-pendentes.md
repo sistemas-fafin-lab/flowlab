@@ -58,3 +58,12 @@ setor pediu que, depois da primeira baixa, o título não conste como pendente
 passou a ser só `aberta` (mesma regra que o aging já seguia desde
 `20261123120000_fat_aging_sem_parcial.sql`). Na carteira de 2026-11-26 isso
 tira 448 títulos (R$ 352.953,58 de saldo) do atalho.
+
+**2026-12-10 — pendente volta a ser "tem saldo":** a usuária do setor viu, em
+Títulos por competência de 01/2026, o card Saldo em + R$ 2.074,01 e a lista
+vazia com o atalho ligado: os títulos com saldo eram parciais ou glosados, que
+o recorte só por `aberta` escondia. O atalho passa a filtrar título não
+cancelado com `valor_saldo > 0`, seja qual for o status — a mesma conta do card
+Saldo. `STATUS_TITULOS_PENDENTES` saiu. Aging e dashboard seguem tratando o
+restante do parcial como glosa (`20261123120000_fat_aging_sem_parcial.sql`);
+a mudança é só no atalho da lista.

@@ -2,6 +2,8 @@
 
 ## Purpose
 TBD - created by archiving change situacao-de-guias. Update Purpose after archive.
+> **Revisão 09/12/2026** (migration `20261209120000_guia_envio_setor_supervisor.sql`; protótipo `.design-sync/ProtocoloGuias_Fat.html`): o bipe marca Recebido ao completar 13 dígitos, com ou sem Enter, em fila. Recebido só volta (para qualquer status) com `canSupervisionarGuias`. "Pendentes sempre visíveis" deixou de valer: os filtros de Data de envio e Data de conferência limitam todas as guias, e as pendentes enviadas antes do período aparecem num aviso. Novos filtros: enviado por, recebido por, clínica, convênio e setor (Admissão/Atendimento/Sem setor), com o placar enviadas × recebidas por setor e a lista agrupada por envio.
+
 ## Requirements
 ### Requirement: Tela "Recebimento de guias"
 O sistema SHALL oferecer, no submenu de Faturamento, a tela "Recebimento de guias", acessível apenas a usuários com `canConferirGuias`, com abas de situação (Todas, Aguardando, Recebido, Não recebido, Devolvido) com contadores, busca por requisição ou paciente (sem considerar acentos), filtros de convênio e período, e tabela com as colunas Requisição, Paciente, Data de envio (admitida por), Convênio, Status, Conferência e Observação, conforme o protótipo `.design-sync/ProtocoloGuias_Fat.html`. O item de menu SHALL exibir um badge com a quantidade de guias Aguardando.

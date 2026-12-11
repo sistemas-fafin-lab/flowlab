@@ -27,7 +27,8 @@ SELECT r.cod_requisicao,
   LEFT JOIN public.perfil p           ON p.id = r.salvo_por
   LEFT JOIN public.credencial_aplis c ON c.usuario_id = r.salvo_por
  WHERE r.salva_em IS NOT NULL
-   AND r.dados_consolidados ? 'admitido';            -- só o que foi gravado no apLIS
+   AND r.dados_consolidados ? 'admitido'             -- só o que foi gravado no apLIS
+   AND r.enviada_faturamento IS TRUE;                 -- e confirmado como enviado ao Faturamento (09/12/2026)
 
 REVOKE ALL ON flowlab.guias_admitidas FROM PUBLIC, anon, authenticated;
 
@@ -37,7 +38,12 @@ CREATE INDEX IF NOT EXISTS requisicao_salva_em_idx
   WHERE salva_em IS NOT NULL;
 
 -- 4) Usuário somente leitura
-CREATE ROLE flowlab_leitura WITH LOGIN PASSWORD '<senha-forte>';
+-- Na reexecução o role já existe e mantém a senha atual.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flowlab_leitura') THEN
+    CREATE ROLE flowlab_leitura WITH LOGIN PASSWORD '<senha-forte>';
+  END IF;
+END $$;
 GRANT USAGE  ON SCHEMA flowlab                TO flowlab_leitura;
 GRANT SELECT ON flowlab.guias_admitidas       TO flowlab_leitura;
 ALTER ROLE flowlab_leitura SET default_transaction_read_only = on;

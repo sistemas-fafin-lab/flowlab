@@ -47,7 +47,7 @@ no `MotivoDialog`, sem recarregar a página.
 
 | Arquivo | Consultas diretas | Notas |
 |---|---|---|
-| `ConfigGuiasModal.tsx` (7 chamadas) | `guia_fontes_excluidas` (select, upsert, delete); `guia_motivos_sugeridos` (select, insert, update `ativo`, delete) | A aba `Importar` não fala com o banco direto; chama `importarGuias` (`hooks/api.ts`) |
+| `ConfigGuiasModal.tsx` (7 chamadas) | `guia_fontes_excluidas` (select, upsert, delete); `guia_motivos_sugeridos` (select, insert, update `ativo`, delete) | As abas `Importar` (`importarGuias`) e `Setores` (`compararSetores`, trazida da `main` em 11/12) falam pela API (`hooks/api.ts`), não direto com o banco |
 | `MotivoDialog.tsx` (1 chamada, **não estava na §3 do plano**) | `guia_motivos_sugeridos` (`select('texto').eq('ativo', true).order('ordem')`) | Hook inline `useMotivosSugeridos`, fallback em `SUGESTOES_PADRAO` (8 textos) |
 
 Fora esses dois, nenhum outro `.tsx` do projeto toca tabelas de guias. `src/modules/guias/`

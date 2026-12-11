@@ -2,6 +2,8 @@
 
 ## Purpose
 TBD - created by archiving change situacao-de-guias. Update Purpose after archive.
+> **Revisão 09/12/2026** (migration `20261209120000_guia_envio_setor_supervisor.sql`; protótipo `.design-sync/ProtocoloGuias_Fat.html`): a tela deixou de ser só consulta: com `canEnviarGuias` ganha o bloco "Enviar ao Faturamento" (bipar, conferir a lista, Enviar), separado do bloco "Consulta", que segue só leitura e usa os mesmos filtros e setores do Recebimento. A navegação por mês virou os filtros de data com atalhos.
+
 ## Requirements
 ### Requirement: Tela "Situação das guias" só consulta
 O sistema SHALL oferecer, em Operações, a tela "Situação das guias", acessível a usuários com `canViewSituacaoGuias` (Admissão e Atendimento), sem nenhuma ação que altere guias, conforme o protótipo `.design-sync/ProtocoloGuias_Fat.html`. A tabela SHALL exibir Requisição, Paciente, Convênio, Admitida (data e por quem), Status no Faturamento, Conferência e Observação.

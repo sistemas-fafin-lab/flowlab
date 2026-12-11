@@ -8,7 +8,7 @@ import { useState } from 'react';
 import type { NovoRiscoInput, OrigemRisco } from '../../types';
 import { buscarFaixasClassificacao, buscarProcessosSugeridos, buscarSetoresRisco, criarRisco } from '../../riscos.js';
 import { ComboboxBusca } from '../ui/ComboboxBusca.js';
-import { DrawerLateral } from '../ui/DrawerLateral.js';
+import { DrawerLateral } from '../../../../components/ui/DrawerLateral.js';
 import { SeletorMatrizRisco } from './SeletorMatrizRisco.js';
 import { ROTULO_ORIGEM, campoInput, campoLabel } from './rotulos.js';
 

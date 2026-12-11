@@ -647,13 +647,6 @@ export type TituloStatus =
   | 'glosada'
   | 'cancelada';
 
-/** O status que representa "falta receber" — preset do atalho "Somente
- *  pendentes" da aba Títulos (issue 38). Título parcialmente recebido não é
- *  pendente: depois da primeira baixa, o que faltou é glosa e se trata na tela
- *  de Glosas (pedido do setor em 2026-11-26; mesma regra do aging em
- *  20261123120000_fat_aging_sem_parcial.sql). */
-export const STATUS_TITULOS_PENDENTES: readonly TituloStatus[] = ['aberta'];
-
 /** Glosas ainda em disputa — o recorte `aberta` do filtro "Glosa" da aba Títulos. */
 export const STATUS_GLOSA_EM_DISPUTA: readonly GlosaStatus[] = ['aberta', 'em_recurso'];
 
@@ -764,8 +757,9 @@ export interface TitulosFiltros {
   busca?: string;
   /** Issue 16: some da lista os títulos de operadoras marcadas `is_clinica_parceira`. */
   ocultarParceiras?: boolean;
-  /** Issue 38: atalho "Somente pendentes" — filtra por STATUS_TITULOS_PENDENTES quando
-   *  `status` manual está vazio. Preset em cima do filtro de Status, não substituto. */
+  /** Issue 38: atalho "Somente pendentes" — título não cancelado com saldo
+   *  (`valor_saldo`) maior que zero, seja qual for o status. Só vale quando
+   *  `status` manual está vazio. */
   somentePendentes?: boolean;
   /** Recorte por glosa lançada no título (tabela `glosas`). Vazio = sem recorte. */
   glosa?: FiltroGlosaTitulo;

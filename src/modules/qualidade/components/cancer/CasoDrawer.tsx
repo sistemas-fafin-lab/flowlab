@@ -4,7 +4,7 @@ import { AlertTriangle, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Fragment, useState } from 'react';
 import { buscarCancerCaso, salvarClassificacaoCancer, salvarTriagemCancer } from '../../cancer.js';
-import { DrawerLateral } from '../ui/DrawerLateral.js';
+import { DrawerLateral } from '../../../../components/ui/DrawerLateral.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { Skeleton } from '../ui/Skeleton.js';
 import { BuscaCido } from './BuscaCido.js';
