@@ -135,3 +135,12 @@ navegador.
   Ficam no bucket os dois órfãos antigos de 16/09/2026 (`_tmp/75a5b8a2-….pdf` e
   `_tmp/86e90c2f-….pdf`), que são o caso da issue 36.
 - Console sem erros.
+- Confirmação de holerites, no banco de teste: PDF com o CPF de uma colaboradora sem usuário
+  vinculado (para nenhum e-mail sair), conferência com 1 colaborador identificado e
+  "Confirmar e distribuir": 1 holerite gravado, 0 notificados, lista atualizada pelo
+  `onConcluido()` e o `_tmp` apagado pelo servidor. Depois o holerite foi removido pela
+  própria tela; `colaborador_holerites` e o bucket voltaram ao estado anterior.
+- Falhas simuladas no navegador (resposta 500 forjada pelo Playwright, sem tocar o banco):
+  o detalhe de aging tenta 4 vezes e mostra o erro depois de 7,4s; a sugestão de lotes tenta
+  1 vez, registra "Falha ao buscar sugestões do filtro" no console, não abre a lista e o
+  Enter continua criando a pílula.
