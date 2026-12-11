@@ -8,9 +8,9 @@ passam para hooks e serviços dos respectivos módulos, com o padrão do react-q
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done (na branch `refactor/plano-arquitetura`, 11/12/2026; falta ir ao ar)
 
-- [ ] **Faturamento — sugestões de lotes e notas (`FiltrosReceber`)**:
+- [x] **Faturamento — sugestões de lotes e notas (`FiltrosReceber`)**:
       - Serviços/hooks em `src/modules/faturamento/` usando o `padraoContem` já existente em
         `utils/buscaLike.ts` (em vez da cópia `paraIlike`, que esquecia de escapar `\`), com
         chaves `['faturamento', 'sugestoes-lotes', termo]` e
@@ -20,16 +20,16 @@ passam para hooks e serviços dos respectivos módulos, com o padrão do react-q
       - Funções puras com teste: normalização/dedupe das sugestões, parsing de termos
         separados por vírgula/ponto-e-vírgula, contagem de recortes e validação de período
         invertido.
-- [ ] **Faturamento — detalhe de aging (`AgingDetalheModal`, encontrado fora da §3 do plano)**:
+- [x] **Faturamento — detalhe de aging (`AgingDetalheModal`, encontrado fora da §3 do plano)**:
       - Hook `useAgingDetalhe` (`['faturamento', 'aging-detalhe', filtros]`) lendo `notas`
         com `operadoras(nome)` e `nota_lote(lotes(codigo_lote))`, `count: 'exact'`,
         `limit(300)`, reaproveitando `padraoContem` de `utils/buscaLike.ts`.
       - Funções puras com teste: `rotuloAtraso`, mapeamento `LinhaAging -> ItemAging`,
         opções de operadora e `saldoTotal`.
-- [ ] **Faturamento — `NovoTituloModal` (encontrado fora da §3 do plano)**:
+- [x] **Faturamento — `NovoTituloModal` (encontrado fora da §3 do plano)**:
       - Trocar o `supabase.auth.getSession()` + `fetch('/api/faturamento/lotes?...')` direto
         pelo helper `chamarApi` já usado em `useContasReceber.ts` / `TitulosNovosAplis.tsx`.
-- [ ] **RH — envio de holerites (`EnviarHoleritesSection`)**:
+- [x] **RH — envio de holerites (`EnviarHoleritesSection`)**:
       - Encapsular upload e remoção do PDF temporário (`_tmp/<uuid>.pdf`) no bucket privado
         `colaborador-holerites` dentro de `src/modules/rh/holeritesStorage.ts` (mesmo padrão
         de `documentosStorage.ts`).
@@ -41,12 +41,12 @@ passam para hooks e serviços dos respectivos módulos, com o padrão do react-q
         `cpfsNaoGuardados`.
       - Manter o callback `onConcluido()` para `HoleritesEnviadosList` (e invalidar
         `['rh', 'holerites']` caso a lista seja migrada depois).
-- [ ] Nenhum `.tsx` em `src/modules/faturamento/` ou `src/modules/rh/` importa `supabase`.
-- [ ] Conferir no dev (banco de teste): abrir Contas a Receber (`/faturamento/recebimentos`),
+- [x] Nenhum `.tsx` em `src/modules/faturamento/` ou `src/modules/rh/` importa `supabase`.
+- [x] Conferir no dev (banco de teste): abrir Contas a Receber (`/faturamento/recebimentos`),
       testar autocomplete de lotes e notas nos filtros, abrir o detalhe de aging clicando
       numa faixa, abrir Novo Título; abrir `/rh/holerites`, subir um PDF de teste até a
       conferência e cancelar (conferindo a limpeza do temporário).
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
       completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Pesquisa (10/Dez/2026)
@@ -92,3 +92,46 @@ navegador.
   `holerites-confirmar` suportando `holerites_pendentes`.
 
 ## Comments
+
+**11/Dez/2026 — feito** (commit `89d31455`).
+- **Regras puras com teste** (21 novos testes):
+  - `src/modules/faturamento/utils/filtrosReceber.ts`: `normalizarSugestoes` (sem vazios, sem
+    repetidos, sem o que já virou pílula), `novosTermos` (vírgula/ponto-e-vírgula),
+    `contarRecortes` e `periodoInvertido`.
+  - `src/modules/faturamento/utils/agingDetalhe.ts`: `rotuloAtraso`, `linhaParaItemAging`
+    (`LinhaAging -> ItemAging`), `opcoesOperadoraAging` e `saldoTotal`.
+  - `src/modules/rh/utils/holeritesEnvio.ts`: `montarTempPath`, `competenciaDivergente`,
+    `temProblemas` e `contarCpfsNaoGuardados`.
+- **Hooks e serviços:**
+  - `faturamento/hooks/useSugestoesFiltrosReceber.ts`: `buscarSugestoes('lotes' | 'notas', termo)`
+    com `padraoContem`, `limit(8)` e ordem ascendente; `useSugestoesFiltrosReceber` entrega ao
+    `CampoTermos` funções que passam por `queryClient.fetchQuery` (chaves
+    `['faturamento', 'sugestoes-lotes' | 'sugestoes-notas', termo]`, `staleTime` de 30s).
+  - `faturamento/hooks/useAgingDetalhe.ts`: `useAgingDetalhe` (`['faturamento', 'aging-detalhe', filtros]`).
+  - `NovoTituloModal`: `chamarApi` no lugar de `getSession` + `fetch`. A lista de lotes continua
+    em `useEffect`, como a issue pedia; levar para `useQuery` fica para depois.
+  - `rh/holeritesStorage.ts`: `enviarHoleriteTemporario` e `removerHoleriteTemporario`
+    (contrato `{ path, erro }` de `documentosStorage.ts`).
+  - `rh/hooks/useEnvioHolerites.ts`: `useEnviarHoleritesPreview`, `useCancelarEnvioHolerites`
+    e `useConfirmarHolerites` (invalida `['rh', 'holerites']`; o `onConcluido()` da página continua).
+- **Mudanças de comportamento pequenas:** a busca de sugestões passa a escapar `\` (pedido da
+  issue) e, quando falha, registra no console e fecha a lista em vez de ignorar o erro. Colar
+  o mesmo código duas vezes ("6423, 6423") continua gerando duas pílulas, como antes.
+- `useAgingDetalhe` usa os padrões do cliente (ADR 0002): numa falha, a consulta tenta 3 vezes
+  antes de mostrar o erro (cerca de 7s de spinner). Antes o erro aparecia na hora.
+
+**Verificação:**
+- `npx tsc --noEmit`: 0 erros novos (só os 25 antigos de `MindMapNodes` / `ITProjectMindMap`).
+- `npx eslint` nos arquivos tocados: limpo.
+- `npm test`: 320 arquivos, 3824 testes passando.
+- `npm run build`: limpo.
+- `npm run dev` contra o banco de teste (`eqzqkztgzcngnxmihdom`): em `/faturamento/recebimentos`,
+  autocomplete de lotes ("64" → 8 códigos em ordem) e de notas ("12"), colar "9124; 1212, 555"
+  sem repetir a pílula já escolhida, contagem do "Aplicar (n)"; detalhe de aging pela faixa
+  1–30 dias (122 títulos, saldo, lotes, atraso) com busca pela nota 9568 (2 títulos);
+  Novo Título listando os lotes por `/api/faturamento/lotes` (200). Em `/rh/holerites`, PDF de
+  teste gerado na hora (CPF fictício 123.456.789-09, sem dado real) até a conferência
+  (1 CPF sem colaborador) e Cancelar: o `_tmp/c85032a3-….pdf` sumiu de `storage.objects`.
+  Ficam no bucket os dois órfãos antigos de 16/09/2026 (`_tmp/75a5b8a2-….pdf` e
+  `_tmp/86e90c2f-….pdf`), que são o caso da issue 36.
+- Console sem erros.
