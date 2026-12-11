@@ -6,6 +6,7 @@ import type { LoteEnviado } from '../calendarioEnvios.js';
 import { comConexao, dataIso, numero, texto } from './conexao.js';
 import { STATUS_ENVIADOS_PADRAO } from './sql.js';
 
+// ============================================================================
 // LOTES ENVIADOS NO MÊS — confirmação automática do Calendário de envios (issue 07)
 // ============================================================================
 

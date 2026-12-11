@@ -1,17 +1,17 @@
 // api/_lib/faturamento/bdLab/sql.ts
 // Pedaços de SQL e constantes que mais de um assunto das consultas ao MySQL usa:
-// a busca com LIKE, o corte dos eventos não cobráveis, a guia sem lote, a
-// requisição glosada, os tipos de tarefa do recebimento, o setor de glosa, o
-// tamanho da página, os rótulos de status do lote e o filtro e o resumo do
-// Status Faturamento por lote. Ficam aqui para os módulos de cada assunto não
-// importarem uns dos outros.
+// a busca com LIKE, o corte dos eventos não cobráveis, a guia sem lote, os
+// tipos de tarefa do recebimento, o setor de glosa, o tamanho da página e dos
+// blocos de ids, os rótulos de status do lote e o filtro e o resumo do Status
+// Faturamento por lote. Ficam aqui para os módulos de cada assunto não
+// importarem uns dos outros; as poucas exceções estão declaradas no cabeçalho
+// do módulo que importa.
 
 import {
   EVENTOS_NAO_COBRAVEIS,
   ID_FONTE_PAGADORA_CORTESIA,
   ID_FONTE_PAGADORA_PARTICULAR,
 } from '../../../../src/modules/faturamento/utils/regrasCobranca.js';
-import { STATUS_FOTO } from '../recursoGlosa.js';
 
 /** Teto do termo de busca: ele vira 7 predicados LIKE, não faz sentido aceitar texto longo. */
 export const MAX_BUSCA = 100;
@@ -103,24 +103,6 @@ export const SQL_SEM_LOTE_WHERE = `
     WHERE frr.IdRequisicao = r.IdRequisicao AND rps.DataCancelamento IS NULL
   )`;
 
-// Último lote de recurso da requisição, em `lr`; pede `r` e o lote de faturamento
-// `l` no FROM. `fatloterecursoprocedimento` não tem índice em IdRequisicao (~4 mil
-// linhas): entra por tabela derivada agrupada, não por EXISTS correlacionado.
-// Lote de recurso criado antes do lote de faturamento atual é de um faturamento
-// anterior da requisição (refaturada, por exemplo, para outro convênio) e não conta.
-export const SQL_JOIN_LOTE_RECURSO = `
-    LEFT JOIN (SELECT lrp.IdRequisicao, MAX(lrc.DtaCriacao) AS UltimoRecurso
-                 FROM fatloterecursoprocedimento lrp
-                 JOIN fatloterecurso lrc ON lrc.IdLoteRecurso = lrp.IdLoteRecurso
-                GROUP BY lrp.IdRequisicao) lr
-           ON lr.IdRequisicao = r.IdRequisicao
-          AND lr.UltimoRecurso >= DATE(l.DtaCriacao)`;
-
-// Requisição glosada para o módulo Glosas e Recursos: num status de glosa/recurso
-// ou num lote de recurso do faturamento atual. Única definição; a Pontuação do
-// setor (zero glosa) usa a mesma. Pede `SQL_JOIN_LOTE_RECURSO`.
-export const SQL_REQUISICAO_GLOSADA = `(r.CodEventoFatur IN (${STATUS_FOTO.join(', ')}) OR lr.IdRequisicao IS NOT NULL)`;
-
 /** Setor "GLOSA - FATURAMENTO" (`setor.CodSetor`): as tarefas dele são as observações do card. */
 export const SETOR_GLOSA_FATURAMENTO = 22;
 
@@ -152,7 +134,7 @@ export const STLOT_LABELS: Record<number, string> = {
 /** Predicado "o lote `l` tem ao menos uma requisição neste Status Faturamento"
  *  (`requisicao.CodEventoFatur`). Consome um `?`. Entra pelo índice de
  *  requisicao.Lote, como os EXISTS da busca textual. Compartilhado pela aba
- *  Faturas (`filtroLotes`, bdLab.ts) e pela de Pendências (`listarLotesPendentes`,
+ *  Faturas (`filtroLotes`, bdLab/lotes.ts) e pela de Pendências (`listarLotesPendentes`,
  *  bdLab/pendencias.ts). */
 export function filtroEventoFatur(): string {
   return 'EXISTS (SELECT 1 FROM requisicao rf WHERE rf.Lote = l.IdLote AND rf.CodEventoFatur = ?)';
@@ -163,7 +145,7 @@ export function filtroEventoFatur(): string {
 // (bdLab/statusFaturamento.ts).
 // Conta só requisição com procedimento cobrado, como QtdRequisicoes, então as
 // quantidades somam o mesmo número da coluna Requisições. Compartilhado pela aba
-// Faturas (SQL_LISTA, bdLab.ts) e pela de Pendências (listarLotesPendentes,
+// Faturas (SQL_LISTA, bdLab/lotes.ts) e pela de Pendências (listarLotesPendentes,
 // bdLab/pendencias.ts).
 //
 // COALESCE(...,0): requisicao.CodEventoFatur é nulável; sem isto o GROUP_CONCAT

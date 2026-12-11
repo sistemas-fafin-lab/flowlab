@@ -411,7 +411,7 @@ const cacheDetalhePendencia = new Map<string, EntradaCache<DetalharLotePendencia
 // listarLotesPendentes de propósito: sem ele, uma requisição sem nenhuma linha em
 // fatrequisicaoprocedimento apareceria aqui mas não entraria na contagem da
 // listagem, e o número da coluna "Requisições" divergiria do que a expansão
-// mostra — o mesmo cuidado que o comentário de SQL_LISTA (bdLab.ts) já documenta
+// mostra — o mesmo cuidado que o comentário de SQL_LISTA (bdLab/lotes.ts) já documenta
 // para a aba Faturas.
 //
 // `rps.DataCancelamento IS NULL` nas duas subconsultas de NF/RPS: um RPS

@@ -9,14 +9,13 @@ import {
   ID_FONTE_PAGADORA_PARTICULAR,
 } from '../../../../src/modules/faturamento/utils/regrasCobranca.js';
 import { comConexao, dadoAte, inteiroOuNulo, numero, texto } from './conexao.js';
+import { SQL_JOIN_LOTE_RECURSO, SQL_REQUISICAO_GLOSADA } from './glosasRecursos.js';
 import {
   escaparLike,
   like,
   MAX_BUSCA,
   SETOR_GLOSA_FATURAMENTO,
   SQL_CONVENIO_COBRAVEL,
-  SQL_JOIN_LOTE_RECURSO,
-  SQL_REQUISICAO_GLOSADA,
   SQL_SEM_LOTE_WHERE,
 } from './sql.js';
 
