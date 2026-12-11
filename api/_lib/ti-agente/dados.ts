@@ -4,6 +4,7 @@ import type { LinhaChamadaIA } from './ia/gerarEstruturado.js';
 import type { CardCtx, ContextoExtracao, MembroCtx, ProjetoCtx, SprintCtx } from './extracao.js';
 import type { UltimaReuniao } from './chat.js';
 import { lerLinhasPapeis } from './autorizacao.js';
+import { idsDeCargosComPermissao } from '../cargosComPermissao.js';
 import { CHAVES_EVA, chavesDosPapeis, type LinhaPapeis } from '../../../src/modules/eva/domain/papeis.js';
 
 const PAGINA = 1000;
@@ -106,15 +107,11 @@ export function registradorDeChamadas(db: SupabaseClient) {
  * aprova, bloqueio para o gestor, falha da IA para quem configura.
  */
 export async function lerQuemTem(db: SupabaseClient, chave: string): Promise<string[]> {
-  // custom_roles.permissions é jsonb: o filtro vai como JSON (["…"]). Um array JS viraria
-  // o literal de array do Postgres ({…}) e daria "invalid input syntax for type json".
-  const [{ data: cargos, error }, linhas] = await Promise.all([
-    db.from('custom_roles').select('id').contains('permissions', JSON.stringify([chave])),
+  const [ids, linhas] = await Promise.all([
+    idsDeCargosComPermissao(db, chave),
     CHAVES_EVA.includes(chave) ? lerLinhasPapeis(db) : Promise.resolve(new Map<string, LinhaPapeis>()),
   ]);
-  if (error) throw new Error(error.message);
   const temNaLinha = (l: LinhaPapeis) => chavesDosPapeis(l).includes(chave);
-  const ids = (cargos ?? []).map((c) => c.id as string);
   const concedidos = [...linhas].filter(([, l]) => temNaLinha(l)).map(([id]) => id);
   const filtro = [
     ids.length ? `custom_role_id.in.(${ids.join(',')})` : '',
