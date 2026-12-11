@@ -11,3 +11,14 @@
 - [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Comments
+
+**11/Dez/2026 — análise da Fase 3 (antes de começar).**
+
+- Funções do `useQuotation.ts` que são desta issue: `submitForApproval`,
+  `changeRequesterManager`, `clearManagerApproval`, `notifyAlcadaApprovers`, `notifyUser`,
+  `applyManagerDecision`, `applyQuotationDecision`, `approveQuotation`, `rejectQuotation`,
+  `revertStatus` e `cancelQuotation`. `fetchUserApprovalLimit` também entra.
+- A issue 08 (cargos e alçadas) já está feita: dá para reaproveitar os dados de alçada dela.
+- Mesmo risco da 22: sem teste do hook. Já existem testes de `approvalOutcome`,
+  `countQuotationsAwaitingMyApproval` e `resolveRequesterManagerChoice`; estender esses testes
+  em vez de criar regras novas.

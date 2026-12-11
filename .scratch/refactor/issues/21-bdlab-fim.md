@@ -11,3 +11,17 @@
 - [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Comments
+
+**11/Dez/2026 — análise da Fase 3.**
+
+- Hoje são 65 arquivos que importam `faturamento/bdLab.ts` (o plano dizia 56). A troca é
+  mecânica, mas larga: dá para fazer por script e conferir com o typecheck.
+- Pontos que a revisão da 18 deixou para cá (julgamento, não bloqueia):
+  - `bdLab/sql.ts` junta assuntos diferentes e tem constantes de domínio, não só SQL; rever o
+    nome e o conteúdo quando o arquivo único sair.
+  - O status do lote ficou em três lugares: `STLOT_LABELS` (`bdLab.ts`),
+    `STATUS_LOTE_CANCELADO`/`STATUS_ENVIADOS_PADRAO` (`bdLab/sql.ts`) e
+    `STATUS_LOTE_NAO_FATURADO` (`regrasCobranca.ts`).
+  - O cabeçalho do `bdLab.ts` com as peculiaridades do banco (DECIMAL como string, datas pelo
+    MySQL, atraso do backup) precisa de uma casa quando o arquivo sair; `conexao.ts` é a
+    candidata natural.
