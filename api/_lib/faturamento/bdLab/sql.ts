@@ -126,6 +126,9 @@ export const SETOR_GLOSA_FATURAMENTO = 22;
 
 export const TAMANHO_PADRAO = 50;
 
+/** Ids por `IN (...)`: ~1.700 lotes com título hoje → 2 consultas (medido 14/10). */
+export const BLOCO_RECEBIDOS = 1000;
+
 // Tabela de código STLOT ("Status de Lote") do apLIS, lida de tabelacodigoitem.
 // `fatlote.Status` guarda só o número. Os códigos 9 a 14 foram criados no apLIS
 // em outubro de 2026 (conferido em 30/10/2026); a lista precisa acompanhar a tabela.
