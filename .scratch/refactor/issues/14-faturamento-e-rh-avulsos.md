@@ -118,7 +118,8 @@ navegador.
   issue) e, quando falha, registra no console e fecha a lista em vez de ignorar o erro. Colar
   o mesmo código duas vezes ("6423, 6423") continua gerando duas pílulas, como antes.
 - `useAgingDetalhe` usa os padrões do cliente (ADR 0002): numa falha, a consulta tenta 3 vezes
-  antes de mostrar o erro (cerca de 7s de spinner). Antes o erro aparecia na hora.
+  antes de mostrar o erro (cerca de 7s de spinner). Antes o erro aparecia na hora. Decidido em
+  11/12 manter o padrão do ADR, sem `retry: false`.
 
 **Verificação:**
 - `npx tsc --noEmit`: 0 erros novos (só os 25 antigos de `MindMapNodes` / `ITProjectMindMap`).
