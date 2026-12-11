@@ -4,7 +4,7 @@
 //
 // As glosas são as mesmas do funil (foto de recursos do apLIS, já classificadas e com o mês
 // do funil), então os totais batem com ele. O código vem do apLIS por procedimento
-// (demonstrativo → catálogo → texto livre, ver `resolverCodigoGlosa` em bdLab.ts): o valor da
+// (demonstrativo → catálogo → texto livre, ver `resolverCodigoGlosa` em bdLab/glosa.ts): o valor da
 // requisição é dividido entre os códigos dela pelo valor glosado de cada um, em centavos.
 //
 // Funções puras, compartilhadas pela rota e pela tela. Sem nome de paciente em lugar nenhum.

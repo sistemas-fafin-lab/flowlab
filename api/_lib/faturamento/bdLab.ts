@@ -47,16 +47,46 @@ import {
 } from '../../../src/modules/faturamento/utils/regrasCobranca.js';
 import type { LinhaConversaoRequisicao } from '../../../src/modules/faturamento/utils/conversaoRequisicoes.js';
 import type { GlosaMensal } from '../../../src/modules/faturamento/utils/glosaPorMes.js';
-import type { ProcedimentoGlosado } from '../../../src/modules/faturamento/utils/rankingCodigosGlosa.js';
 import type {
   CobrancaAplis,
   LinhaCobranca,
   LinhaTesteExame,
   VinculoCobrancaExame,
 } from './cobrancasTestesAplis.js';
+import {
+  comConexao,
+  daCache,
+  dadoAte,
+  dataIso,
+  doCache,
+  inteiroOuNulo,
+  numero,
+  texto,
+  TTL_PADRAO,
+  type EntradaCache,
+  type ParametroSql,
+} from './bdLab/conexao.js';
+import {
+  calcularPendenciaProcedimento,
+  chaveGlosaDemonstrativo,
+  glosasDoDemonstrativo,
+  procedimentoTemGlosa,
+  resolverCodigoGlosa,
+  type GlosaDemonstrativo,
+  type GlosaResolvida,
+} from './bdLab/glosa.js';
 
-/** Timeout de conexão. O túnel pode estar fora do ar; falha rápido. */
-const CONNECT_TIMEOUT_MS = 8_000;
+// O núcleo (conexão) e o código da glosa moram em ./bdLab/; reexportados aqui para
+// que nenhum importador mude enquanto o arquivo é dividido (issues 17 a 21).
+export { bdLabConfigurado, comConexao } from './bdLab/conexao.js';
+export {
+  calcularPendenciaProcedimento,
+  glosasDasRequisicoes,
+  procedimentoTemGlosa,
+  resolverCodigoGlosa,
+  type GlosaResolvida,
+  type GlosasDasRequisicoesResultado,
+} from './bdLab/glosa.js';
 
 export const MAX_TAMANHO = 200;
 export const TAMANHO_PADRAO = 50;
@@ -250,136 +280,6 @@ export type DetalharLoteResultado =
   | { requisicoes: RequisicaoLote[] }
   | { erro: { status: number; mensagem: string } };
 
-export function bdLabConfigurado(): boolean {
-  return Boolean(process.env.DB_HOST?.trim() && process.env.DB_USER?.trim());
-}
-
-// ── Conexões ────────────────────────────────────────────────────────────────
-// Pool em vez de uma conexão nova por consulta: pelo túnel ngrok, abrir a
-// conexão MySQL custava ~850 ms (medido 24/09), mais que a consulta. O pool vive
-// no módulo, então sobrevive entre requisições enquanto o processo estiver de pé
-// (servidor de dev do Vite, instância "quente" da Vercel) e só a primeira busca
-// paga o handshake.
-//
-// Cuidados com o túnel:
-//   - keep-alive de TCP, para o ngrok não derrubar a conexão parada;
-//   - `idleTimeout` fecha a conexão ociosa por conta própria antes disso;
-//   - se mesmo assim uma conexão do pool chegar morta, `comConexao` a descarta e
-//     tenta de novo UMA vez com outra (só leitura, repetir é seguro).
-// Poucas conexões: são no máximo 2–3 consultas simultâneas por tela, e o servidor
-// aceita 151 no total.
-const POOL_LIMITE = 3;
-const POOL_OCIOSO_MS = 60_000;
-
-let pool: mysql.Pool | null = null;
-
-function obterPool(): mysql.Pool {
-  pool ??= mysql.createPool({
-    host: (process.env.DB_HOST ?? '').trim(),
-    port: Number((process.env.DB_PORT ?? '3306').trim()),
-    user: (process.env.DB_USER ?? '').trim(),
-    password: (process.env.DB_PASSWORD ?? '').trim(),
-    database: (process.env.DB_NAME ?? 'lab').trim(),
-    charset: 'utf8mb4',
-    connectTimeout: CONNECT_TIMEOUT_MS,
-    connectionLimit: POOL_LIMITE,
-    maxIdle: POOL_LIMITE,
-    idleTimeout: POOL_OCIOSO_MS,
-    enableKeepAlive: true,
-    keepAliveInitialDelay: 10_000,
-  });
-  return pool;
-}
-
-/** Erro de conexão caída (túnel reiniciado, conexão ociosa derrubada), não de SQL. */
-function conexaoCaiu(err: unknown): boolean {
-  const codigo = (err as { code?: string } | null)?.code ?? '';
-  return ['PROTOCOL_CONNECTION_LOST', 'ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ECONNREFUSED']
-    .includes(codigo) || /closed state|connection lost/i.test(String((err as Error)?.message ?? ''));
-}
-
-/**
- * Roda `consulta` com uma conexão do pool e sempre a devolve. Nunca lança: erro de
- * túnel/consulta volta como `{ erro }`, mesmo contrato do cliente antigo. Conexão
- * que caiu é destruída (não volta ao pool) e a consulta roda de novo uma vez.
- */
-export async function comConexao<T>(
-  rotulo: string,
-  consulta: (conn: mysql.Connection) => Promise<T>,
-): Promise<T | { erro: { status: number; mensagem: string } }> {
-  if (!bdLabConfigurado()) {
-    return { erro: { status: 502, mensagem: 'Banco do laboratório não configurado (DB_HOST/DB_USER).' } };
-  }
-  for (let tentativa = 1; ; tentativa += 1) {
-    let conn: mysql.PoolConnection | null = null;
-    try {
-      conn = await obterPool().getConnection();
-      const resultado = await consulta(conn);
-      conn.release();
-      return resultado;
-    } catch (err) {
-      const caiu = conexaoCaiu(err);
-      if (conn) {
-        if (caiu) conn.destroy();
-        else conn.release();
-      }
-      if (caiu && tentativa === 1) continue;
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[faturamento/bdLab] ${rotulo}: ${msg}`);
-      return { erro: { status: 502, mensagem: 'Não foi possível consultar o banco do laboratório.' } };
-    }
-  }
-}
-
-// "Data do dado mais recente" de cada tabela (o rodapé "backup atualizado até…"):
-// o backup roda uma vez por dia, então não precisa de uma ida ao túnel a cada
-// listagem. Cache por tabela, 30 min.
-const TTL_DADO_ATE = 30 * 60_000;
-const cacheDadoAte = new Map<string, { valor: string | null; ts: number }>();
-
-/** 'YYYY-MM-DD', ou 'YYYY-MM-DD HH:MM' com `comHora`. */
-async function dadoAte(
-  conn: mysql.Connection,
-  tabela: 'fatlote' | 'requisicao' | 'fatloterecurso' | 'tarefa',
-  coluna: 'DtaCriacao' | 'DtaSolicitacao' | 'DtaInclusao',
-  comHora = false,
-): Promise<string | null> {
-  const chave = `${tabela}.${coluna}${comHora ? '.hora' : ''}`;
-  const cache = cacheDadoAte.get(chave);
-  if (cache && Date.now() - cache.ts <= TTL_DADO_ATE) return cache.valor;
-  const formato = comHora ? '%Y-%m-%d %H:%i' : '%Y-%m-%d';
-  const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-    `SELECT DATE_FORMAT(MAX(${coluna}), '${formato}') AS mx FROM ${tabela}`,
-    [],
-  );
-  const valor = dataIso(linhas[0]?.mx);
-  cacheDadoAte.set(chave, { valor, ts: Date.now() });
-  return valor;
-}
-
-/** DECIMAL/BIGINT vêm como string no mysql2. */
-function numero(bruto: unknown): number {
-  if (bruto === null || bruto === undefined || bruto === '') return 0;
-  const n = Number(bruto);
-  return Number.isFinite(n) ? n : 0;
-}
-
-function inteiroOuNulo(bruto: unknown): number | null {
-  if (bruto === null || bruto === undefined || bruto === '') return null;
-  const n = Number(bruto);
-  return Number.isFinite(n) ? n : null;
-}
-
-/** Trata '' como ausente: várias colunas do apLIS guardam string vazia em vez de NULL. */
-function texto(bruto: unknown): string | null {
-  if (bruto === null || bruto === undefined) return null;
-  const s = String(bruto).trim();
-  return s === '' ? null : s;
-}
-
-// Datas já saem 'YYYY-MM-DD' do MySQL; só normaliza o vazio.
-const dataIso = texto;
-
 // Faixa de ano aceita para um protocolo em formato de data — larga o bastante para
 // cobrir o histórico da fatlote (achado das pendências: lotes desde dez/2020) sem
 // deixar passar lixo óbvio como "00002026" teria se só checássemos dia/mês.
@@ -408,41 +308,10 @@ export function protocoloEhData(protocolo: string): boolean {
   return data.getFullYear() === ano && data.getMonth() === mes - 1 && data.getDate() === dia;
 }
 
-/** Tipos que o `execute` do mysql2 aceita como bind — só isto entra nas consultas. */
-type ParametroSql = string | number;
-
-// Cache em memória das consultas. Em Vercel Serverless a instância sobrevive entre
-// requisições enquanto está quente; o TTL evita servir dado velho demais (o backup
-// atrasa ~1 dia, então 3 min é seguro). As buscas com termo textual têm TTL mais curto
-// porque o operador espera resposta imediata ao digitar.
-interface EntradaCache<T> { resultado: T; ts: number; }
 const cacheLotes = new Map<string, EntradaCache<ListarLotesResultado>>();
 const cacheDetalhe = new Map<string, EntradaCache<DetalharLoteResultado>>();
-const TTL_PADRAO = 3 * 60_000; // 3 min
-const TTL_BUSCA = 60_000;      // 1 min quando há termo de busca
-const MAX_ENTRADAS = 128;
-
 function chaveListar(params: ListarLotesParams): string {
   return `lotes|${params.periodoIni ?? ''}|${params.periodoFim ?? ''}|${params.idLote ?? ''}|${(params.idsLote ?? []).join('.')}|${params.statusLote ?? ''}|${params.pagina ?? ''}|${params.tamanho ?? ''}|${params.busca ?? ''}|${params.somenteProtocoloDuplicado ? 1 : 0}|${params.comProtocoloDuplicado ? 1 : 0}|${(params.fontesConsideradas ?? []).join('.')}|${params.idFontePagadora ?? ''}|${params.codEventoFatur ?? ''}`;
-}
-
-function doCache<T>(cache: Map<string, EntradaCache<T>>, chave: string, resultado: T): void {
-  if (cache.size >= MAX_ENTRADAS) {
-    const primeira = cache.keys().next().value;
-    if (primeira !== undefined) cache.delete(primeira);
-  }
-  cache.set(chave, { resultado, ts: Date.now() });
-}
-
-function daCache<T>(cache: Map<string, EntradaCache<T>>, chave: string, temBusca: boolean): T | null {
-  const entrada = cache.get(chave);
-  if (!entrada) return null;
-  const ttl = temBusca ? TTL_BUSCA : TTL_PADRAO;
-  if (Date.now() - entrada.ts > ttl) {
-    cache.delete(chave);
-    return null;
-  }
-  return entrada.resultado;
 }
 
 // Protocolos duplicados são propriedade GLOBAL do lote, não do período filtrado:
@@ -1269,148 +1138,6 @@ const SQL_DETALHE = `
    ORDER BY r.CodRequisicao, tp.Codigo`;
 
 // ── Código da glosa ─────────────────────────────────────────────────────────
-// O apLIS guarda a glosa em dois lugares (achado de 24/09, lote 6485 da CASSI):
-//   1. na requisição — fatrequisicaoprocedimento.IdMotivoGlosa (catálogo
-//      `fatmotivoglosa`, com Codigo/Descricao) e DesMotivoGlosa (texto livre);
-//   2. no demonstrativo de pagamento importado do convênio —
-//      fatdemonstrativoguiaprocedimento.CodGlosa/DesGlosa/VlrGlosa.
-// Na prática o (1) vem incompleto: no 6485 as 3 glosas têm IdMotivoGlosa NULL e
-// só "3292" digitado no texto, código que nem existe no catálogo; o 3292 certo
-// está no demonstrativo. Por isso o código é resolvido nesta ordem.
-
-export interface GlosaResolvida {
-  /** Código da glosa (ex.: "3292"), ou null quando nenhuma fonte tem. */
-  codigo: string | null;
-  descricao: string | null;
-  /** Valor glosado: `VlrGlosa` do demonstrativo; sem demonstrativo, o que ficou
-   *  sem receber depois do retorno da operadora (cobrado − recebido). null quando
-   *  a operadora ainda não retornou — aí não dá para separar glosa de atraso. */
-  valor: number | null;
-}
-
-/** Glosa do demonstrativo de um procedimento: códigos distintos, a descrição e o
- *  valor glosado (do demonstrativo mais recente — ver `glosasDoDemonstrativo`). */
-interface GlosaDemonstrativo {
-  codigos: string;
-  descricao: string | null;
-  valor: number;
-}
-
-const SO_DIGITOS = /^\d+$/;
-
-/** Resolve código e descrição da glosa: código do demonstrativo → código do
- *  catálogo → texto livre quando ele é só um número. A descrição prefere o
- *  catálogo, depois o texto livre (se não for só o código), depois o demonstrativo.
- *  Pura, exportada para teste. */
-export function resolverCodigoGlosa(fontes: {
-  demonstrativo: GlosaDemonstrativo | null;
-  motivoCodigo: number | null;
-  motivoDescricao: string | null;
-  desMotivoGlosa: string | null;
-  /** `valor − valorRecebido` quando a operadora já retornou; senão null. */
-  valorNaoRecebido?: number | null;
-}): GlosaResolvida {
-  const des = fontes.desMotivoGlosa;
-  const desEhCodigo = des !== null && SO_DIGITOS.test(des);
-  const desDemonstrativo = fontes.demonstrativo?.descricao ?? null;
-  return {
-    codigo:
-      fontes.demonstrativo?.codigos
-      ?? (fontes.motivoCodigo !== null ? String(fontes.motivoCodigo) : null)
-      ?? (desEhCodigo ? des : null),
-    descricao:
-      fontes.motivoDescricao
-      ?? (des !== null && !desEhCodigo ? des : null)
-      ?? (desDemonstrativo !== null && !SO_DIGITOS.test(desDemonstrativo) ? desDemonstrativo : null),
-    valor: fontes.demonstrativo?.valor ?? fontes.valorNaoRecebido ?? null,
-  };
-}
-
-/** Houve glosa de fato no procedimento? Demonstrativo com valor glosado sempre
- *  conta. Motivo/texto na requisição só conta se o procedimento NÃO foi recebido
- *  integralmente — o apLIS deixa texto de glosa em procedimento pago por inteiro
- *  (no 6485, "QUANTIDADE SOLICITADA… ACIMA DA AUTORIZADA" com 100% recebido), e
- *  mostrar isso como glosa é alarme falso. Pura, exportada para teste. */
-export function procedimentoTemGlosa(p: {
-  temDemonstrativo: boolean;
-  idMotivoGlosa: number | null;
-  desMotivoGlosa: string | null;
-  valor: number;
-  valorRecebido: number;
-  dtaRecebido: string | null;
-}): boolean {
-  if (p.temDemonstrativo) return true;
-  if (p.idMotivoGlosa === null && p.desMotivoGlosa === null) return false;
-  const recebidoIntegral = p.dtaRecebido !== null && p.valorRecebido >= p.valor;
-  return !recebidoIntegral;
-}
-
-function chaveGlosaDemonstrativo(idRequisicao: number, codigoProcedimento: string | null): string {
-  return `${idRequisicao}|${codigoProcedimento ?? ''}`;
-}
-
-/**
- * Glosas do demonstrativo de pagamento das requisições informadas, por
- * requisição + código do procedimento (o demonstrativo não guarda o
- * IdRequisicaoProcedimento; o par casa 1:1 nos casos conferidos).
- *
- * Uma consulta só para a lista inteira, nunca subconsulta por linha:
- * fatdemonstrativoguia.IdRequisicao não tem índice (~240 mil guias), então cada
- * consulta é uma varredura da tabela — ~0,8 s medido, aceitável uma vez por
- * lote/página (e cacheado junto), inviável por procedimento.
- *
- * Só guia com glosa de valor (`VlrGlosa > 0`) de demonstrativo ativo. O mesmo
- * demonstrativo costuma ser reimportado (10 mil pares repetidos), quase sempre
- * com o mesmo código; os ~340 que divergem saem com os códigos juntos.
- */
-async function glosasDoDemonstrativo(
-  conn: mysql.Connection,
-  idsRequisicao: number[],
-): Promise<Map<string, GlosaDemonstrativo>> {
-  const mapa = new Map<string, GlosaDemonstrativo>();
-  const ids = [...new Set(idsRequisicao.map((n) => Math.trunc(n)))];
-  if (ids.length === 0) return mapa;
-  // Linhas cruas, mais recente primeiro: o valor soma só as linhas do
-  // demonstrativo mais recente de cada procedimento — somar as reimportações
-  // contaria a mesma glosa duas vezes. Os códigos juntam todos os demonstrativos.
-  const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-    `SELECT g.IdRequisicao, p.Codigo, p.CodGlosa, NULLIF(TRIM(p.DesGlosa), '') AS DesGlosa,
-            p.VlrGlosa, g.IdDemonstrativo
-       FROM fatdemonstrativoguia g
-       JOIN fatdemonstrativo d ON d.IdDemonstrativo = g.IdDemonstrativo
-       JOIN fatdemonstrativoguiaprocedimento p ON p.IdGuia = g.IdGuia
-      WHERE g.IdRequisicao IN (${ids.map(() => '?').join(', ')})
-        AND p.CodGlosa IS NOT NULL
-        AND p.VlrGlosa > 0
-        AND COALESCE(d.Inativo, 0) = 0
-      ORDER BY d.DtaImportacao DESC, g.IdDemonstrativo DESC`,
-    ids,
-  );
-  const acumulado = new Map<string, { codigos: Set<string>; descricao: string | null; valor: number; demonstrativo: number }>();
-  for (const linha of linhas) {
-    const chave = chaveGlosaDemonstrativo(numero(linha.IdRequisicao), texto(linha.Codigo));
-    const idDemonstrativo = numero(linha.IdDemonstrativo);
-    let item = acumulado.get(chave);
-    if (!item) {
-      item = { codigos: new Set(), descricao: null, valor: 0, demonstrativo: idDemonstrativo };
-      acumulado.set(chave, item);
-    }
-    item.codigos.add(String(numero(linha.CodGlosa)));
-    item.descricao ??= texto(linha.DesGlosa);
-    if (idDemonstrativo === item.demonstrativo) {
-      item.valor = Math.round((item.valor + numero(linha.VlrGlosa)) * 100) / 100;
-    }
-  }
-  for (const [chave, item] of acumulado) {
-    mapa.set(chave, {
-      codigos: [...item.codigos].sort((a, b) => Number(a) - Number(b)).join(', '),
-      descricao: item.descricao,
-      valor: item.valor,
-    });
-  }
-  return mapa;
-}
-
 function novaRequisicaoLote(linha: mysql.RowDataPacket): RequisicaoLote {
   return {
     idRequisicao: numero(linha.IdRequisicao),
@@ -1426,18 +1153,6 @@ function novaRequisicaoLote(linha: mysql.RowDataPacket): RequisicaoLote {
     pendente: false,
     valorPendente: 0,
   };
-}
-
-/** Pendente = ValorRecebido < ValorLiquido (issue 09: inclui glosa integral, VR = 0).
- *  `valorPendente` é `valorLiquido - valorRecebido`, nunca negativo. Exportada pura
- *  para teste direto, sem precisar de uma linha de mysql2 ou conexão de banco. */
-export function calcularPendenciaProcedimento(
-  valorLiquido: number,
-  valorRecebido: number,
-): { pendente: boolean; valorPendente: number } {
-  const pendente = valorRecebido < valorLiquido;
-  const valorPendente = pendente ? Math.round((valorLiquido - valorRecebido) * 100) / 100 : 0;
-  return { pendente, valorPendente };
 }
 
 /** Acumula um procedimento (linha de SQL_DETALHE) na requisição, mutando `req`.
@@ -1499,82 +1214,6 @@ function acumularProcedimento(
     dtaRecebido,
     pendente,
     valorPendente,
-  });
-}
-
-// --- Códigos de glosa das requisições (aba Comparativos → ranking de códigos, issue 05) ---
-// Os mesmos procedimentos e a mesma resolução de código da tela do lote
-// (`resolverCodigoGlosa`), por requisição e sem o paciente.
-
-export type GlosasDasRequisicoesResultado =
-  | { porRequisicao: Map<number, ProcedimentoGlosado[]> }
-  | { erro: { status: number; mensagem: string } };
-
-/** Requisições por consulta: a lista vai em `IN (...)`, e o demonstrativo varre a tabela uma vez por bloco. */
-const REQUISICOES_POR_CONSULTA = 2000;
-
-const SQL_GLOSAS_DAS_REQUISICOES = `
-  SELECT frp.IdRequisicao, tp.Codigo, tp.Descricao,
-         frp.ValorLiquido, frp.ValorRecebido,
-         DATE_FORMAT(frp.DtaRecebido, '%Y-%m-%d') AS DtaRecebido,
-         frp.DesMotivoGlosa, frp.IdMotivoGlosa,
-         fmg.Codigo AS MotivoGlosaCodigo, fmg.Descricao AS MotivoGlosaDescricao
-    FROM fatrequisicaoprocedimento frp
-    LEFT JOIN fatconvenioprocedimento cp ON cp.IdConvenioProcedimento = frp.IdConvenioProcedimento
-    LEFT JOIN fattabelaprocedimento tp ON tp.IdTabelaProcedimento = cp.IdTabelaProcedimento
-    LEFT JOIN fatmotivoglosa fmg ON fmg.IdMotivoGlosa = frp.IdMotivoGlosa
-   WHERE frp.IdRequisicao IN (__IDS__)
-   ORDER BY frp.IdRequisicao, tp.Codigo`;
-
-/** Procedimentos com sinal de glosa de cada requisição, com o código resolvido. Requisição sem nenhum fica de fora. */
-export async function glosasDasRequisicoes(idsRequisicao: number[]): Promise<GlosasDasRequisicoesResultado> {
-  const ids = [...new Set(idsRequisicao.map((n) => Math.trunc(n)))];
-  if (ids.length === 0) return { porRequisicao: new Map() };
-
-  return comConexao('glosasDasRequisicoes', async (conn) => {
-    const porRequisicao = new Map<number, ProcedimentoGlosado[]>();
-    for (let i = 0; i < ids.length; i += REQUISICOES_POR_CONSULTA) {
-      const bloco = ids.slice(i, i + REQUISICOES_POR_CONSULTA);
-      const [linhas] = await conn.execute<mysql.RowDataPacket[]>(
-        SQL_GLOSAS_DAS_REQUISICOES.replace('__IDS__', bloco.map(() => '?').join(', ')),
-        bloco,
-      );
-      const demonstrativo = await glosasDoDemonstrativo(conn, bloco);
-      for (const linha of linhas) {
-        const idRequisicao = numero(linha.IdRequisicao);
-        const codigo = texto(linha.Codigo);
-        const valor = numero(linha.ValorLiquido);
-        const valorRecebido = numero(linha.ValorRecebido);
-        const dtaRecebido = dataIso(linha.DtaRecebido);
-        const desMotivoGlosa = texto(linha.DesMotivoGlosa);
-        const idMotivoGlosa = inteiroOuNulo(linha.IdMotivoGlosa);
-        const glosaDemonstrativo = demonstrativo.get(chaveGlosaDemonstrativo(idRequisicao, codigo)) ?? null;
-        // A requisição já é glosada (está no funil). Aqui não vale `procedimentoTemGlosa`: no recurso
-        // pago o apLIS sobrescreve o recebido, e o procedimento "recebido por inteiro" sumiria. Conta
-        // qualquer sinal de glosa, como em SQL_PROCEDIMENTOS_GLOSADOS.
-        const temSinal = glosaDemonstrativo !== null || idMotivoGlosa !== null || desMotivoGlosa !== null
-          || valorRecebido < valor;
-        if (!temSinal) continue;
-        const glosa = resolverCodigoGlosa({
-          demonstrativo: glosaDemonstrativo,
-          motivoCodigo: inteiroOuNulo(linha.MotivoGlosaCodigo),
-          motivoDescricao: texto(linha.MotivoGlosaDescricao),
-          desMotivoGlosa,
-          valorNaoRecebido: dtaRecebido !== null ? calcularPendenciaProcedimento(valor, valorRecebido).valorPendente : null,
-        });
-        const lista = porRequisicao.get(idRequisicao) ?? [];
-        lista.push({
-          procedimento: codigo,
-          procedimentoDescricao: texto(linha.Descricao),
-          codigo: glosa.codigo,
-          descricao: glosa.descricao,
-          valor: glosa.valor,
-          data: dtaRecebido,
-        });
-        porRequisicao.set(idRequisicao, lista);
-      }
-    }
-    return { porRequisicao };
   });
 }
 
