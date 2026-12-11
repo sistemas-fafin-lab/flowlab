@@ -140,6 +140,10 @@ navegador.
   "Confirmar e distribuir": 1 holerite gravado, 0 notificados, lista atualizada pelo
   `onConcluido()` e o `_tmp` apagado pelo servidor. Depois o holerite foi removido pela
   própria tela; `colaborador_holerites` e o bucket voltaram ao estado anterior.
+- Confirmação com e-mail: PDF com o CPF do colaborador de teste "Teste Calendário Gestão"
+  (usuário `@flowlab.test`, domínio reservado, que não entrega a ninguém): 1 holerite gravado,
+  1 notificado, e-mail "Seu holerite de 11/2026 já está disponível" enviado pelo SMTP do
+  Gmail (template `holerite_disponivel`). Holerite removido pela tela depois.
 - Falhas simuladas no navegador (resposta 500 forjada pelo Playwright, sem tocar o banco):
   o detalhe de aging tenta 4 vezes e mostra o erro depois de 7,4s; a sugestão de lotes tenta
   1 vez, registra "Falha ao buscar sugestões do filtro" no console, não abre a lista e o
