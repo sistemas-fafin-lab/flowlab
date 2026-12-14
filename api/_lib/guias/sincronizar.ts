@@ -22,6 +22,8 @@ export type Disparo = 'tela' | 'rotina' | 'manual';
 
 export const INTERVALO_TELA_S = 5 * 60;
 const DIA_MS = 24 * 60 * 60 * 1000;
+/** A fila do apLIS começa nas admissões de 11/12/2026 (Brasília): nada antes disso é lido. */
+export const INICIO_FILA_APLIS = new Date('2026-12-11T00:00:00-03:00');
 /** Primeira leitura do banco da Admissão, sem marca d'água: os últimos 2 dias. */
 const PRIMEIRA_LEITURA_MS = 2 * DIA_MS;
 
@@ -120,7 +122,8 @@ export async function reconciliarBackup(
   const agora = deps.agora();
   const ate = opcoes.ate ?? agora;
   const base = reserva.marcaDagua ? new Date(reserva.marcaDagua) : agora;
-  const desde = opcoes.desde ?? new Date(base.getTime() - SOBREPOSICAO_DIAS * DIA_MS);
+  const pedido = opcoes.desde ?? new Date(base.getTime() - SOBREPOSICAO_DIAS * DIA_MS);
+  const desde = pedido < INICIO_FILA_APLIS ? INICIO_FILA_APLIS : pedido;
   const log = await deps.abrirLog('aplis', opcoes.disparo, opcoes.usuarioId ?? null, desde, ate);
   let resumo: ResumoSincronizacao;
   try {

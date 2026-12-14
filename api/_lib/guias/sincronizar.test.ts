@@ -64,13 +64,24 @@ describe('reconciliarBackup', () => {
   it('admissões direto no apLIS e pedidos externos com origens distintas; janela de 2 dias', async () => {
     const adm = [{ codRequisicao: '1' }] as never[];
     const ext = [{ codRequisicao: '2' }, { codRequisicao: '3' }] as never[];
-    const d = deps({ lerBackup: vi.fn(async () => ({ admissoes: adm, pedidosExternos: ext, dadoAte: '2026-12-07T01:00:00.000Z' })) });
+    const agora = new Date('2026-12-16T15:00:00Z');
+    const d = deps({
+      agora: () => agora,
+      reservar: vi.fn(async () => ({ reservado: true, marcaDagua: '2026-12-16T14:00:00.000Z' })),
+      lerBackup: vi.fn(async () => ({ admissoes: adm, pedidosExternos: ext, dadoAte: '2026-12-07T01:00:00.000Z' })),
+    });
     const r = await reconciliarBackup({ disparo: 'rotina' }, d);
-    expect(d.lerBackup).toHaveBeenCalledWith(new Date('2026-12-05T14:00:00.000Z'), AGORA);
+    expect(d.lerBackup).toHaveBeenCalledWith(new Date('2026-12-14T14:00:00.000Z'), agora);
     expect(d.registrar).toHaveBeenNthCalledWith(1, adm, 'aplis');
     expect(d.registrar).toHaveBeenNthCalledWith(2, ext, 'pedido_externo');
     expect(d.concluir).toHaveBeenCalledWith('aplis', '2026-12-07T01:00:00.000Z');
     expect(r).toMatchObject({ status: 'ok', lidas: 3, importadas: 3 });
+  });
+
+  it('nada antes de 11/12/2026 é lido (rotina e Importar período)', async () => {
+    const d = deps();
+    await reconciliarBackup({ disparo: 'manual', desde: new Date('2026-12-01T03:00:00Z'), ate: new Date('2026-12-14T03:00:00Z') }, d);
+    expect(d.lerBackup).toHaveBeenCalledWith(new Date('2026-12-11T03:00:00.000Z'), new Date('2026-12-14T03:00:00Z'));
   });
 
   it('erro do backup não avança a marca', async () => {
