@@ -155,7 +155,7 @@ const EnvioAtendimento: React.FC<{ userId: string }> = ({ userId }) => {
 
       <div className="flex flex-col gap-2">
         <CampoBusca bipe rotulo="Bipar requisição para enviar" placeholder="Bipe ou digite o número da requisição" valor={bipador.valor} ocupado={bipador.naFila > 0} onMudar={bipador.mudar} onEnter={bipador.enter} />
-        <p className="text-xs text-gray-500">Paciente, convênio e clínica vêm do apLIS. O que o sistema de Admissão confirma como enviado já vai sozinho: não precisa bipar.</p>
+        <p className="text-xs text-gray-500">Paciente, convênio e clínica vêm do apLIS. O que é admitido no apLIS entra sozinho no dia seguinte: bipe para enviar antes.</p>
         <Avisos avisos={avisos} />
       </div>
 

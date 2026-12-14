@@ -1,16 +1,17 @@
 // api/_lib/guias/setores.ts
 // Setores de quem mexe nas guias:
+//   - resolverSetores: guia vinda do backup do apLIS é do setor de quem admitiu (autusuariosetor:
+//     2 = Admissão, 24 = Atendimento; com os dois ou nenhum, o cargo no FlowLab desempata);
 //   - setorDoEnvio: o envio bipado na Situação das guias é da Admissão se quem bipa usa o sistema
 //     de Admissão (aparece como autor de entradas nele), senão do Atendimento;
-//   - compararSetores: lista da Configuração com o setor no apLIS (backup MySQL, autusuariosetor:
-//     2 = Admissão, 24 = Atendimento) e o cargo no FlowLab (pelo login_aplis vinculado ou pelo nome),
-//     só para conferência de cadastro: não decide o setor de nenhuma guia.
+//   - compararSetores: lista da Configuração com o setor no apLIS e o cargo no FlowLab (pelo
+//     login_aplis vinculado ou pelo nome), para conferir o cadastro.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type mysql from 'mysql2/promise';
 import { semAcento, setorDoCargo, setorDoUsuario, type SetorGuia } from '../../../src/modules/guias/utils/dominio.js';
 import { comConexao } from '../faturamento/bdLab.js';
-import { lerAutoresAdmissao } from './bancoAdmissao.js';
+import { bancoAdmissaoConfigurado, lerAutoresAdmissao } from './bancoAdmissao.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 
 export interface UsuarioAplis {
@@ -82,6 +83,31 @@ export function usuarioFlowDe(flow: UsuariosFlow, login: string, nomeAplis: stri
 }
 
 const VALIDADE_MS = 60 * 60 * 1000;
+const cacheSetores = new Map<string, { setor: SetorGuia | null; ate: number }>();
+
+/** Setor de cada login do apLIS (sem caixa); fica 1 h em memória. Backup fora do ar: só o cargo do FlowLab, sem cache. */
+export async function resolverSetores(
+  logins: string[],
+  cliente: SupabaseClient = getSupabaseAdminClient(),
+  agora = Date.now(),
+): Promise<Map<string, SetorGuia | null>> {
+  const saida = new Map<string, SetorGuia | null>();
+  const faltam = [...new Set(logins.map(norm).filter(Boolean))].filter((l) => {
+    const c = cacheSetores.get(l);
+    if (c && c.ate > agora) saida.set(l, c.setor);
+    return !(c && c.ate > agora);
+  });
+  if (!faltam.length) return saida;
+  const [aplis, flow] = await Promise.all([lerUsuariosAplis(faltam), lerUsuariosFlow(cliente)]);
+  for (const l of faltam) {
+    const a = aplis?.get(l);
+    const setor = setorDoUsuario(a?.setores.map((s) => s.id) ?? [], usuarioFlowDe(flow, l, a?.nome)?.cargo);
+    saida.set(l, setor);
+    if (aplis) cacheSetores.set(l, { setor, ate: agora + VALIDADE_MS });
+  }
+  return saida;
+}
+
 export interface ComparacaoSetor {
   login: string;
   nomeAplis: string | null;
@@ -180,6 +206,11 @@ export async function setorDoEnvio(
   const { data, error } = await cliente.from('user_profiles').select('name, login_aplis').eq('id', usuarioId).single();
   if (error) throw new Error(`user_profiles: ${error.message}`);
   const p = data as { name: string | null; login_aplis: string | null };
+  // Banco da Admissão desligado: vale o setor no apLIS de quem bipa (sem login vinculado, Atendimento).
+  if (!bancoAdmissaoConfigurado()) {
+    const login = p.login_aplis ? norm(p.login_aplis) : '';
+    return login && (await resolverSetores([login], cliente)).get(login) === 'admissao' ? 'admissao' : 'atendimento';
+  }
   const autores = await autoresAdmissao(cliente, lerDoBanco, agora);
   return ehAutorDaAdmissao({ nome: p.name, login: p.login_aplis }, autores) ? 'admissao' : 'atendimento';
 }

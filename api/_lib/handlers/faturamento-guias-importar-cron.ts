@@ -1,10 +1,10 @@
 // API Route: GET /api/faturamento/guias-importar-cron
-// Vercel Cron da Situação de Guias (vercel.json, 09:00 UTC = 06h de Brasília): lê o banco do
-// sistema de Admissão. Segurança: Authorization: Bearer <CRON_SECRET>.
+// Vercel Cron da Situação de Guias (vercel.json, 09:00 UTC = 06h de Brasília): lê o
+// backup do apLIS (e o sistema de Admissão, se religado). Segurança: Authorization: Bearer <CRON_SECRET>.
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { cronAutorizado } from '../faturamento/autorizacao.js';
-import { sincronizarAdmissao } from '../guias/sincronizar.js';
+import { reconciliarBackup, sincronizarAdmissao } from '../guias/sincronizar.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
@@ -14,9 +14,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
   try {
     const admissao = await sincronizarAdmissao({ disparo: 'rotina' });
-    const falhou = admissao.status === 'erro';
-    if (falhou) console.error('[faturamento/guias-importar-cron]', admissao.erro ?? '');
-    res.status(falhou ? 502 : 200).json({ success: !falhou, admissao });
+    const backup = await reconciliarBackup({ disparo: 'rotina' });
+    const falhou = admissao.status === 'erro' || backup.status === 'erro';
+    if (falhou) console.error('[faturamento/guias-importar-cron]', admissao.erro ?? '', backup.erro ?? '');
+    res.status(falhou ? 502 : 200).json({ success: !falhou, admissao, backup });
   } catch (e) {
     console.error('[faturamento/guias-importar-cron]', describeError(e));
     res.status(500).json({ success: false, error: 'Erro interno' });

@@ -7,12 +7,13 @@
 // seguintes viram `readmissao` no histórico. Sem fonte pagadora, a linha é ignorada (a
 // reconciliação pelo backup do apLIS a traz com a fonte).
 //
-// Só o sistema de Admissão grava por aqui, e tudo o que vem dele é do setor de Admissão (quem usa
-// o sistema de Admissão é da Admissão). A outra entrada da fila é o envio bipado (envio.ts).
+// Cada linha leva o setor: do sistema de Admissão é sempre Admissão; do backup do apLIS e da
+// bipagem, o de quem admitiu (setores.ts, resolverSetores). A outra entrada é o envio bipado (envio.ts).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrigemGuia, SetorGuia } from '../../../src/modules/guias/utils/dominio.js';
 import { getSupabaseAdminClient } from '../supabase.js';
+import { resolverSetores } from './setores.js';
 
 export interface AdmissaoLida {
   codRequisicao: string;
@@ -57,6 +58,8 @@ interface LinhaRpc {
 
 export interface DependenciasRegistro {
   fontesExcluidas(): Promise<Set<number>>;
+  /** Setor de cada login de quem admitiu; ausente = sem setor. */
+  setores?(logins: string[]): Promise<Map<string, SetorGuia | null>>;
   registrar(linhas: LinhaRpc[], origem: OrigemGuia): Promise<Omit<ResumoRegistro, 'lidas'>>;
 }
 
@@ -121,7 +124,13 @@ export async function registrarAdmissoes(
   if (!admissoes.length) return resumo;
   const { linhas, foraDaFila } = prepararLinhas(admissoes, await deps.fontesExcluidas());
   resumo.ignoradas += foraDaFila;
-  if (origem === 'admissao') for (const l of linhas) l.setor = 'admissao';
+  const logins = linhas.map((l) => l.admitida_por_login).filter((l): l is string => Boolean(l));
+  if (origem === 'admissao') {
+    for (const l of linhas) l.setor = 'admissao';
+  } else if (deps.setores && logins.length) {
+    const setores = await deps.setores(logins);
+    for (const l of linhas) l.setor = l.admitida_por_login ? (setores.get(l.admitida_por_login) ?? null) : null;
+  }
   for (let i = 0; i < linhas.length; i += LOTE) {
     const r = await deps.registrar(linhas.slice(i, i + LOTE), origem);
     resumo.importadas += r.importadas;
@@ -142,6 +151,7 @@ export async function lerFontesExcluidas(cliente: SupabaseClient = getSupabaseAd
 export function dependenciasPadrao(cliente: SupabaseClient = getSupabaseAdminClient()): DependenciasRegistro {
   return {
     fontesExcluidas: () => lerFontesExcluidas(cliente),
+    setores: (logins) => resolverSetores(logins, cliente),
     async registrar(linhas, origem) {
       const { data, error } = await cliente.rpc('guia_registrar_admissoes', { p_linhas: linhas, p_origem: origem });
       if (error) throw new Error(`guia_registrar_admissoes: ${error.message}`);
