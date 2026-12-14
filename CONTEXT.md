@@ -71,7 +71,7 @@ A passagem das Guias de um setor ao Faturamento. Toda requisição admitida no a
 _Avoid_: lote (é o lote de faturamento), protocolo
 
 **Setor da guia**:
-Admissão, Atendimento ou Sem setor: o setor de quem enviou. Na guia vinda do backup do apLIS é o setor de quem admitiu (setores 2/24 do usuário no apLIS, com o cargo do FlowLab como desempate); o que vem do sistema de Admissão (desligado) é sempre Admissão; no envio bipado na Situação das guias é Admissão se quem bipa usa o sistema de Admissão, senão Atendimento.
+Admissão, Atendimento ou Sem setor: o setor de quem enviou. Admissão é só a equipe fixa (`EQUIPE_ADMISSAO`: Jullya Evelyn Alves Branco, Mônica Teodoro de França, Vanessa Ribeiro da Cunha e Joaquina Maria de Sousa, pelo login do apLIS ou pelo nome); todo o resto é Atendimento. Vale para quem admitiu (guia vinda do apLIS) e para quem bipa o envio. O que vem do sistema de Admissão (desligado) é sempre Admissão.
 
 **Fonte excluída**:
 Fonte pagadora do apLIS cujas requisições não entram na fila de Guias (`guia_fontes_excluidas`: ABAC, NEXUS, MATER CLINICA, ECOMED, ANGELO BOZA - ECCARD, DR GUSTAVO DIAS ECCARD e Cortesia). Toda outra fonte entra, inclusive as cadastradas depois; requisição sem fonte fica de fora. A bipagem também recusa uma requisição de fonte excluída.

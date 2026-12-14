@@ -1,7 +1,8 @@
 // api/_lib/guias/setores.ts
 // Setores de quem mexe nas guias:
-//   - resolverSetores: guia vinda do backup do apLIS é do setor de quem admitiu (autusuariosetor:
-//     2 = Admissão, 24 = Atendimento; com os dois ou nenhum, o cargo no FlowLab desempata);
+//   - setorDeQuem: decisão do Faturamento em 14/12/2026: só as pessoas de EQUIPE_ADMISSAO são da
+//     Admissão; todo o resto (inclusive quem não se sabe) é do Atendimento. Vale para a guia vinda
+//     do apLIS (quem admitiu) e para o envio bipado (quem bipa);
 //   - setorDoEnvio: o envio bipado na Situação das guias é da Admissão se quem bipa usa o sistema
 //     de Admissão (aparece como autor de entradas nele), senão do Atendimento;
 //   - compararSetores: lista da Configuração com o setor no apLIS e o cargo no FlowLab (pelo
@@ -83,31 +84,6 @@ export function usuarioFlowDe(flow: UsuariosFlow, login: string, nomeAplis: stri
 }
 
 const VALIDADE_MS = 60 * 60 * 1000;
-const cacheSetores = new Map<string, { setor: SetorGuia | null; ate: number }>();
-
-/** Setor de cada login do apLIS (sem caixa); fica 1 h em memória. Backup fora do ar: só o cargo do FlowLab, sem cache. */
-export async function resolverSetores(
-  logins: string[],
-  cliente: SupabaseClient = getSupabaseAdminClient(),
-  agora = Date.now(),
-): Promise<Map<string, SetorGuia | null>> {
-  const saida = new Map<string, SetorGuia | null>();
-  const faltam = [...new Set(logins.map(norm).filter(Boolean))].filter((l) => {
-    const c = cacheSetores.get(l);
-    if (c && c.ate > agora) saida.set(l, c.setor);
-    return !(c && c.ate > agora);
-  });
-  if (!faltam.length) return saida;
-  const [aplis, flow] = await Promise.all([lerUsuariosAplis(faltam), lerUsuariosFlow(cliente)]);
-  for (const l of faltam) {
-    const a = aplis?.get(l);
-    const setor = setorDoUsuario(a?.setores.map((s) => s.id) ?? [], usuarioFlowDe(flow, l, a?.nome)?.cargo);
-    saida.set(l, setor);
-    if (aplis) cacheSetores.set(l, { setor, ate: agora + VALIDADE_MS });
-  }
-  return saida;
-}
-
 export interface ComparacaoSetor {
   login: string;
   nomeAplis: string | null;
@@ -156,6 +132,18 @@ export async function compararSetores(cliente: SupabaseClient = getSupabaseAdmin
     .sort((x, y) => Number(y.diverge) - Number(x.diverge) || (x.nomeFlow ?? x.nomeAplis ?? x.login).localeCompare(y.nomeFlow ?? y.nomeAplis ?? y.login, 'pt-BR'));
   return { usuarios, aplisDisponivel: aplis !== null };
 }
+
+/** Equipe da Admissão (login do apLIS e nome, conferidos em autusuario em 14/12/2026). */
+export const EQUIPE_ADMISSAO: AutorAdmissao[] = [
+  { login: 'jullya.evelyn', nome: 'Jullya Evelyn Alves Branco' },
+  { login: 'monica.teodoro', nome: 'Mônica Teodoro de França' },
+  { login: 'vanessa.cunha', nome: 'Vanessa Ribeiro da Cunha' },
+  { login: 'joaquina.sousa', nome: 'Joaquina Maria de Sousa' },
+];
+
+/** Admissão se a pessoa (pelo login do apLIS ou pelo nome) é da EQUIPE_ADMISSAO; senão Atendimento. */
+export const setorDeQuem = (pessoa: { nome: string | null; login: string | null }): SetorGuia =>
+  ehAutorDaAdmissao(pessoa, EQUIPE_ADMISSAO) ? 'admissao' : 'atendimento';
 
 // ─── Setor de quem bipa o envio na Situação das guias ────────────────────────────────────────
 // Quem usa o sistema de Admissão é do setor de Admissão: se quem envia aparece como autor de
@@ -206,11 +194,8 @@ export async function setorDoEnvio(
   const { data, error } = await cliente.from('user_profiles').select('name, login_aplis').eq('id', usuarioId).single();
   if (error) throw new Error(`user_profiles: ${error.message}`);
   const p = data as { name: string | null; login_aplis: string | null };
-  // Banco da Admissão desligado: vale o setor no apLIS de quem bipa (sem login vinculado, Atendimento).
-  if (!bancoAdmissaoConfigurado()) {
-    const login = p.login_aplis ? norm(p.login_aplis) : '';
-    return login && (await resolverSetores([login], cliente)).get(login) === 'admissao' ? 'admissao' : 'atendimento';
-  }
+  // Banco da Admissão desligado: vale a equipe fixa da Admissão.
+  if (!bancoAdmissaoConfigurado()) return setorDeQuem({ nome: p.name, login: p.login_aplis });
   const autores = await autoresAdmissao(cliente, lerDoBanco, agora);
   return ehAutorDaAdmissao({ nome: p.name, login: p.login_aplis }, autores) ? 'admissao' : 'atendimento';
 }
