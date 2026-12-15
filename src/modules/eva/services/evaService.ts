@@ -4,7 +4,7 @@
 // /api/ti/agente-cobrar; a fila do WhatsApp é lida só por gestores (D24).
 import { supabase } from '../../../lib/supabase';
 import type { ITRequest } from '../../../components/IT/ITKanbanBoard';
-import type { EvaView, PropostaEva } from '../types';
+import type { EvaView, PropostaEva, ReuniaoEva } from '../types';
 import type { MensagemFila } from '../domain/whatsapp';
 import type { BlocoChat, PassoChat } from '../domain/blocos';
 import { chamarEva } from './agenteApi';
@@ -164,6 +164,12 @@ export const evaService = {
       mensagemIds: string[]; para: string[]; citadosNoGrupo: string[]; grupoNome: string | null; semDestino: string[]; agendadaPara: string | null;
     }>('agente-avisar', { todos: true, texto }),
 
+  /** D55: cria a reunião com Meet na agenda da conta fixa da TI, com o convite. */
+  criarReuniao: (r: Pick<ReuniaoEva, 'titulo' | 'inicio' | 'duracao' | 'convidados'>) =>
+    chamarEva<{ link: string | null; agenda: string | null; titulo: string; quando: string; com: string[]; sem: string[] }>(
+      'agente-google', { acao: 'criar_reuniao', titulo: r.titulo, inicio: r.inicio, duracao: r.duracao, convidados: r.convidados },
+    ),
+
   /** Quem não recebe cobrança pelo WhatsApp é citado no grupo da equipe (D35): `citadosNoGrupo`. */
   sendCharge: (cardId: string) =>
     chamarEva<{
@@ -252,5 +258,7 @@ export interface RespostaEva {
   /** Blocos visuais e próximos passos, já validados pelo servidor (D34). */
   blocos?: BlocoChat[];
   proximosPassos?: PassoChat[];
+  /** D55: a reunião com Meet preparada, para confirmar no cartão. */
+  reuniao?: ReuniaoEva | null;
   provedor: 'claude' | 'gemini';
 }

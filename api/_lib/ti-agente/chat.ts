@@ -25,6 +25,11 @@ export const SchemaChat = z.object({
   planejamento: z.boolean(),
   /** D48: "pauta da reunião" → true. A pauta da reunião da equipe, o servidor monta. */
   pauta_reuniao: z.boolean(),
+  /** D55: a reunião com Meet ("" e 0 = nenhuma). O servidor confere e acha os e-mails do convite. */
+  reuniao_titulo: z.string(),
+  reuniao_inicio: z.string(),
+  reuniao_duracao: z.number(),
+  reuniao_convidados: z.array(z.string()),
 });
 
 /** Avisos por resposta e tamanho de cada um (o mesmo teto do WhatsApp, aviso.ts). */
@@ -87,7 +92,8 @@ Como responder:
 15. Planejamento e pauta da reunião, só para gestor ("Quem pergunta" diz):
    - "o que cabe na próxima sprint?", "planejamento da sprint", "dá para redistribuir os cards?": "planejamento" = true;
    - "pauta da reunião", "o que levar para a reunião de equipe?": "pauta_reuniao" = true.
-   Nos dois, "resposta" fica com uma frase curta: o sistema monta a conta ou a pauta. Uma pergunta de carga que não fala de sprint, de planejar nem de redistribuir ("quem está sobrecarregado?") segue a regra 12. A conversa com uma pessoa é a regra 13. Se não é gestor, diga que é para gestores. Sem esses pedidos, os dois ficam false.`;
+   Nos dois, "resposta" fica com uma frase curta: o sistema monta a conta ou a pauta. Uma pergunta de carga que não fala de sprint, de planejar nem de redistribuir ("quem está sobrecarregado?") segue a regra 12. A conversa com uma pessoa é a regra 13. Se não é gestor, diga que é para gestores. Sem esses pedidos, os dois ficam false.
+16. Reunião com Meet ("marca uma reunião com a Ana amanhã às 10h sobre o backup", "cria um Meet com o Bruno quinta às 15h"), para qualquer pessoa: em "reuniao_titulo", o assunto, curto, ou "" sem assunto claro; em "reuniao_inicio", "AAAA-MM-DDTHH:MM" no horário de Brasília, contado a partir de hoje e da hora do contexto ("" sem dia ou sem hora: aí, pergunte quando); em "reuniao_duracao", os minutos ditos ("meia hora" = 30), ou 0; em "reuniao_convidados", os ids de MEMBROS DA EQUIPE citados. Na resposta, diga em uma frase que preparou a reunião e que ela é criada na agenda da TI, com o convite, quando a pessoa confirmar no cartão. Nunca diga que já criou. Sem esse pedido, os textos ficam "", "reuniao_duracao" fica 0 e "reuniao_convidados" fica vazia.`;
 
 /** A seção da última reunião, igual no chat e no WhatsApp (D29). */
 export function blocoReuniao(reuniao: UltimaReuniao | null): string {
@@ -107,6 +113,8 @@ export function blocoReuniao(reuniao: UltimaReuniao | null): string {
 export function montarContextoChat(
   ctx: ContextoExtracao, reuniao: UltimaReuniao | null, hoje: string, fila: MensagemFila[] | null = null, gestor = false, executa = false,
   gestao: string | null = null,
+  /** "14:30": a hora em Brasília, para "daqui a uma hora" e "hoje às 16h" (D55). */
+  hora: string | null = null,
 ): string {
   const base = montarContexto(ctx);
   const r = `\n\n${blocoReuniao(reuniao)}`;
@@ -120,7 +128,7 @@ export function montarContextoChat(
     ? 'As propostas dela são aplicadas no Kanban quando ela confirmar no cartão.'
     : 'As propostas dela vão para aprovação.';
   const g = gestao ? `\n\n${gestao}` : '';
-  return `Hoje é ${hoje}.\nQuem pergunta: ${quem}. ${propostas}\n\n${base}${r}${f}${g}`;
+  return `Hoje é ${hoje}${hora ? `, ${hora} em Brasília` : ''}.\nQuem pergunta: ${quem}. ${propostas}\n\n${base}${r}${f}${g}`;
 }
 
 /** `conhecimento` (D45): o bloco <base_de_conhecimento>, quando há resoluções parecidas com a pergunta. */
@@ -156,6 +164,22 @@ export interface RespostaChat {
   blocos: BlocoChat[];
   /** Botões de continuação: pergunta, abrir card, cobrar card atrasado (D34). */
   proximosPassos: PassoChat[];
+  /** D55: o pedido de reunião como a IA leu (convidados só de MEMBROS DA EQUIPE); a rota confere e monta o cartão. */
+  reuniao: PedidoReuniaoChat | null;
+}
+
+export interface PedidoReuniaoChat { titulo: string; inicio: string; duracao: number; convidados: string[] }
+
+/** D55: o cartão da reunião no chat. Com "bloqueio", não dá para criar (ex.: Google não configurado). */
+export interface ReuniaoChat extends PedidoReuniaoChat {
+  quando?: string;
+  /** Nomes dos citados com e sem e-mail do Google (sem = sem convite). */
+  com?: string[];
+  sem?: string[];
+  /** A conta fixa da TI, onde o evento fica. */
+  conta?: string;
+  quemSemEmail?: boolean;
+  bloqueio?: string;
 }
 
 /** Quem recebe o aviso para a equipe (D36): no privado, citado no grupo (D35) ou de fora. */
@@ -209,5 +233,12 @@ export function validarRespostaChat(
       : [],
   );
   const proximosPassos = lerPassos(saida.proximos_passos, { codigos: new Set(porCodigo.keys()), atrasados });
-  return { resposta: saida.resposta.trim(), cardsCitados, propostas, nomes, avisos, avisoEquipe, blocos, proximosPassos };
+  const temReuniaoPedida = !!(saida.reuniao_inicio ?? '').trim() || !!(saida.reuniao_titulo ?? '').trim();
+  const reuniao = temReuniaoPedida
+    ? {
+      titulo: (saida.reuniao_titulo ?? '').trim(), inicio: (saida.reuniao_inicio ?? '').trim(), duracao: Number(saida.reuniao_duracao) || 0,
+      convidados: (saida.reuniao_convidados ?? []).map((id) => id.trim()).filter((id) => nomeDe.has(id)),
+    }
+    : null;
+  return { resposta: saida.resposta.trim(), cardsCitados, propostas, nomes, avisos, avisoEquipe, blocos, proximosPassos, reuniao };
 }

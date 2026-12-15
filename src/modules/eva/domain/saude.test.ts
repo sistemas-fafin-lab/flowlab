@@ -21,6 +21,13 @@ describe('diagnosticarSaude (D39)', () => {
     expect(diagnosticarSaude(OK)).toEqual([]);
   });
 
+  it('D51: o Google com erro, já explicado, avisa pelo WhatsApp também', () => {
+    expect(diagnosticarSaude(com({ google_erro: 'Uma das APIs não está ativada.' }))).toEqual([
+      { chave: 'google_erro', titulo: 'Google sem responder', texto: 'A EVA não conseguiu falar com o Google: Uma das APIs não está ativada.', whatsapp: true },
+    ]);
+    expect(diagnosticarSaude(com({ google_erro: null }))).toEqual([]);
+  });
+
   it('Granola com erro: a causa em português, pelo WhatsApp também', () => {
     const [p] = diagnosticarSaude(com({ granola_ultimo_erro: 'a assinatura do workspace do Granola está inativa (renove no Granola…)' }));
     expect(p).toEqual({

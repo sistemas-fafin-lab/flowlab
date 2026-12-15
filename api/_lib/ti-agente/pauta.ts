@@ -4,7 +4,7 @@
 // - rodarPauta: no relógio (D44). No dia e 1 h antes da hora marcados em Configurações, a pauta vai
 //   para os gestores que recebem o relatório de gestão, uma vez por dia.
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { hojeSP, somarDias, type Dia } from '../../../src/modules/eva/domain/datas.js';
+import { diaDaSemana, hojeSP, somarDias, type Dia } from '../../../src/modules/eva/domain/datas.js';
 import type { CardTI } from '../../../src/modules/eva/domain/demandas.js';
 import { montarPainelGestao } from '../../../src/modules/eva/domain/gestao.js';
 import {
@@ -14,6 +14,7 @@ import { CAMPOS_CARD } from './cobranca.js';
 import { lerUltimaReuniao } from './dados.js';
 import { lerDestinatariosDeGestao, lerEntradaGestao } from './gestao.js';
 import { periodoDoRitmo, planejamentoDaEntrada } from './planejamento.js';
+import { horaDaReuniaoNaAgenda } from './google/rodar.js';
 
 const MAX_TITULO = 45;
 const curto = (t: string) => (t.length > MAX_TITULO ? `${t.slice(0, MAX_TITULO - 1).trimEnd()}…` : t);
@@ -104,7 +105,10 @@ export async function lerPautaReuniao(
 
 export interface ResultadoPauta { pulado: string | null; enviadas: number }
 
-export async function rodarPauta(db: SupabaseClient, opcoes: { agora?: Date; linkInicio: string }): Promise<ResultadoPauta> {
+export async function rodarPauta(
+  db: SupabaseClient,
+  opcoes: { agora?: Date; linkInicio: string; horaNaAgenda?: typeof horaDaReuniaoNaAgenda },
+): Promise<ResultadoPauta> {
   const agora = opcoes.agora ?? new Date();
   const { data: cfg, error } = await db
     .from('ti_agente_config')
@@ -114,8 +118,12 @@ export async function rodarPauta(db: SupabaseClient, opcoes: { agora?: Date; lin
   // Sem as colunas (migration de D48 não aplicada), desligada.
   if (error || !cfg?.pauta_ativa) return { pulado: 'Pauta da reunião desligada em Configurações.', enviadas: 0 };
   if (!cfg.whatsapp_ativo) return { pulado: 'O WhatsApp da EVA está desligado.', enviadas: 0 };
-  const hora = (cfg.reuniao_hora as string | null) ?? null;
-  const m = momentoDaPauta(agora, { dia: (cfg.reuniao_dia as number | null) ?? null, hora });
+  // D52: com a Agenda ligada e o título da reunião em Configurações, vale a hora real de hoje.
+  const agenda = await (opcoes.horaNaAgenda ?? horaDaReuniaoNaAgenda)(db, agora);
+  if (agenda === 'sem') return { pulado: 'Sem a reunião da equipe na agenda hoje.', enviadas: 0 };
+  const hora = agenda ? agenda.hora : (cfg.reuniao_hora as string | null) ?? null;
+  const dia = agenda ? diaDaSemana(hojeSP(agora)) : (cfg.reuniao_dia as number | null) ?? null;
+  const m = momentoDaPauta(agora, { dia, hora });
   if (!m.enviar || !hora) return { pulado: 'Fora da hora da pauta.', enviadas: 0 };
 
   const destinos = await lerDestinatariosDeGestao(db, 'recebe_relatorio');

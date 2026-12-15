@@ -4,7 +4,8 @@
 // com o deploy, sem gerar e copiar o pacote da VPS de novo.
 // Hoje: os alertas de gestão (D38, antes conferidos dentro do script da VPS), as mídias que
 // ficaram para trás (D43), a triagem dos chamados novos da tela (D45), o check-in diário (D46), a
-// pauta da reunião da equipe (D48), os vencimentos do Gastos de TI (D49) e os cards de rotina (D50).
+// pauta da reunião da equipe (D48), os vencimentos do Gastos de TI (D49), os cards de rotina (D50)
+// e o Google Workspace (D51 a D54): ausências da Agenda, anotações do Meet e e-mails que viram chamado.
 // As próximas rotinas de horário entram aqui.
 // Responde 202 na hora e trabalha em segundo plano (waitUntil): a VPS não fica parada esperando,
 // porque é ela que envia as mensagens. Para conferir à mão, ?esperar=true devolve o resultado.
@@ -22,6 +23,7 @@ import { rodarCheckin } from '../ti-agente/checkin.js';
 import { rodarPauta } from '../ti-agente/pauta.js';
 import { verificarVencimentos } from '../ti-agente/vencimentos.js';
 import { criarCardsDeRotina } from '../ti-agente/rotinas.js';
+import { rodarGoogle } from '../ti-agente/google/rodar.js';
 
 const ROTA = 'ti/agente-relogio';
 
@@ -39,7 +41,7 @@ export async function rodarRelogio(agora = new Date()) {
   const db = getSupabaseAdminClient();
   const ia = dependenciasIA(db);
   const linkInicio = `${APP_BASE_URL}/it/inicio`;
-  const [alertas, midias, triagem, checkin, pauta, vencimentos, rotinas] = await Promise.all([
+  const [alertas, midias, triagem, checkin, pauta, vencimentos, rotinas, google] = await Promise.all([
     parte('alertas', () => verificarAlertas(db, { agora, linkInicio })),
     parte('midias', () => retomarMidias(db, ia, agora)),
     // D45: os chamados novos da tela viram sugestão de entrada no Kanban.
@@ -52,8 +54,10 @@ export async function rodarRelogio(agora = new Date()) {
     parte('vencimentos', () => verificarVencimentos(db, { agora, link: `${APP_BASE_URL}/it/gastos/despesas` })),
     // D50: os cards das rotinas cadastradas na aba Rotinas.
     parte('rotinas', () => criarCardsDeRotina(db, { agora })),
+    // D51 a D54: o "fora do escritório" da Agenda, as anotações do Meet e o Gmail da conta fixa.
+    parte('google', () => rodarGoogle(db, ia, { agora })),
   ]);
-  return { em: agora.toISOString(), alertas, midias, triagem, checkin, pauta, vencimentos, rotinas };
+  return { em: agora.toISOString(), alertas, midias, triagem, checkin, pauta, vencimentos, rotinas, google };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {

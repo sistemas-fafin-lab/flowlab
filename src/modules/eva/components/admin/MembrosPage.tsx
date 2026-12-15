@@ -32,7 +32,12 @@ interface Rascunho {
   ausente_de: string;
   ausente_ate: string;
   ausencia_motivo: string;
+  /** D52: a conta do Google ("" = nenhuma). */
+  google_email: string;
 }
+
+/** O e-mail do Google, se preenchido, precisa ter cara de e-mail (o banco confere igual). */
+const googleValido = (e: string) => !e.trim() || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.trim());
 
 const soDigitos = (s: string) => s.replace(/\D/g, '');
 
@@ -52,10 +57,16 @@ const MembrosPage: React.FC = () => {
   const [versao, setVersao] = useState(0);
   const [testando, setTestando] = useState<Record<string, string>>({});
   const [falhas, setFalhas] = useState<Record<string, { erro: string | null; created_at: string }>>({});
+  /** D52: id do membro → e-mail do Google. null = sem a coluna (migration do Google não aplicada). */
+  const [emailsGoogle, setEmailsGoogle] = useState<Record<string, string | null> | null>(null);
 
   useEffect(() => {
     agenteAdmin.ultimasFalhas().then(setFalhas).catch(() => setFalhas({}));
   }, [versao, dados]);
+
+  useEffect(() => {
+    agenteAdmin.lerEmailsGoogle().then(setEmailsGoogle).catch(() => setEmailsGoogle(null));
+  }, [dados]);
 
   /** RF19: põe o teste na fila e acompanha até "enviada" ou "falhou" (o script da VPS roda a cada minuto). */
   const enviarTeste = async (m: Membro) => {
@@ -100,13 +111,14 @@ const MembrosPage: React.FC = () => {
   const novo = () =>
     setRascunho({
       user_id: '', apelidos: '', whatsapp: '', recebe_cobranca: false, recebe_relatorio: false, recebe_alertas: false, ativo: true, gestor: false,
-      ausente_de: '', ausente_ate: '', ausencia_motivo: '',
+      ausente_de: '', ausente_ate: '', ausencia_motivo: '', google_email: '',
     });
   const editar = (m: Membro) =>
     setRascunho({
       id: m.id, user_id: m.user_id, apelidos: m.apelidos.join(', '), whatsapp: m.whatsapp ?? '', recebe_cobranca: m.recebe_cobranca,
       recebe_relatorio: m.recebe_relatorio, recebe_alertas: m.recebe_alertas, ativo: m.ativo, gestor: m.papeis.gestor,
       ausente_de: m.ausente_de ?? '', ausente_ate: m.ausente_ate ?? '', ausencia_motivo: m.ausencia_motivo ?? '',
+      google_email: emailsGoogle?.[m.id] ?? '',
     });
 
   const escolherPessoa = (userId: string) => {
@@ -132,6 +144,7 @@ const MembrosPage: React.FC = () => {
         ausente_de: rascunho.ausente_ate ? rascunho.ausente_de || null : null,
         ausente_ate: rascunho.ausente_ate || null,
         ausencia_motivo: rascunho.ausente_ate ? rascunho.ausencia_motivo.trim() || null : null,
+        google_email: emailsGoogle ? rascunho.google_email.trim().toLowerCase() || null : undefined,
       });
       setRascunho(null);
       setAviso({ id: Date.now(), texto: 'Membro salvo.', tom: 'sucesso' });
@@ -184,6 +197,7 @@ const MembrosPage: React.FC = () => {
                   <p className="text-[13px] font-semibold text-slate-800 dark:text-slate-100">{m.nome}</p>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                     Apelidos: {m.apelidos.length ? m.apelidos.join(', ') : '—'} · WhatsApp: {formatarWhatsapp(m.whatsapp)}
+                    {emailsGoogle?.[m.id] ? ` · Google: ${emailsGoogle[m.id]}` : ''}
                     {m.cargo ? ` · Cargo: ${m.cargo}` : ''}
                     {m.origemPapeis === 'definido' ? ' · Papéis definidos na aba Permissões' : ''}
                   </p>
@@ -258,7 +272,7 @@ const MembrosPage: React.FC = () => {
               type="button"
               className={BOTAO_PRIMARIO}
               onClick={() => void salvar()}
-              disabled={salvando || !rascunho?.user_id || !whatsappValido(rascunho?.whatsapp ?? '') || !(rascunho && ausenciaValida(rascunho))}
+              disabled={salvando || !rascunho?.user_id || !whatsappValido(rascunho?.whatsapp ?? '') || !(rascunho && ausenciaValida(rascunho)) || !googleValido(rascunho?.google_email ?? '')}
             >
               {salvando ? 'Salvando…' : 'Salvar'}
             </button>
@@ -292,6 +306,25 @@ const MembrosPage: React.FC = () => {
               <input id="eva-whatsapp" inputMode="tel" className={CAMPO} value={rascunho.whatsapp} onChange={(e) => setRascunho({ ...rascunho, whatsapp: e.target.value })} placeholder="+55 61 99999-9999" />
               {!whatsappValido(rascunho.whatsapp) && <p className="mt-1 text-[11px] text-red-600">Use DDI + DDD + número, só dígitos (12 ou 13).</p>}
             </div>
+            {emailsGoogle !== null && (
+              <div>
+                <label className={ROTULO} htmlFor="eva-google-email">E-mail do Google</label>
+                <input
+                  id="eva-google-email"
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  className={CAMPO}
+                  value={rascunho.google_email}
+                  onChange={(e) => setRascunho({ ...rascunho, google_email: e.target.value })}
+                  placeholder="nome@empresa.com.br"
+                />
+                <p className="mt-1 text-[11px] text-slate-400">
+                  A conta do Google Workspace da pessoa, que costuma ser outra que a do FlowLab. Com ela, o "fora do escritório" da Agenda vira ausência e a pessoa recebe o convite das reuniões com Meet.
+                </p>
+                {!googleValido(rascunho.google_email) && <p className="mt-1 text-[11px] text-red-600">Confira o e-mail.</p>}
+              </div>
+            )}
             <label className={`flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-200 ${soDigitos(rascunho.whatsapp) ? 'cursor-pointer' : 'opacity-60'}`}>
               <Switch size="sm" checked={rascunho.recebe_cobranca} disabled={!soDigitos(rascunho.whatsapp)} onChange={(v) => setRascunho({ ...rascunho, recebe_cobranca: v })} />
               Recebe cobrança pelo WhatsApp
