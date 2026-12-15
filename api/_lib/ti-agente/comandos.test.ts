@@ -47,6 +47,15 @@ vi.mock('./vencimentos.js', async (original) => ({
   ...(await original<typeof import('./vencimentos.js')>()),
   lerBlocoVencimentos: vi.fn(async () => 'VENCIMENTOS DO GASTOS DE TI (teste)'),
 }));
+// D55: a reunião com Meet (google/reuniao.ts tem os próprios testes); aqui, a prévia e o SIM.
+vi.mock('./google/reuniao.js', async (original) => ({
+  ...(await original<typeof import('./google/reuniao.js')>()),
+  prepararReuniao: vi.fn(async () => ({
+    reuniao: { titulo: 'Backup do servidor', dia: '2026-10-16', hora: '10:00', duracao: 30, inicioISO: '2026-10-16T13:00:00.000Z', fimISO: '2026-10-16T13:30:00.000Z' },
+    conta: 'ti@lab.com.br', emails: ['ana@lab.com.br'], com: ['Ana Souza'], sem: [], quemSemEmail: true,
+  })),
+  criarReuniaoPedida: vi.fn(async () => ({ link: 'https://meet.google.com/abc-defg-hij', agenda: null })),
+}));
 vi.mock('./gestao.js', () => ({
   relatorioAgora: vi.fn(async (_db: unknown, recorte: string) => `RELATÓRIO (${recorte})`),
   lerBlocoGestao: vi.fn(async () => 'PAINEL DE GESTÃO (teste)'),
@@ -68,6 +77,7 @@ import {
   type SaidaMensagem, type SugestaoLista,
 } from './comandos.js';
 import { SEM_INTERPRETACAO } from './respostas.js';
+import { SEM_GOOGLE, criarReuniaoPedida, prepararReuniao } from './google/reuniao.js';
 import type { CardTI } from '../../../src/modules/eva/domain/demandas.js';
 
 // Quarta, 14/10, 11h em Brasília: dentro do horário de cobrança.
@@ -95,7 +105,8 @@ const sug = (s: Partial<SugestaoLista>): SugestaoLista => ({
 const saida = (s: Partial<SaidaMensagem>): SaidaMensagem => ({
   intencao: 'conversa', resposta: '', itens: [], propostas: [], lembrete_texto: '', lembrete_quando: '', lembrete_id: '',
   cobrar_codigos: [], cobrar_pessoa_id: '', numeros: [], todas: false, motivo: '', aviso: '', aviso_pessoa_id: '', relatorio_periodo: '',
-  pessoa_id: '', ausencia_acao: '', ausencia_de: '', ausencia_ate: '', ausencia_motivo: '', confianca: 'alta', ...s,
+  pessoa_id: '', ausencia_acao: '', ausencia_de: '', ausencia_ate: '', ausencia_motivo: '',
+  reuniao_titulo: '', reuniao_inicio: '', reuniao_duracao: 0, reuniao_convidados: [], confianca: 'alta', ...s,
 });
 const proposta = (p: Partial<SaidaMensagem['propostas'][number]>): SaidaMensagem['propostas'][number] => ({
   tipo: 'atualizar_card', card_codigo: 'IT-045', titulo: null, descricao: null, responsaveis: [], prazo: null, prazo_texto: null,
@@ -854,6 +865,52 @@ describe('ausência e 1:1 pelo WhatsApp (D40, D41)', () => {
   it('a ajuda fixa mostra a ausência para todos e a 1:1 para o gestor', () => {
     expect(ajuda({ gestor: false, aprova: false })).toContain('• ausência: "vou estar de férias de 01/12 a 05/12"');
     expect(ajuda({ gestor: true, aprova: false })).toContain('"prepara minha 1:1 com o Bruno"');
+  });
+});
+
+describe('reunião com Meet pelo WhatsApp (D55)', () => {
+  it('qualquer membro pede; a EVA mostra a reunião e só cria depois do SIM', async () => {
+    estado.membro = BRUNO;
+    estado.permissoes = [];
+    ia({ intencao: 'marcar_reuniao', reuniao_titulo: 'Backup do servidor', reuniao_inicio: '2026-10-16T10:00', reuniao_convidados: ['u-ana'] });
+    const r1 = await mandar('marca uma reunião com a Ana sexta às 10h sobre o backup do servidor');
+    expect(r1.resposta).toBe([
+      'Vou criar a reunião "Backup do servidor", com Meet, na agenda da TI (ti@lab.com.br):',
+      'sex 16/10, 10:00–10:30',
+      'Convidados: Ana.',
+      'Você não tem e-mail do Google na aba Membros: o convite não chega para você, mas o link vem aqui.',
+      '',
+      PEDIR_SIM,
+    ].join('\n'));
+    expect(prepararReuniao).toHaveBeenCalledWith(banco.db, {
+      quem: { userId: 'u-bruno', nome: 'Bruno Mendes' }, titulo: 'Backup do servidor', inicio: '2026-10-16T10:00', duracao: 0, convidados: ['u-ana'],
+    }, AGORA);
+    expect(estado.comandos).toMatchObject([{ tipo: 'reuniao', status: 'aguardando' }]);
+    expect(criarReuniaoPedida).not.toHaveBeenCalled();
+
+    const r2 = await mandar('sim');
+    expect(criarReuniaoPedida).toHaveBeenCalledWith(
+      banco.db, { reuniao: expect.objectContaining({ titulo: 'Backup do servidor', inicioISO: '2026-10-16T13:00:00.000Z' }), emails: ['ana@lab.com.br'] }, 'Bruno Mendes',
+    );
+    expect(r2.resposta).toBe([
+      'Pronto, reunião criada ✅',
+      'Backup do servidor: sex 16/10, 10:00–10:30',
+      'Meet: https://meet.google.com/abc-defg-hij',
+      'Quem tem e-mail do Google recebe o convite por e-mail.',
+    ].join('\n'));
+  });
+
+  it('sem o Google configurado (ou sem data), explica e não guarda pedido', async () => {
+    (prepararReuniao as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ erro: SEM_GOOGLE });
+    ia({ intencao: 'marcar_reuniao', reuniao_inicio: '2026-10-16T10:00' });
+    const r = await mandar('marca uma reunião amanhã às 10h');
+    expect(r.resposta).toBe(`${SEM_GOOGLE} Ex.: "marca uma reunião com a Ana amanhã às 10h sobre o backup".`);
+    expect(estado.comandos).toEqual([]);
+  });
+
+  it('a ajuda e as instruções contam da reunião com Meet', () => {
+    expect(ajuda({ gestor: false, aprova: false })).toContain('reunião com Meet');
+    expect(INSTRUCOES_WHATSAPP).toContain('"marcar_reuniao"');
   });
 });
 

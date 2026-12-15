@@ -85,6 +85,21 @@ describe('rodarPauta', () => {
     expect(lerEntradaGestao).not.toHaveBeenCalled();
   });
 
+  it('D52: com a Agenda, vale a hora real de hoje; sem a reunião na agenda, não manda', async () => {
+    // A reunião de hoje mudou para as 15:30 na agenda (o fixo é segunda às 10:00).
+    const naAgenda = vi.fn(async () => ({ hora: '15:30' }));
+    const { db, tabelas } = criarDb({ cfg: LIGADA });
+    expect((await rodarPauta(db, { agora: AS_9H05, linkInicio: LINK, horaNaAgenda: naAgenda })).pulado).toBe('Fora da hora da pauta.');
+    expect(await rodarPauta(db, { agora: new Date('2026-11-30T14:40:00-03:00'), linkInicio: LINK, horaNaAgenda: naAgenda })).toEqual({ pulado: null, enviadas: 2 });
+    expect(String(tabelas.ti_agente_mensagens[0].texto)).toContain('segunda, 30/11 às 15:30');
+    // Numa terça (não é o dia fixo), a reunião na agenda manda também.
+    expect((await rodarPauta(criarDb({ cfg: LIGADA }).db, {
+      agora: new Date('2026-12-01T09:05:00-03:00'), linkInicio: LINK, horaNaAgenda: vi.fn(async () => ({ hora: '10:00' })),
+    })).enviadas).toBe(2);
+    expect((await rodarPauta(criarDb({ cfg: LIGADA }).db, { agora: AS_9H05, linkInicio: LINK, horaNaAgenda: vi.fn(async () => 'sem' as const) })).pulado)
+      .toBe('Sem a reunião da equipe na agenda hoje.');
+  });
+
   it('sem gestor com o relatório marcado, não manda', async () => {
     vi.mocked(lerDestinatariosDeGestao).mockResolvedValue([]);
     expect((await rodarPauta(criarDb({ cfg: LIGADA }).db, { agora: AS_9H05, linkInicio: LINK })).pulado).toMatch(/Nenhum gestor/);

@@ -3,6 +3,7 @@ import { EvaOrb } from '../EvaOrb';
 import { PropostaChatCard } from '../PropostaChatCard';
 import { AvisoChatCard } from '../AvisoChatCard';
 import { AvisoEquipeChatCard } from '../AvisoEquipeChatCard';
+import { ReuniaoChatCard } from '../ReuniaoChatCard';
 import {
   blocosDoTexto, cardPorCodigo, cardsCitados, codigosNosBlocos, cortarTexto, tamanhoDoTexto, type ContextoVisual,
 } from '../../domain/respostaVisual';
@@ -111,6 +112,7 @@ export const MensagemEva: React.FC<PropsMensagemEva> = ({
                 onDescartar={() => onDescartarAviso?.(a)}
               />
             )))}
+            {m.reuniao && <ReuniaoChatCard r={m.reuniao} />}
             {m.proximosPassos && m.proximosPassos.length > 0 && (
               <ProximosPassos
                 passos={m.proximosPassos}
