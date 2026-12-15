@@ -12,6 +12,38 @@ import { ChipAClassificar, Etiqueta, Pilula, TOM, TEXTO_FRACO } from './ui/tons.
 import { buscarOcorrencias, sincronizarOcorrencias } from '../ocorrencias.js';
 import { useCanManageQualidade } from '../hooks/useCanManageQualidade.js';
 import { usePeriodoCompartilhado } from '../providers/PeriodoProvider.js';
+import { RegistrosQualidade } from './registros/RegistrosQualidade.js';
+
+type Visao = 'painel' | 'registros' | 'sincronizadas';
+
+/** Visões de Ocorrências: painel e lista dos registros com tratativa, e as sincronizadas do apLIS. */
+function SeletorVisao({ valor, onMudar }: { valor: Visao; onMudar: (v: Visao) => void }) {
+  const opcoes: { chave: Visao; rotulo: string }[] = [
+    { chave: 'painel', rotulo: 'Painel' },
+    { chave: 'registros', rotulo: 'Registros' },
+    { chave: 'sincronizadas', rotulo: 'Sincronizadas do apLIS' },
+  ];
+  return (
+    <div role="tablist" aria-label="Visão" className="flex w-fit gap-0.5 rounded-xl border border-gray-200 bg-gray-100 p-[3px] dark:border-white/[.07] dark:bg-white/[.04]">
+      {opcoes.map((o) => (
+        <button
+          key={o.chave}
+          type="button"
+          role="tab"
+          aria-selected={o.chave === valor}
+          onClick={() => onMudar(o.chave)}
+          className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+            o.chave === valor
+              ? 'bg-white text-gray-900 shadow-sm dark:bg-white/[.08] dark:text-slate-100'
+              : 'text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-slate-200'
+          }`}
+        >
+          {o.rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Nome do código 1 no apLIS (ver bdLabQualidade.ts) — vira a sub-linha do status "Pendente". */
 const ROTULO_DECISAO_RNC = 'Decidir sobre abertura de RNC';
@@ -156,6 +188,21 @@ export function Ocorrencias() {
   const { periodo, definirPeriodo } = usePeriodoCompartilhado();
   const [idSelecionado, setIdSelecionado] = useState<string | null>(null);
   const [filtroStatus, setFiltroStatus] = useState<FiltroStatus>('todas');
+  const [visao, setVisao] = useState<Visao>('painel');
+  const [origemRegistro, setOrigemRegistro] = useState<OcorrenciaDTO | null>(null);
+  const seletor = <SeletorVisao valor={visao} onMudar={setVisao} />;
+
+  if (visao !== 'sincronizadas') {
+    return (
+      <RegistrosQualidade
+        visao={visao}
+        canManage={canManage}
+        seletor={seletor}
+        origem={origemRegistro}
+        aoConsumirOrigem={() => setOrigemRegistro(null)}
+      />
+    );
+  }
 
   return (
     <PaginaWorklist<OcorrenciaDTO[], OcorrenciaDTO>
@@ -165,6 +212,7 @@ export function Ocorrencias() {
       periodo={periodo}
       onMudarPeriodo={definirPeriodo}
       canManage={canManage}
+      abas={seletor}
       queryFn={buscarOcorrencias}
       syncFn={sincronizarOcorrencias}
       errorTitulo="Não foi possível carregar ocorrências"
@@ -195,7 +243,18 @@ export function Ocorrencias() {
         />
       )}
       drawer={() =>
-        idSelecionado && <CuradoriaDrawer id={idSelecionado} canManage={canManage} onFechar={() => setIdSelecionado(null)} />
+        idSelecionado && (
+          <CuradoriaDrawer
+            id={idSelecionado}
+            canManage={canManage}
+            onFechar={() => setIdSelecionado(null)}
+            onAbrirRegistro={(ocorrencia) => {
+              setIdSelecionado(null);
+              setOrigemRegistro(ocorrencia);
+              setVisao('registros');
+            }}
+          />
+        )
       }
     />
   );

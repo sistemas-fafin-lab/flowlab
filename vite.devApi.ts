@@ -105,8 +105,14 @@ function adaptarResposta(res: ServerResponse) {
  * import.meta.env.VITE_*.
  */
 function prepararEnv(env: Record<string, string>): void {
+  // O Vite reinicia no mesmo processo quando o .env muda; vite.config.ts apaga
+  // as chaves anotadas aqui antes de reler o arquivo. As do shell continuam valendo.
+  const doArquivo = ((globalThis as { __flowlabEnvDoArquivo?: Set<string> }).__flowlabEnvDoArquivo ??= new Set());
   for (const [k, v] of Object.entries(env)) {
-    if (!k.startsWith('VITE_') && v && process.env[k] === undefined) process.env[k] = v;
+    if (!k.startsWith('VITE_') && v && process.env[k] === undefined) {
+      process.env[k] = v;
+      doArquivo.add(k);
+    }
   }
   // getSupabaseAdminClient lê SUPABASE_URL; no dev temos VITE_SUPABASE_URL.
   if (!process.env.SUPABASE_URL && env.VITE_SUPABASE_URL) process.env.SUPABASE_URL = env.VITE_SUPABASE_URL;

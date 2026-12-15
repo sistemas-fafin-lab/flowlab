@@ -57,6 +57,7 @@ import {
   HardHat,
   ClipboardCheck,
   FileSearch,
+  ClipboardSignature,
 } from 'lucide-react';
 import { motion, AnimatePresence, Reorder } from 'framer-motion';
 import { useAuth } from '../hooks/useAuth';
@@ -65,6 +66,7 @@ import { GERADOR_ORCAMENTO_PATH } from '../modules/gerador-orcamento/constants';
 import { RESETAR_SENHA_CLINICA_PATH } from '../modules/senha-clinica/constants';
 import { chavesQueAbremTela, primeiraTelaPermitida } from '../modules/faturamento/utils/permissoesTelas';
 import { useContadorAtrasados } from '../modules/faturamento/hooks/useCalendarioEnvios';
+import { useContadorMinhasOcorrencias } from '../modules/qualidade/hooks/useContadorMinhasOcorrencias';
 import { RECEBIMENTO_GUIAS_PATH, SITUACAO_GUIAS_PATH } from '../modules/guias/constants';
 import { useContadoresGuias } from '../modules/guias/hooks/useGuias';
 import { ThemeToggle } from './ThemeToggle';
@@ -123,7 +125,7 @@ interface CategoryConfig {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 const DEFAULT_CATEGORIES: CategoryConfig[] = [
-  { id: 'gerencial', name: 'GERENCIAL', sort_order: 0, items: ['Dashboard'] },
+  { id: 'gerencial', name: 'GERENCIAL', sort_order: 0, items: ['Dashboard', 'Minhas ocorrências'] },
   {
     id: 'operacoes',
     name: 'OPERAÇÕES',
@@ -533,6 +535,8 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const podeConferirGuias = hasPermission(userPermissions, 'canConferirGuias');
   const podeVerGuias = ['canViewSituacaoGuias', 'canConferirGuias', 'canGerenciarGuias', 'canEnviarGuias'].some((p) => hasPermission(userPermissions, p));
   const contadoresGuias = useContadoresGuias(podeVerGuias, location.pathname);
+  // Minhas ocorrências: qualquer usuário logado; conta tratar/resolver, termos e Registros finais a assinar.
+  const minhasOcorrencias = useContadorMinhasOcorrencias(true, location.pathname);
 
   // ─── Persist collapsed state ────────────────────────────────────────────────
   const toggleCollapsed = useCallback(() => {
@@ -599,6 +603,14 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         icon: LayoutDashboard,
         permission: 'canViewDashboard',
         category: 'GERENCIAL',
+      },
+      {
+        name: 'Minhas ocorrências',
+        href: '/minhas-ocorrencias',
+        icon: ClipboardSignature,
+        category: 'GERENCIAL',
+        contador: minhasOcorrencias,
+        rotuloContador: 'pendentes',
       },
       {
         name: 'Produtos',
@@ -790,7 +802,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         ],
       },
     ],
-    [boardAccess, isAdmin, canManageIT, canApproveAgenteTI, canConfigureAgenteTI, entradaEva, entradaFaturamento, enviosAtrasados]
+    [boardAccess, isAdmin, canManageIT, canApproveAgenteTI, canConfigureAgenteTI, entradaEva, entradaFaturamento, enviosAtrasados, minhasOcorrencias]
   );
 
   // ─── Navigation helpers ─────────────────────────────────────────────────────

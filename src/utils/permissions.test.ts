@@ -38,6 +38,7 @@ const CHAVES_POSTERIORES: Record<string, string> = {
   canGerenciarGuias: '20261207150000_guia_situacao.sql',
   canEnviarGuias: '20261209120000_guia_envio_setor_supervisor.sql',
   canSupervisionarGuias: '20261209120000_guia_envio_setor_supervisor.sql',
+  canAssinarOcorrenciasDiretoria: '20261211120000_qa_ocorrencia_registros.sql',
 };
 
 /** As chaves do ARRAY[...] da seção 1 da migration (o cargo Administrador). */

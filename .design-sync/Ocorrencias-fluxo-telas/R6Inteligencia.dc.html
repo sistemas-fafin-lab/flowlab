@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Refeita 6 · Análise assistida do registro</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.r6 *{box-sizing:border-box}
+.r6{min-height:100vh;padding-left:256px;background:var(--bg-page);font-family:var(--font-sans);color:var(--fg-1)}
+.r6-main{max-width:880px;margin:0 auto;padding:var(--s-8);display:flex;flex-direction:column;gap:var(--s-5)}
+@media (max-width:1023px){.r6-sb{display:none}.r6{padding-left:0}.r6-main{padding:var(--s-4)}}
+.r6-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-4)}
+.r6-fato{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 var(--s-3);border:1px solid var(--gray-200);border-radius:var(--r-full);background:#fff;font-family:inherit;font-size:13px;color:var(--gray-700);cursor:pointer}
+.r6-fato b{color:var(--gray-900)}
+.r6-ck{display:flex;gap:var(--s-3);padding:var(--s-3) 0;border-top:1px solid var(--gray-100);cursor:pointer}
+.r6-ck:first-of-type{border-top:0}
+.r6-ck input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--blue-600);flex:none}
+.r6-tog{width:100%;display:flex;align-items:center;gap:var(--s-2);padding:0;border:0;background:transparent;font-family:inherit;text-align:left;cursor:pointer}
+.r6-ml{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-3);padding:var(--s-3) 0;border-top:1px solid var(--gray-100)}
+.r6-ml:first-child{border-top:0;padding-top:0}
+</style>
+</helmet>
+<div class="r6">
+  <div class="r6-sb">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Sidebar" groups="{{ grupos }}" active="ocorrencias" user-name="Marina Rocha" user-role="Qualidade · Analista"></x-import>
+  </div>
+
+  <main class="r6-main">
+    <div style="display: flex; flex-direction: column; gap: var(--s-2)">
+      <a href="#" style="display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-sm); font-weight: 500; align-self: flex-start">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-left" size="{{ s16 }}"></x-import>
+        OC-2026-0148 · Erro de cadastro do convênio
+      </a>
+      <div class="r6-row" style="justify-content: space-between">
+        <h1 style="margin: 0">Análise assistida</h1>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="warning">Depende da sua validação</x-import>
+      </div>
+      <p class="body" style="margin: 0">Sugestão feita a partir da ocorrência, do histórico do colaborador e dos registros semelhantes.</p>
+    </div>
+
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+      <div class="r6-row" style="justify-content: space-between">
+        <div>
+          <span class="eyebrow">Classificação sugerida</span>
+          <div class="r6-row" style="gap: var(--s-2); margin-top: 4px">
+            <span aria-hidden="true" style="width: 10px; height: 10px; border-radius: var(--r-full); background: var(--warning-500)"></span>
+            <span style="font-family: var(--font-display); font-size: var(--text-2xl); font-weight: 700; color: var(--gray-900)">Risco médio</span>
+          </div>
+        </div>
+        <div class="r6-row" style="gap: var(--s-2)">
+          <button type="button" class="r6-fato"><b>3</b> registros anteriores</button>
+          <button type="button" class="r6-fato" onClick="{{ abrirSemelhantes }}"><b>2</b> semelhantes</button>
+          <button type="button" class="r6-fato"><b>1</b> treinamento</button>
+        </div>
+      </div>
+    </x-import>
+
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+      <h2 class="h4" style="margin: 0">Resultado da análise</h2>
+      <p class="body" style="margin: var(--s-2) 0 0">Investigar os fatores contribuintes, avaliar se o treinamento anterior teve efeito e levar o caso à gestão para definir as ações que evitam a reincidência.</p>
+    </x-import>
+
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+      <h2 class="h4" style="margin: 0 0 var(--s-2)">Encaminhamentos sugeridos</h2>
+      <label class="r6-ck"><input type="checkbox" checked=""><span><b style="font-size: var(--text-sm); color: var(--gray-900)">Avaliar treinamento direcionado</b><br><span class="small">O colaborador fez o treinamento do POP de cadastro em 10/12.</span></span></label>
+      <label class="r6-ck"><input type="checkbox" checked=""><span><b style="font-size: var(--text-sm); color: var(--gray-900)">Revisar o procedimento operacional</b><br><span class="small">Pacientes com dois cadastros não aparecem no POP atual.</span></span></label>
+      <label class="r6-ck"><input type="checkbox"><span><b style="font-size: var(--text-sm); color: var(--gray-900)">Encaminhar à Supervisão e ao RH</b><br><span class="small">Indicado quando há reincidência com o mesmo motivo.</span></span></label>
+    </x-import>
+
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+      <button type="button" class="r6-tog" onClick="{{ alternarCriterios }}" aria-expanded="{{ criteriosAria }}">
+        <span style="flex: 1; font-size: var(--text-sm); font-weight: 600; color: var(--gray-800)">Critérios considerados <span style="font-weight: 400; color: var(--gray-500)">(7)</span></span>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ iconeCriterios }}" size="{{ s16 }}"></x-import>
+      </button>
+      <sc-if value="{{ criterios }}" hint-placeholder-val="{{ false }}">
+        <ul style="margin: var(--s-3) 0 0; padding-left: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px var(--s-6); font-size: var(--text-sm); color: var(--gray-700)">
+          <li>Natureza da ocorrência</li>
+          <li>Gravidade do risco</li>
+          <li>Histórico de reincidência</li>
+          <li>Treinamentos anteriores</li>
+          <li>Fatores contribuintes</li>
+          <li>Ações anteriores</li>
+          <li>Disponibilidade de POP</li>
+        </ul>
+      </sc-if>
+    </x-import>
+
+    <div class="r6-row">
+      <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--warning-800)">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="alert-triangle" size="{{ s16 }}"></x-import>
+        Nada é aplicado sem a sua validação.
+      </span>
+      <div style="flex: 1"></div>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" icon="edit">Ajustar</x-import>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" icon="check-circle">Validar e aplicar</x-import>
+    </div>
+  </main>
+
+  <sc-if value="{{ semelhantes }}" hint-placeholder-val="{{ false }}">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Modal" open="{{ semelhantes }}" title="Ocorrências semelhantes (2)" on-close="{{ fechar }}">
+      <div style="display: flex; flex-direction: column; gap: var(--s-4)">
+        <p class="body" style="margin: 0">Mesmo colaborador e mesmo motivo nos últimos 12 meses.</p>
+        <div style="border: 1px solid var(--gray-100); border-radius: var(--r-lg); padding: var(--s-3) var(--s-4)">
+          <div class="r6-ml"><span class="mono" style="color: var(--gray-500); width: 96px">OC-2026-0092</span><span style="flex: 1 1 180px; font-size: var(--text-sm); color: var(--gray-900)">Dados incorretos <span style="color: var(--gray-500)">· 20/09 · risco baixo</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">Concluída</x-import></div>
+          <div class="r6-ml"><span class="mono" style="color: var(--gray-500); width: 96px">OC-2026-0061</span><span style="flex: 1 1 180px; font-size: var(--text-sm); color: var(--gray-900)">Erro de cadastro <span style="color: var(--gray-500)">· 05/07 · risco médio</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">Concluída</x-import></div>
+        </div>
+        <div style="display: flex; justify-content: flex-end">
+          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" on-click="{{ fechar }}">Fechar</x-import>
+        </div>
+      </div>
+    </x-import>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"abrir":{"editor":"enum","options":["nenhum","semelhantes"],"default":"nenhum"},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const aberto = ('aberto' in s) ? s.aberto : (this.props.abrir ?? 'nenhum');
+    const criterios = !!s.criterios;
+    return {
+      grupos: [
+        { id: 'gerencial', label: 'Gerencial', items: [ { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' } ] },
+        { id: 'qualidade', label: 'Qualidade', items: [
+          { id: 'painel', label: 'Painel da Qualidade', icon: 'shield' },
+          { id: 'ocorrencias', label: 'Ocorrências', icon: 'alert-triangle' },
+          { id: 'indicadores', label: 'Indicadores', icon: 'trending-up' }
+        ] },
+        { id: 'operacoes', label: 'Operações', items: [ { id: 'requests', label: 'Solicitações', icon: 'file-text' } ] }
+      ],
+      s16: 16,
+      criterios: criterios,
+      criteriosAria: criterios ? 'true' : 'false',
+      iconeCriterios: criterios ? 'chevron-down' : 'chevron-right',
+      alternarCriterios: () => this.setState({ criterios: !criterios }),
+      semelhantes: aberto === 'semelhantes',
+      abrirSemelhantes: () => this.setState({ aberto: 'semelhantes' }),
+      fechar: () => this.setState({ aberto: 'nenhum' })
+    };
+  }
+}
+</script>
+</body>
+</html>

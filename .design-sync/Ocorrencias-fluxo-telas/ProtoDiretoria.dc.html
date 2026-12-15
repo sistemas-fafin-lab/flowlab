@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Protótipo · Diretoria administrativa</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.pd *{box-sizing:border-box}
+.pd{min-height:100vh;padding-left:256px;background:var(--bg-page);font-family:var(--font-sans);color:var(--fg-1)}
+.pd-main{max-width:960px;margin:0 auto;padding:var(--s-8) var(--s-8) 184px;display:flex;flex-direction:column;gap:var(--s-6)}
+@media (max-width:1023px){.pd-sb{display:none}.pd{padding-left:0}.pd-main{padding:var(--s-4) var(--s-4) 184px}}
+.pd-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-4)}
+.pd-li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-4);padding:var(--s-3) 0;border-top:1px solid var(--gray-100)}
+.pd-li:first-child{border-top:0;padding-top:0}
+.pd-li:last-child{padding-bottom:0}
+.pd-vazio{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-5);border:1px dashed var(--gray-200);border-radius:var(--r-xl);font-size:var(--text-sm);color:var(--gray-600)}
+.pd-meta{display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-4);margin-top:var(--s-3);font-size:13px;color:var(--gray-600)}
+.pd-meta span{display:inline-flex;align-items:center;gap:6px}
+</style>
+</helmet>
+<div class="pd">
+  <div class="pd-sb">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Sidebar" groups="{{ grupos }}" active="assinaturas" on-navigate="{{ navegar }}" user-name="Helena Duarte" user-role="Diretoria administrativa"></x-import>
+  </div>
+
+  <main class="pd-main">
+    <div>
+      <h1 style="margin: 0">Assinaturas de ocorrências</h1>
+      <p class="body" style="margin: 4px 0 0">Registros com a resolução assinada pela supervisão. A sua assinatura e a da Qualidade concluem cada um, em qualquer ordem.</p>
+    </div>
+
+    <section style="display: flex; flex-direction: column; gap: var(--s-3)" aria-labelledby="pd-pend">
+      <h2 id="pd-pend" class="h4" style="margin: 0">Aguardam a sua assinatura <span style="color: var(--gray-500); font-weight: 500">· {{ nPend }}</span></h2>
+      <sc-if value="{{ dPend }}" hint-placeholder-val="{{ true }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card" interactive="{{ sim }}">
+          <div class="pd-row">
+            <div style="flex: 1 1 420px; min-width: 0">
+              <div class="pd-row" style="gap: var(--s-2)"><span class="mono" style="color: var(--gray-500)">{{ i.id }}</span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="warning">Aguarda você</x-import></div>
+              <p style="margin: 6px 0 0; font-size: var(--text-lg); font-weight: 600; color: var(--gray-900)">{{ i.titulo }}</p>
+              <p class="small" style="margin: 2px 0 0">Cadastro · risco médio · resolução assinada por Ana Paula Mendes {{ i.assinS }}</p>
+              <div class="pd-meta">
+                <span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ s14 }}"></x-import>Ciência da colaboradora</span>
+                <span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ s14 }}"></x-import>Resolução da supervisora</span>
+                <span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ iconeQ }}" size="{{ s14 }}"></x-import>{{ textoQ }}</span>
+              </div>
+            </div>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" icon="eye" on-click="{{ abrirReg }}">Revisar e assinar</x-import>
+          </div>
+        </x-import>
+      </sc-if>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card" interactive="{{ sim }}">
+        <div class="pd-row">
+          <div style="flex: 1 1 420px; min-width: 0">
+            <div class="pd-row" style="gap: var(--s-2)"><span class="mono" style="color: var(--gray-500)">OC-2026-0138</span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="warning">Aguarda você</x-import></div>
+            <p style="margin: 6px 0 0; font-size: var(--text-lg); font-weight: 600; color: var(--gray-900)">Material recebido fora do prazo</p>
+            <p class="small" style="margin: 2px 0 0">Área técnica · risco alto · a Qualidade assinou em 10/12</p>
+          </div>
+          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" icon="eye" on-click="{{ soDemo }}">Revisar e assinar</x-import>
+        </div>
+      </x-import>
+    </section>
+
+    <section style="display: flex; flex-direction: column; gap: var(--s-3)" aria-labelledby="pd-rec">
+      <h2 id="pd-rec" class="h4" style="margin: 0">Assinadas por você</h2>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+        <div>
+          <sc-if value="{{ dAssinada }}" hint-placeholder-val="{{ false }}">
+            <div class="pd-li"><span class="mono" style="color: var(--gray-500); width: 104px">{{ i.id }}</span><span style="flex: 1 1 240px; font-size: var(--text-sm); color: var(--gray-900)">{{ i.titulo }} <span style="color: var(--gray-500)">· {{ i.assinD }}</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ i.tom }}">{{ i.rotulo }}</x-import><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Abrir {{ i.id }}" on-click="{{ abrirReg }}"></x-import></div>
+          </sc-if>
+          <div class="pd-li"><span class="mono" style="color: var(--gray-500); width: 104px">OC-2026-0131</span><span style="flex: 1 1 240px; font-size: var(--text-sm); color: var(--gray-900)">Guia sem assinatura do paciente <span style="color: var(--gray-500)">· 09/12</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">Concluída</x-import><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Abrir OC-2026-0131" on-click="{{ soDemo }}"></x-import></div>
+          <div class="pd-li"><span class="mono" style="color: var(--gray-500); width: 104px">OC-2026-0127</span><span style="flex: 1 1 240px; font-size: var(--text-sm); color: var(--gray-900)">Material recebido fora do prazo <span style="color: var(--gray-500)">· 02/12</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">Concluída</x-import><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Abrir OC-2026-0127" on-click="{{ soDemo }}"></x-import></div>
+        </div>
+      </x-import>
+    </section>
+  </main>
+
+  <sc-if value="{{ regAberto }}" hint-placeholder-val="{{ false }}">
+    <dc-import name="ProtoRegistro" info="{{ i }}" acoes="{{ acoes }}" papel="diretoria" on-fechar="{{ fecharReg }}" hint-size="100%,1px"></dc-import>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"info":{"editor":null},"acoes":{"editor":null},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const a = this.props.acoes || {};
+    const i = this.props.info || { id: 'OC-2026-0152', titulo: 'Convênio cadastrado como particular', status: 'final', existe: true, rotulo: 'Assinatura final', tom: 'warning', assinS: 'hoje às 10:44', assinQ: '', assinD: '' };
+    const st = i.status;
+    const avisar = (m) => { if (a.avisar) a.avisar(m); };
+    const dPend = st === 'final' && !i.assinD;
+    const dAssinada = !!i.assinD;
+    return {
+      sim: true, s14: 14,
+      i: i, acoes: a,
+      grupos: [
+        { id: 'gerencial', label: 'Gerencial', items: [ { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' } ] },
+        { id: 'diretoria', label: 'Diretoria', items: [
+          { id: 'assinaturas', label: 'Assinaturas', icon: 'edit' },
+          { id: 'relatorios', label: 'Relatórios da Qualidade', icon: 'trending-up' }
+        ] }
+      ],
+      navegar: (id) => { if (id !== 'assinaturas') avisar('Fora do escopo do protótipo de ocorrências.'); },
+      nPend: String(1 + (dPend ? 1 : 0)),
+      dPend: dPend,
+      dAssinada: dAssinada,
+      iconeQ: i.assinQ ? 'check-circle' : 'clock',
+      textoQ: i.assinQ ? 'A Qualidade já assinou' : 'A Qualidade ainda não assinou',
+      soDemo: () => avisar('No protótipo, só a OC-2026-0152 percorre o fluxo.'),
+      regAberto: !!s.reg && (dPend || dAssinada),
+      abrirReg: () => this.setState({ reg: true }),
+      fecharReg: () => this.setState({ reg: false })
+    };
+  }
+}
+</script>
+</body>
+</html>

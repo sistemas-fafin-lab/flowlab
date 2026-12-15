@@ -80,6 +80,7 @@ const carregarQualidade = () => import('./modules/qualidade');
 const QualidadeProviders = telaSobDemanda(carregarQualidade, 'QualidadeProviders');
 const QualidadeDashboardPage = telaSobDemanda(carregarQualidade, 'QualidadeDashboardPage');
 const OcorrenciasPage = telaSobDemanda(carregarQualidade, 'OcorrenciasPage');
+const MinhasOcorrenciasPage = telaSobDemanda(carregarQualidade, 'MinhasOcorrenciasPage');
 const CortesiasPage = telaSobDemanda(carregarQualidade, 'CortesiasPage');
 const CortesiasCotasPage = telaSobDemanda(carregarQualidade, 'CortesiasCotasPage');
 const IhqPage = telaSobDemanda(carregarQualidade, 'IhqPage');
@@ -460,6 +461,15 @@ const AuthenticatedApp: React.FC = () => {
             <ProtectedRoute permission="canViewAnalisesClinicas" permissions={userPermissions}>
               <IndicadoresPage />
             </ProtectedRoute>
+          }
+        />
+        {/* Minhas ocorrências: só login; quem vê o quê decide o banco (RLS e qa_oc_*) */}
+        <Route
+          path="/minhas-ocorrencias"
+          element={
+            <QualidadeProviders>
+              <MinhasOcorrenciasPage />
+            </QualidadeProviders>
           }
         />
         {/* Qualidade Routes */}

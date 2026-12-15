@@ -8,6 +8,7 @@ export { QualidadeProviders } from './providers/QualidadeProviders';
 export { QualidadeDashboardPage } from './components/DashboardPage';
 
 export { Ocorrencias as OcorrenciasPage } from './components/OcorrenciasPage';
+export { MinhasOcorrenciasPage } from './components/registros/MinhasOcorrenciasPage';
 
 export { Cortesias as CortesiasPage } from './components/CortesiasPage';
 export { CortesiasCotas as CortesiasCotasPage } from './components/CortesiasCotasPage';

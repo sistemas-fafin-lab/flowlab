@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Refeita 1 · Minhas ocorrências do colaborador</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.r1 *{box-sizing:border-box}
+.r1{min-height:100vh;padding-left:256px;background:var(--bg-page);font-family:var(--font-sans);color:var(--fg-1)}
+.r1-main{max-width:960px;margin:0 auto;padding:var(--s-8);display:flex;flex-direction:column;gap:var(--s-6)}
+@media (max-width:1023px){.r1-sb{display:none}.r1{padding-left:0}.r1-main{padding:var(--s-4)}}
+.r1-seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--gray-200);border-radius:var(--r-lg);background:var(--gray-100)}
+.r1-seg button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 var(--s-3);border:1px solid transparent;border-radius:9px;background:transparent;font-family:inherit;font-size:var(--text-sm);font-weight:500;color:var(--gray-600);cursor:pointer}
+.r1-seg button.on{background:#fff;border-color:var(--gray-200);color:var(--gray-900);box-shadow:var(--shadow-sm)}
+.r1-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-4);padding:var(--s-4) 0;border-top:1px solid var(--gray-100)}
+.r1-row:first-child{border-top:0;padding-top:0}
+.r1-row:last-child{padding-bottom:0}
+.r1-fld{font-family:var(--font-sans);font-size:var(--text-sm);padding:9px 14px;border-radius:var(--r-lg);border:1px solid var(--slate-300);background:#fff;color:var(--gray-900)}
+.r1-dl{margin:0;display:flex;flex-direction:column;gap:var(--s-4)}
+.r1-dl dt{font-size:var(--text-xs);font-weight:600;color:var(--gray-500)}
+.r1-dl dd{margin:4px 0 0;font-size:var(--text-sm);line-height:1.5;color:var(--gray-700)}
+.r1-st{display:flex;flex-direction:column;align-items:center;gap:4px;width:76px;text-align:center;font-size:11px;line-height:14px;color:var(--gray-500)}
+.r1-dot{width:22px;height:22px;border-radius:var(--r-full);display:flex;align-items:center;justify-content:center;color:#fff}
+.r1-ln{flex:1;height:2px;margin-top:10px;background:var(--success-500);border-radius:2px}
+</style>
+</helmet>
+<div class="r1">
+  <div class="r1-sb">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Sidebar" groups="{{ grupos }}" active="minhas" user-name="Carlos Lima" user-role="Cadastro · Assistente"></x-import>
+  </div>
+
+  <main class="r1-main">
+    <div>
+      <h1 style="margin: 0">Minhas ocorrências</h1>
+      <p class="body" style="margin: 4px 0 0; display: flex; align-items: center; gap: 6px">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="shield" size="{{ s14 }}"></x-import>
+        Só você vê esta área.
+      </p>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3)">
+      <div class="r1-seg" role="group" aria-label="Filtrar ocorrências">
+        <button type="button" class="{{ clsTodas }}" aria-pressed="{{ prTodas }}" onClick="{{ verTodas }}">Todas <b>3</b></button>
+        <button type="button" class="{{ clsAndamento }}" aria-pressed="{{ prAndamento }}" onClick="{{ verAndamento }}">Em andamento <b>1</b></button>
+        <button type="button" class="{{ clsConcluidas }}" aria-pressed="{{ prConcluidas }}" onClick="{{ verConcluidas }}">Concluídas <b>2</b></button>
+      </div>
+      <div style="flex: 1"></div>
+      <select class="r1-fld" aria-label="Período">
+        <option>Últimos 12 meses</option>
+        <option>2026</option>
+        <option>Desde a admissão</option>
+      </select>
+    </div>
+
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+      <div>
+        <sc-if value="{{ mostraAndamento }}" hint-placeholder-val="{{ true }}">
+          <div class="r1-row">
+            <div style="flex: 1 1 320px; min-width: 0">
+              <span class="mono" style="color: var(--gray-500)">OC-2026-0148</span>
+              <p style="margin: 2px 0 0; font-size: var(--text-base); font-weight: 600; color: var(--gray-900)">Erro de cadastro do convênio</p>
+              <p class="small" style="margin: 2px 0 0">Cadastro · 05/12/2026 · aguardando as assinaturas finais</p>
+            </div>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info">Em andamento</x-import>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" on-click="{{ abrirDetalhe }}">Ver</x-import>
+          </div>
+        </sc-if>
+        <sc-if value="{{ mostraConcluidas }}" hint-placeholder-val="{{ true }}">
+          <div class="r1-row">
+            <div style="flex: 1 1 320px; min-width: 0">
+              <span class="mono" style="color: var(--gray-500)">OC-2026-0117</span>
+              <p style="margin: 2px 0 0; font-size: var(--text-base); font-weight: 600; color: var(--gray-900)">Não utilização de EPI</p>
+              <p class="small" style="margin: 2px 0 0">Coleta · 20/09/2026</p>
+            </div>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">Concluída</x-import>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye">Ver</x-import>
+          </div>
+          <div class="r1-row">
+            <div style="flex: 1 1 320px; min-width: 0">
+              <span class="mono" style="color: var(--gray-500)">OC-2026-0098</span>
+              <p style="margin: 2px 0 0; font-size: var(--text-base); font-weight: 600; color: var(--gray-900)">Registro incompleto no sistema</p>
+              <p class="small" style="margin: 2px 0 0">Cadastro · 15/07/2026</p>
+            </div>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">Concluída</x-import>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye">Ver</x-import>
+          </div>
+        </sc-if>
+      </div>
+    </x-import>
+
+    <p class="small" style="margin: 0">Dúvidas sobre um registro? Fale com seu supervisor ou com a Qualidade.</p>
+  </main>
+
+  <sc-if value="{{ detalhe }}" hint-placeholder-val="{{ false }}">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Modal" open="{{ detalhe }}" title="Erro de cadastro do convênio" on-close="{{ fechar }}">
+      <div style="display: flex; flex-direction: column; gap: var(--s-5)">
+        <div style="display: flex; align-items: center; gap: var(--s-2)">
+          <span class="mono" style="color: var(--gray-500)">OC-2026-0148</span>
+          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info">Em andamento</x-import>
+        </div>
+        <div aria-label="Etapas" style="display: flex; align-items: flex-start">
+          <div class="r1-st"><span class="r1-dot" style="background: var(--success-500)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ s14 }}"></x-import></span>Registro<br>07/12</div>
+          <span class="r1-ln" aria-hidden="true"></span>
+          <div class="r1-st"><span class="r1-dot" style="background: var(--success-500)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ s14 }}"></x-import></span>Tratativa<br>08/12</div>
+          <span class="r1-ln" aria-hidden="true"></span>
+          <div class="r1-st"><span class="r1-dot" style="background: var(--success-500)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ s14 }}"></x-import></span>Sua ciência<br>09/12</div>
+          <span class="r1-ln" aria-hidden="true"></span>
+          <div class="r1-st"><span class="r1-dot" style="background: var(--success-500)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ s14 }}"></x-import></span>Resolução<br>10/12</div>
+          <span class="r1-ln" aria-hidden="true" style="background: var(--gray-200)"></span>
+          <div class="r1-st" aria-current="step" style="color: var(--gray-800); font-weight: 600"><span class="r1-dot" style="background: var(--blue-600)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="clock" size="{{ s14 }}"></x-import></span>Assinatura<br>final</div>
+        </div>
+        <dl class="r1-dl">
+          <div><dt>O que aconteceu</dt><dd>Convênio cadastrado como Particular na requisição 0040002016005. O erro apareceu no faturamento, dois dias depois do atendimento.</dd></div>
+          <div><dt>Orientação que você recebeu</dt><dd>Conferir convênio e carteirinha a cada atendimento, mesmo quando o cadastro já existe.</dd></div>
+          <div><dt>Sua manifestação</dt><dd>Tive dúvida sobre qual convênio escolher porque o paciente tinha dois cadastros.</dd></div>
+        </dl>
+        <p class="small" style="margin: 0">O PDF do registro fica disponível aqui quando a Qualidade e a Diretoria assinarem.</p>
+        <div style="display: flex; justify-content: flex-end">
+          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" on-click="{{ fechar }}">Fechar</x-import>
+        </div>
+      </div>
+    </x-import>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"abrir":{"editor":"enum","options":["nenhum","detalhe"],"default":"nenhum"},"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const aberto = ('aberto' in s) ? s.aberto : (this.props.abrir ?? 'nenhum');
+    const filtro = s.filtro || 'todas';
+    const seg = (k) => (filtro === k ? 'on' : '');
+    return {
+      grupos: [
+        { id: 'operacoes', label: 'Operações', items: [
+          { id: 'requests', label: 'Solicitações', icon: 'file-text' },
+          { id: 'minhas', label: 'Minhas ocorrências', icon: 'alert-triangle' }
+        ] }
+      ],
+      s14: 14,
+      clsTodas: seg('todas'),
+      clsAndamento: seg('andamento'),
+      clsConcluidas: seg('concluidas'),
+      prTodas: filtro === 'todas' ? 'true' : 'false',
+      prAndamento: filtro === 'andamento' ? 'true' : 'false',
+      prConcluidas: filtro === 'concluidas' ? 'true' : 'false',
+      verTodas: () => this.setState({ filtro: 'todas' }),
+      verAndamento: () => this.setState({ filtro: 'andamento' }),
+      verConcluidas: () => this.setState({ filtro: 'concluidas' }),
+      mostraAndamento: filtro !== 'concluidas',
+      mostraConcluidas: filtro !== 'andamento',
+      detalhe: aberto === 'detalhe',
+      abrirDetalhe: () => this.setState({ aberto: 'detalhe' }),
+      fechar: () => this.setState({ aberto: 'nenhum' })
+    };
+  }
+}
+</script>
+</body>
+</html>

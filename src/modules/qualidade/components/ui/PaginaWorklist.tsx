@@ -42,6 +42,8 @@ interface PaginaWorklistProps<TResposta, TLinha> {
   extraCabecalhoTabela?: (resposta: TResposta) => ReactNode;
   /** Conteúdo extra no header, antes do botão Sincronizar (sino de notificação, link "Cotas"). */
   extraHeader?: ReactNode;
+  /** Abas logo abaixo do título (ex.: visões de Ocorrências). */
+  abas?: ReactNode;
   /** Conteúdo acima da tabela (métricas, alertas, card-filtro) — recebe a resposta mesmo antes de carregar (`undefined`), cada página decide o que mostrar nesse meio-tempo. */
   acimaDaTabela?: (resposta: TResposta | undefined) => ReactNode;
   /** Conteúdo abaixo da tabela, só depois de a resposta carregar (ex.: card de exportação do Câncer). */
@@ -79,6 +81,7 @@ export function PaginaWorklist<TResposta, TLinha>({
   classeCelulaFixa,
   extraCabecalhoTabela,
   extraHeader,
+  abas,
   acimaDaTabela,
   abaixoDaTabela,
   drawer,
@@ -124,6 +127,8 @@ export function PaginaWorklist<TResposta, TLinha>({
           )}
         </div>
       </div>
+
+      {abas}
 
       <SeletorPeriodoPorMes inicio={inicio} fim={fim} anoPadrao={anoAtual()} onMudar={onMudarPeriodo} />
 

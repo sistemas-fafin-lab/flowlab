@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Protótipo · Novo registro</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.pn *{box-sizing:border-box}
+.pn{min-height:100vh;padding-left:256px;background:var(--bg-page);font-family:var(--font-sans);color:var(--fg-1)}
+.pn-main{max-width:880px;margin:0 auto;padding:var(--s-8) var(--s-8) 184px;display:flex;flex-direction:column;gap:var(--s-6)}
+@media (max-width:1023px){.pn-sb{display:none}.pn{padding-left:0}.pn-main{padding:var(--s-4) var(--s-4) 184px}}
+.pn-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-4)}
+.pn-col{display:flex;flex-direction:column;gap:var(--s-4)}
+.pn-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-4)}
+.pn-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s-3)}
+@media (max-width:760px){.pn-g3,.pn-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.pn-lbl{display:block;font-size:14px;font-weight:500;color:var(--slate-700);margin-bottom:6px}
+.pn-opc{font-weight:400;color:var(--gray-500)}
+.pn-fld{width:100%;font-family:var(--font-sans);font-size:var(--text-sm);line-height:1.5;padding:12px 16px;border-radius:var(--r-lg);border:1px solid var(--slate-300);background:#fff;color:var(--gray-900)}
+textarea.pn-fld{display:block;resize:vertical}
+.pn-box{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--gray-200);border-radius:var(--r-lg);background:var(--gray-50)}
+.pn-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--r-md);background:var(--blue-50);color:var(--blue-800);font-size:13px;font-weight:500}
+.pn-rad{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 var(--s-4);border:1px solid var(--gray-200);border-radius:var(--r-lg);background:#fff;font-size:var(--text-sm);font-weight:500;color:var(--gray-700);cursor:pointer}
+.pn-rad-on{border:2px solid var(--blue-500);background:var(--blue-50);color:var(--blue-900)}
+.pn-dz{display:flex;align-items:center;justify-content:center;gap:var(--s-3);padding:var(--s-4);border:1px dashed var(--blue-300);border-radius:var(--r-lg);background:var(--slate-50);font-size:var(--text-sm);color:var(--gray-600)}
+.pn-sum{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-top:1px solid var(--gray-100)}
+.pn-sum:first-child{border-top:0}
+.pn-link{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0;border:0;background:transparent;font-family:inherit;font-size:var(--text-sm);font-weight:600;color:var(--blue-600);cursor:pointer}
+</style>
+</helmet>
+<div class="pn">
+  <div class="pn-sb">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Sidebar" groups="{{ grupos }}" active="ocorrencias" on-navigate="{{ navegar }}" user-name="Marina Rocha" user-role="Qualidade · Analista"></x-import>
+  </div>
+
+  <main class="pn-main">
+    <div class="pn-col" style="gap: var(--s-2)">
+      <button type="button" class="pn-link" onClick="{{ sair }}" style="align-self: flex-start; min-height: 28px; font-weight: 500">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-left" size="{{ s16 }}"></x-import>
+        Ocorrências
+      </button>
+      <div class="pn-row" style="justify-content: space-between">
+        <h1 style="margin: 0">Novo registro</h1>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Rascunho</x-import>
+      </div>
+      <p class="small" style="margin: 0">OC-2026-0152 · aberto por Marina Rocha em 11/12/2026 · salvo automaticamente</p>
+    </div>
+
+    <ol aria-label="Passos" style="list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: var(--s-2)">
+      <sc-for list="{{ passos }}" as="item" hint-placeholder-count="4">
+        <li style="display: flex; align-items: center; gap: var(--s-2); min-width: 0; {{ item.liFlex }}">
+          <button type="button" onClick="{{ item.ir }}" aria-current="{{ item.atualAria }}" style="display: flex; align-items: center; gap: var(--s-2); padding: 4px 0; border: 0; background: transparent; font-family: inherit; cursor: pointer; white-space: nowrap">
+            <span style="width: 28px; height: 28px; flex: none; border-radius: var(--r-full); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; {{ item.bolinha }}"><sc-if value="{{ item.feito }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ item.tam }}"></x-import></sc-if><sc-if value="{{ item.naoFeito }}" hint-placeholder-val="{{ true }}">{{ item.n }}</sc-if></span>
+            <span style="font-size: var(--text-sm); {{ item.texto }}">{{ item.nome }}</span>
+          </button>
+          <sc-if value="{{ item.temLinha }}" hint-placeholder-val="{{ true }}">
+            <span aria-hidden="true" style="flex: 1; min-width: 12px; height: 2px; border-radius: 2px; {{ item.linha }}"></span>
+          </sc-if>
+        </li>
+      </sc-for>
+    </ol>
+
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+      <sc-if value="{{ p1 }}" hint-placeholder-val="{{ true }}">
+        <div class="pn-col">
+          <div>
+            <h2 class="h3" style="margin: 0">O que aconteceu</h2>
+            <p class="small" style="margin: 2px 0 0">Escreva o fato como aconteceu. Os dados do paciente não são copiados para o registro.</p>
+          </div>
+          <div class="pn-g3">
+            <div><label class="pn-lbl" for="pn-origem">Origem</label><select class="pn-fld" id="pn-origem"><option>apLIS nº 8812</option><option>Cadastro manual</option></select></div>
+            <div><label class="pn-lbl" for="pn-unidade">Unidade</label><select class="pn-fld" id="pn-unidade"><option>Asa Sul</option><option>Selecione</option></select></div>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Input" label="Data do fato" default-value="09/12/2026"></x-import>
+          </div>
+          <div><label class="pn-lbl" for="pn-motivo">Motivo</label><select class="pn-fld" id="pn-motivo"><option>Convênio cadastrado como particular</option><option>Dados cadastrais divergentes</option><option>Cadastro duplicado</option></select></div>
+          <div><label class="pn-lbl" for="pn-desc">Descrição detalhada</label><textarea class="pn-fld" id="pn-desc" rows="4">Convênio cadastrado como Particular na requisição 0040002031188. A divergência apareceu na conferência das guias do Faturamento.</textarea></div>
+          <div><label class="pn-lbl" for="pn-prov">Providências imediatas</label><textarea class="pn-fld" id="pn-prov" rows="2">Cadastro corrigido no apLIS e guia reemitida.</textarea></div>
+          <div style="border-top: 1px solid var(--gray-100); padding-top: var(--s-3)">
+            <button type="button" class="pn-link" onClick="{{ alternarReq }}" aria-expanded="{{ reqAria }}">
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ reqIcone }}" size="{{ s16 }}"></x-import>
+              Vincular requisição e amostra <span class="pn-opc">(opcional)</span>
+            </button>
+            <sc-if value="{{ req }}" hint-placeholder-val="{{ false }}">
+              <div class="pn-col" style="margin-top: var(--s-3)">
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4)">
+                  <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Input" label="Número da requisição" default-value="0040002031188"></x-import>
+                  <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Input" label="ID da amostra" placeholder="AM-000123"></x-import>
+                </div>
+                <p class="small" style="margin: 0">apLIS · req. 0040002031188 · atendimento em 09/12/2026 · Unimed no pedido, Particular no cadastro</p>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ p2 }}" hint-placeholder-val="{{ false }}">
+        <div class="pn-col">
+          <div>
+            <h2 class="h3" style="margin: 0">Setor e envolvidos</h2>
+            <p class="small" style="margin: 2px 0 0">O supervisor vem dos responsáveis do departamento cadastrados pelo RH.</p>
+          </div>
+          <div><label class="pn-lbl" for="pn-setor">Setor onde aconteceu</label><select class="pn-fld" id="pn-setor"><option>Cadastro</option><option>Coleta</option><option>Faturamento</option></select></div>
+          <div class="pn-box">
+            <span aria-hidden="true" style="width: 36px; height: 36px; flex: none; border-radius: var(--r-full); background: var(--indigo-100); color: var(--indigo-700); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">AM</span>
+            <span style="flex: 1"><span class="small">Supervisor que recebe</span><br><b style="font-size: var(--text-sm); color: var(--gray-900)">Ana Paula Mendes · responde pelo Cadastro</b></span>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" on-click="{{ trocar }}">Trocar</x-import>
+          </div>
+          <div>
+            <label class="pn-lbl" for="pn-envolvidos">Colaboradores envolvidos</label>
+            <div class="pn-row" style="gap: var(--s-2); padding: 8px 10px; border: 1px solid var(--slate-300); border-radius: var(--r-lg); background: #fff">
+              <span class="pn-chip">Fernanda Alves <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="{{ s14 }}"></x-import></span>
+              <input id="pn-envolvidos" placeholder="Adicionar colaborador" style="flex: 1; min-width: 160px; padding: 6px; border: 0; outline: 0; font-family: inherit; font-size: var(--text-sm); background: transparent">
+            </div>
+          </div>
+          <div>
+            <label class="pn-lbl" for="pn-relacionados">Setores relacionados <span class="pn-opc">(opcional)</span></label>
+            <div class="pn-row" style="gap: var(--s-2); padding: 8px 10px; border: 1px solid var(--slate-300); border-radius: var(--r-lg); background: #fff">
+              <span class="pn-chip">Faturamento <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="{{ s14 }}"></x-import></span>
+              <input id="pn-relacionados" placeholder="Adicionar setor" style="flex: 1; min-width: 160px; padding: 6px; border: 0; outline: 0; font-family: inherit; font-size: var(--text-sm); background: transparent">
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ p3 }}" hint-placeholder-val="{{ false }}">
+        <div class="pn-col">
+          <div>
+            <h2 class="h3" style="margin: 0">Classificação e evidências</h2>
+            <p class="small" style="margin: 2px 0 0">A Qualidade escolhe o nível e justifica, como no POP-QL-01.</p>
+          </div>
+          <fieldset style="margin: 0; padding: 0; border: 0">
+            <legend class="pn-lbl" style="padding: 0">Classificação do risco</legend>
+            <div class="pn-g4">
+              <label class="pn-rad"><input type="radio" name="pn-risco" style="accent-color: var(--blue-600)">Baixo</label>
+              <label class="pn-rad pn-rad-on"><input type="radio" name="pn-risco" checked style="accent-color: var(--blue-600)">Médio</label>
+              <label class="pn-rad"><input type="radio" name="pn-risco" style="accent-color: var(--blue-600)">Alto</label>
+              <label class="pn-rad"><input type="radio" name="pn-risco" style="accent-color: var(--blue-600)">Crítico</label>
+            </div>
+          </fieldset>
+          <div><label class="pn-lbl" for="pn-just">Justificativa da classificação</label><textarea class="pn-fld" id="pn-just" rows="2">A guia foi corrigida antes do envio ao convênio, sem glosa, mas o mesmo erro já aconteceu neste ano.</textarea></div>
+          <div>
+            <p class="pn-lbl">Evidências <span class="pn-opc">(opcional)</span></p>
+            <div class="pn-dz">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--blue-600)"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+              <span>Arraste arquivos ou <button type="button" class="pn-link" style="min-height: 0">selecione</button> · PDF ou imagem, até 10 MB</span>
+            </div>
+            <div class="pn-box" style="margin-top: var(--s-2); background: #fff">
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="{{ s18 }}"></x-import>
+              <span style="flex: 1; font-size: var(--text-sm); color: var(--gray-900)">print_cadastro_convenio.png <span style="color: var(--gray-500)">· 380 KB</span></span>
+              <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gray-600); cursor: pointer"><input type="checkbox" checked style="width: 16px; height: 16px; accent-color: var(--blue-600); margin: 0">Visível à colaboradora</label>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ p4 }}" hint-placeholder-val="{{ false }}">
+        <div class="pn-col">
+          <div>
+            <h2 class="h3" style="margin: 0">Revisar e enviar</h2>
+            <p class="small" style="margin: 2px 0 0">Depois do envio, só uma devolução da supervisora reabre a edição.</p>
+          </div>
+          <div style="border: 1px solid var(--gray-100); border-radius: var(--r-lg)">
+            <div class="pn-sum"><span style="flex: 1"><span class="small">Ocorrência</span><br><span style="font-size: var(--text-sm); color: var(--gray-900)">Convênio cadastrado como particular · fato em 09/12/2026</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="edit" on-click="{{ ir1 }}">Editar</x-import></div>
+            <div class="pn-sum"><span style="flex: 1"><span class="small">Setor e envolvidos</span><br><span style="font-size: var(--text-sm); color: var(--gray-900)">Cadastro · Fernanda Alves</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="edit" on-click="{{ ir2 }}">Editar</x-import></div>
+            <div class="pn-sum"><span style="flex: 1"><span class="small">Classificação</span><br><span style="font-size: var(--text-sm); color: var(--gray-900)">Risco médio · 1 evidência visível à colaboradora</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="edit" on-click="{{ ir3 }}">Editar</x-import></div>
+          </div>
+          <div style="display: flex; gap: var(--s-3); padding: var(--s-4); border: 1px solid var(--blue-200); border-radius: var(--r-lg); background: var(--blue-50)">
+            <span style="color: var(--blue-600); display: flex"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="clock" size="{{ s18 }}"></x-import></span>
+            <span>
+              <b style="font-size: var(--text-sm); color: var(--blue-900)">Ana Paula Mendes recebe agora e tem até 16/12/2026 para tratar</b><br>
+              <span style="font-size: 13px; color: var(--blue-800)">3 dias úteis a partir do envio. Ela é avisada no FlowLab e por e-mail, sem dados da ocorrência no corpo do e-mail.</span>
+            </span>
+          </div>
+        </div>
+      </sc-if>
+    </x-import>
+
+    <div class="pn-row">
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" on-click="{{ salvar }}">Salvar rascunho</x-import>
+      <div style="flex: 1"></div>
+      <sc-if value="{{ temVoltar }}" hint-placeholder-val="{{ false }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" on-click="{{ voltar }}">Voltar</x-import>
+      </sc-if>
+      <sc-if value="{{ temContinuar }}" hint-placeholder-val="{{ true }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" on-click="{{ continuar }}">Continuar</x-import>
+      </sc-if>
+      <sc-if value="{{ ehUltimo }}" hint-placeholder-val="{{ false }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" icon="check-circle" on-click="{{ enviar }}">Enviar à supervisora</x-import>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"info":{"editor":null},"acoes":{"editor":null},"passoInicial":{"editor":"enum","options":["1","2","3","4"],"default":"1"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const passo = s.passo || parseInt(this.props.passoInicial ?? '1', 10) || 1;
+    const req = !!s.req;
+    const ir = (n) => () => this.setState({ passo: n });
+    const nomes = ['Ocorrência', 'Setor e envolvidos', 'Classificação', 'Revisar e enviar'];
+    const passos = nomes.map((nome, i) => {
+      const n = i + 1;
+      const feito = n < passo;
+      const atual = n === passo;
+      return {
+        nome: nome,
+        n: n,
+        feito: feito,
+        naoFeito: !feito,
+        tam: 16,
+        ir: ir(n),
+        temLinha: n < nomes.length,
+        liFlex: n < nomes.length ? 'flex: 1 1 auto' : 'flex: 0 0 auto',
+        atualAria: atual ? 'step' : 'false',
+        bolinha: atual ? 'background: var(--blue-600); color: #ffffff' : (feito ? 'background: var(--success-500); color: #ffffff' : 'background: #ffffff; color: var(--gray-500); border: 1px solid var(--gray-300)'),
+        texto: atual ? 'color: var(--gray-900); font-weight: 600' : 'color: var(--gray-600); font-weight: 500',
+        linha: feito ? 'background: var(--success-500)' : 'background: var(--gray-200)'
+      };
+    });
+    const a = this.props.acoes || {};
+    const avisar = (m) => { if (a.avisar) a.avisar(m); };
+    return {
+      navegar: (id) => {
+        if (id === 'painel' && a.irTelaQ) a.irTelaQ('painel');
+        else if (id === 'ocorrencias' && a.irTelaQ) a.irTelaQ('registros');
+        else avisar('Fora do escopo do protótipo de ocorrências.');
+      },
+      sair: () => { if (a.irTelaQ) a.irTelaQ('registros'); },
+      salvar: () => avisar('Rascunho salvo. Só a Qualidade vê até o envio.'),
+      trocar: () => avisar('A troca de supervisor fica para quando o setor tiver mais de um responsável.'),
+      enviar: () => { if (a.criar) a.criar(); },
+      grupos: [
+        { id: 'gerencial', label: 'Gerencial', items: [ { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' } ] },
+        { id: 'qualidade', label: 'Qualidade', items: [
+          { id: 'painel', label: 'Painel da Qualidade', icon: 'shield' },
+          { id: 'ocorrencias', label: 'Ocorrências', icon: 'alert-triangle' },
+          { id: 'indicadores', label: 'Indicadores', icon: 'trending-up' }
+        ] },
+        { id: 'operacoes', label: 'Operações', items: [ { id: 'requests', label: 'Solicitações', icon: 'file-text' } ] }
+      ],
+      s14: 14, s16: 16, s18: 18,
+      passos: passos,
+      p1: passo === 1, p2: passo === 2, p3: passo === 3, p4: passo === 4,
+      temVoltar: passo > 1, temContinuar: passo < 4, ehUltimo: passo === 4,
+      voltar: () => this.setState({ passo: Math.max(1, passo - 1) }),
+      continuar: () => this.setState({ passo: Math.min(4, passo + 1) }),
+      ir1: ir(1), ir2: ir(2), ir3: ir(3),
+      req: req,
+      reqAria: req ? 'true' : 'false',
+      reqIcone: req ? 'chevron-down' : 'chevron-right',
+      alternarReq: () => this.setState({ req: !req })
+    };
+  }
+}
+</script>
+</body>
+</html>

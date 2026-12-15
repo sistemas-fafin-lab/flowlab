@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Refeita 5 · Ocorrências, registros</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.r5 *{box-sizing:border-box}
+.r5{min-height:100vh;padding-left:256px;background:var(--bg-page);font-family:var(--font-sans);color:var(--fg-1)}
+.r5-main{max-width:1180px;margin:0 auto;padding:var(--s-8);display:flex;flex-direction:column;gap:var(--s-5)}
+@media (max-width:1023px){.r5-sb{display:none}.r5{padding-left:0}.r5-main{padding:var(--s-4)}}
+.r5-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3)}
+.r5-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border:1px solid var(--gray-200);border-radius:var(--r-lg);background:var(--gray-100)}
+.r5-seg button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 var(--s-3);border:1px solid transparent;border-radius:9px;background:transparent;font-family:inherit;font-size:var(--text-sm);font-weight:500;color:var(--gray-600);cursor:pointer;white-space:nowrap}
+.r5-seg button.on{background:#fff;border-color:var(--gray-200);color:var(--gray-900);box-shadow:var(--shadow-sm)}
+.r5-fld{width:100%;font-family:var(--font-sans);font-size:var(--text-sm);padding:10px 14px;border-radius:var(--r-lg);border:1px solid var(--slate-300);background:#fff;color:var(--gray-900)}
+.r5-lbl{display:block;font-size:14px;font-weight:500;color:var(--slate-700);margin-bottom:6px}
+.r5-t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip}
+.r5-t th,.r5-t td{padding:12px 14px;text-align:left;vertical-align:middle;font-size:var(--text-sm);color:var(--gray-700);border-bottom:1px solid var(--gray-100)}
+.r5-t thead th{padding-top:0;font-size:var(--text-xs);font-weight:600;color:var(--gray-500)}
+.r5-t tbody tr:last-child td{border-bottom:0;padding-bottom:0}
+.r5-dot{display:inline-block;width:8px;height:8px;border-radius:var(--r-full);margin-right:8px}
+.r5-dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s-4)}
+.r5-dl dt{font-size:var(--text-xs);font-weight:600;color:var(--gray-500)}
+.r5-dl dd{margin:4px 0 0;font-size:var(--text-sm);color:var(--gray-800)}
+</style>
+</helmet>
+<div class="r5">
+  <div class="r5-sb">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Sidebar" groups="{{ grupos }}" active="ocorrencias" user-name="Marina Rocha" user-role="Qualidade · Analista"></x-import>
+  </div>
+
+  <main class="r5-main">
+    <div class="r5-row" style="align-items: flex-end; justify-content: space-between">
+      <div>
+        <h1 style="margin: 0">Ocorrências</h1>
+        <p class="body" style="margin: 4px 0 0">Consulta e rastreabilidade de todos os registros.</p>
+      </div>
+      <div class="r5-row">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" icon="file-text">Exportar</x-import>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" icon="plus">Novo registro</x-import>
+      </div>
+    </div>
+
+    <div class="r5-seg" role="tablist" aria-label="Visões" style="align-self: flex-start">
+      <button type="button" role="tab" aria-selected="false">Painel</button>
+      <button type="button" role="tab" class="on" aria-selected="true">Registros</button>
+      <button type="button" role="tab" aria-selected="false">Sincronizadas do apLIS</button>
+    </div>
+
+    <div class="r5-row">
+      <div style="position: relative; flex: 0 1 320px; min-width: 220px">
+        <span style="position: absolute; left: 12px; top: 12px; color: var(--slate-400); display: flex"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="search" size="{{ s16 }}"></x-import></span>
+        <input class="r5-fld" type="search" aria-label="Buscar registro" placeholder="Nº, paciente ou colaborador" style="padding-left: 36px">
+      </div>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" icon="filter" on-click="{{ abrirFiltros }}">Filtros · 1</x-import>
+      <div style="flex: 1"></div>
+      <div class="r5-seg" role="group" aria-label="Atalhos">
+        <button type="button" class="on" aria-pressed="true">Todas <b>218</b></button>
+        <button type="button" aria-pressed="false">Com o supervisor <b>14</b></button>
+        <button type="button" aria-pressed="false">Prazo vencido <b>8</b></button>
+        <button type="button" aria-pressed="false">Concluídas <b>171</b></button>
+      </div>
+    </div>
+
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+      <div style="overflow-x: auto">
+        <table class="r5-t">
+          <thead>
+            <tr>
+              <th scope="col" style="width: 14%">Nº</th>
+              <th scope="col" style="width: 9%">Data</th>
+              <th scope="col" style="width: 13%">Setor</th>
+              <th scope="col" style="width: 32%">Motivo</th>
+              <th scope="col" style="width: 11%">Risco</th>
+              <th scope="col" style="width: 16%">Status</th>
+              <th scope="col" style="width: 5%"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Detalhes</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="mono">OC-2026-0151</span></td>
+              <td>11/12</td>
+              <td>Coleta</td>
+              <td style="color: var(--gray-900)">Amostra sem identificação</td>
+              <td style="color: var(--gray-500)">A definir</td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Rascunho</x-import></td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Ver OC-2026-0151"></x-import></td>
+            </tr>
+            <tr>
+              <td><span class="mono">OC-2026-0150</span></td>
+              <td>11/12</td>
+              <td>Cadastro</td>
+              <td style="color: var(--gray-900)">Dados cadastrais divergentes</td>
+              <td><span class="r5-dot" style="background: var(--success-500)"></span>Baixo</td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info">Com o supervisor</x-import></td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Ver OC-2026-0150"></x-import></td>
+            </tr>
+            <tr>
+              <td><span class="mono">OC-2026-0149</span></td>
+              <td>10/12</td>
+              <td>Triagem</td>
+              <td style="color: var(--gray-900)">Material fora da estabilidade</td>
+              <td><span class="r5-dot" style="background: var(--warning-500)"></span>Médio</td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info">Com o supervisor</x-import></td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Ver OC-2026-0149"></x-import></td>
+            </tr>
+            <tr>
+              <td><span class="mono">OC-2026-0148</span></td>
+              <td>05/12</td>
+              <td>Cadastro</td>
+              <td style="color: var(--gray-900)">Erro de cadastro do convênio</td>
+              <td><span class="r5-dot" style="background: var(--warning-500)"></span>Médio</td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="warning">Assinatura final</x-import></td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Ver OC-2026-0148" on-click="{{ abrirDetalhe }}"></x-import></td>
+            </tr>
+            <tr>
+              <td><span class="mono">OC-2026-0147</span></td>
+              <td>04/12</td>
+              <td>Cadastro</td>
+              <td style="color: var(--gray-900)">Cadastro duplicado</td>
+              <td><span class="r5-dot" style="background: #f97316"></span>Alto</td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="danger">Prazo vencido</x-import></td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Ver OC-2026-0147"></x-import></td>
+            </tr>
+            <tr>
+              <td><span class="mono">OC-2026-0146</span></td>
+              <td>04/12</td>
+              <td>Área técnica</td>
+              <td style="color: var(--gray-900)">Falha no controle de temperatura</td>
+              <td><span class="r5-dot" style="background: var(--danger-600)"></span>Crítico</td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info">Com o colaborador</x-import></td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Ver OC-2026-0146"></x-import></td>
+            </tr>
+            <tr>
+              <td><span class="mono">OC-2026-0144</span></td>
+              <td>03/12</td>
+              <td>Cadastro</td>
+              <td style="color: var(--gray-900)">Guia sem autorização do convênio</td>
+              <td><span class="r5-dot" style="background: var(--warning-500)"></span>Médio</td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info">Resolução</x-import></td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Ver OC-2026-0144"></x-import></td>
+            </tr>
+            <tr>
+              <td><span class="mono">OC-2026-0139</span></td>
+              <td>01/12</td>
+              <td>Coleta</td>
+              <td style="color: var(--gray-900)">Volume insuficiente de amostra</td>
+              <td><span class="r5-dot" style="background: var(--success-500)"></span>Baixo</td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">Concluída</x-import></td>
+              <td><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="eye" aria-label="Ver OC-2026-0139"></x-import></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </x-import>
+
+    <div class="r5-row" style="justify-content: space-between">
+      <span class="small">Exibindo 1 a 8 de 218 · últimos 6 meses</span>
+      <div class="r5-row" style="gap: var(--s-2)">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="icon" icon="chevron-left" aria-label="Página anterior"></x-import>
+        <span style="font-size: var(--text-sm); color: var(--gray-700)">Página 1 de 28</span>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="icon" icon="chevron-right" aria-label="Próxima página"></x-import>
+      </div>
+    </div>
+  </main>
+
+  <sc-if value="{{ filtros }}" hint-placeholder-val="{{ false }}">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Modal" open="{{ filtros }}" title="Filtros" on-close="{{ fechar }}">
+      <div style="display: flex; flex-direction: column; gap: var(--s-5)">
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4)">
+          <div><label class="r5-lbl" for="r5-periodo">Período</label><select class="r5-fld" id="r5-periodo"><option>Últimos 6 meses</option><option>Este mês</option><option>2026</option></select></div>
+          <div><label class="r5-lbl" for="r5-setor">Setor</label><select class="r5-fld" id="r5-setor"><option>Todos os setores</option><option>Cadastro</option><option>Coleta</option></select></div>
+          <div><label class="r5-lbl" for="r5-status">Status</label><select class="r5-fld" id="r5-status"><option>Todos</option><option>Com o supervisor</option><option>Assinatura final</option></select></div>
+          <div><label class="r5-lbl" for="r5-risco">Risco</label><select class="r5-fld" id="r5-risco"><option>Todos</option><option>Baixo</option><option>Médio</option><option>Alto</option><option>Crítico</option></select></div>
+          <div><label class="r5-lbl" for="r5-origem">Origem</label><select class="r5-fld" id="r5-origem"><option>Todas</option><option>apLIS</option><option>Cadastro manual</option></select></div>
+          <div><label class="r5-lbl" for="r5-sup">Supervisor</label><select class="r5-fld" id="r5-sup"><option>Todos</option><option>Ana Paula Mendes</option></select></div>
+        </div>
+        <div class="r5-row" style="justify-content: flex-end">
+          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost">Limpar</x-import>
+          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" on-click="{{ fechar }}">Aplicar filtros</x-import>
+        </div>
+      </div>
+    </x-import>
+  </sc-if>
+
+  <sc-if value="{{ detalhe }}" hint-placeholder-val="{{ false }}">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Modal" open="{{ detalhe }}" title="Erro de cadastro do convênio" on-close="{{ fechar }}">
+      <div style="display: flex; flex-direction: column; gap: var(--s-5)">
+        <div class="r5-row" style="gap: var(--s-2)"><span class="mono" style="color: var(--gray-500)">OC-2026-0148</span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="warning">Assinatura final</x-import></div>
+        <dl class="r5-dl">
+          <div><dt>Colaborador</dt><dd>Carlos Lima</dd></div>
+          <div><dt>Origem</dt><dd>apLIS · ocorrência nº 8790</dd></div>
+          <div><dt>Supervisor</dt><dd>Ana Paula Mendes</dd></div>
+          <div><dt>Prazo da tratativa</dt><dd>Cumprido em 08/12</dd></div>
+          <div><dt>Ação corretiva</dt><dd>Treinamento do POP de cadastro</dd></div>
+          <div><dt>Última atualização</dt><dd>Hoje às 13:20</dd></div>
+        </dl>
+        <div class="r5-row" style="justify-content: flex-end">
+          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" on-click="{{ fechar }}">Fechar</x-import>
+          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary">Abrir registro completo</x-import>
+        </div>
+      </div>
+    </x-import>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"abrir":{"editor":"enum","options":["nenhum","filtros","detalhe"],"default":"nenhum"},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const aberto = ('aberto' in s) ? s.aberto : (this.props.abrir ?? 'nenhum');
+    return {
+      grupos: [
+        { id: 'gerencial', label: 'Gerencial', items: [ { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' } ] },
+        { id: 'qualidade', label: 'Qualidade', items: [
+          { id: 'painel', label: 'Painel da Qualidade', icon: 'shield' },
+          { id: 'ocorrencias', label: 'Ocorrências', icon: 'alert-triangle' },
+          { id: 'indicadores', label: 'Indicadores', icon: 'trending-up' }
+        ] },
+        { id: 'operacoes', label: 'Operações', items: [ { id: 'requests', label: 'Solicitações', icon: 'file-text' } ] }
+      ],
+      s16: 16,
+      filtros: aberto === 'filtros',
+      detalhe: aberto === 'detalhe',
+      abrirFiltros: () => this.setState({ aberto: 'filtros' }),
+      abrirDetalhe: () => this.setState({ aberto: 'detalhe' }),
+      fechar: () => this.setState({ aberto: 'nenhum' })
+    };
+  }
+}
+</script>
+</body>
+</html>
