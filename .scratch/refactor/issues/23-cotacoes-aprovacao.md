@@ -87,7 +87,7 @@
   sem alçada (ex.: "TESTE Gestor A") para ver esse caminho.
 - **Achado antigo, fora desta issue:** `createQuotation` não grava `estimated_total`. Depois de
   um `refresh()` sem vencedora, o "Valor Estimado" da cotação aparece R$ 0,00 (visto em
-  `COT-202612-POPS` depois do Reverter Etapa).
+  `COT-202612-POPS` depois do Reverter Etapa). Virou a issue 40.
 - Registros criados no banco de teste: `COT-202612-POPS` (convertida, pedido
   `PED-202612-AYDF`), `COT-202612-H2UH` (cancelada), as propostas e `quotation_approvals` da
   POPS, e entradas de `quotation_audit_logs` da POPS, da H2UH e da `COT-TESTE-C3`.
