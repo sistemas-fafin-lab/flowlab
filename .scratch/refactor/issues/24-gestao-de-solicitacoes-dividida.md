@@ -4,10 +4,10 @@
 
 **Blocked by:** 05
 
-**Status:** done (na branch `refactor/plano-arquitetura`, 16/12/2026; falta ir ao ar; a previsão de entrega segue sem ser vista na tela, ver Comments)
+**Status:** done (na branch `refactor/plano-arquitetura`, 16/12/2026; falta ir ao ar)
 
 - [x] Combinar a divisão antes de mover.
-- [x] Roteiro: o mesmo da issue 05 (menos ver a previsão de entrega, ver Comments).
+- [x] Roteiro: o mesmo da issue 05.
 - [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Comments
@@ -74,3 +74,15 @@
   logado não apaga cotação nem movimentação (RLS). Apagados com SQL no editor do Supabase de teste,
   rodado pelo usuário; o saldo do Detergente 500ml voltou a 38 (o saldo foi corrigido no
   `product_stock`, porque o trigger só roda na inserção da movimentação).
+
+### Previsão de entrega vista (16/12/2026)
+
+- A cotação COT-TESTE-C1 da REQ686 (`a533c162…`) foi aprovada pelo usuário, com o login de outro
+  usuário de teste (a tela não deixa o admin ser o gestor). No cartão da REQ686 apareceu
+  "PREVISÃO DE ENTREGA 23/12/2026": a aprovação de hoje mais os 7 dias da proposta vencedora.
+- "Iniciar Cotação" na REQ686 dá 400: o item está gravado no formato antigo (`name`, sem
+  `productName`), a cotação vai sem `product_name` (NOT NULL) e a checagem de duplicata não acha a
+  cotação existente. Isso já acontecia antes desta issue (`createQuotation` do `useInventory`, não
+  tocado); é o mesmo item sem nome da issue 30.
+- Ficou no banco de teste a cotação órfã da REQ689 (`32f7dcc8…`), criada pelo cartão desatualizado
+  depois da limpeza; o SQL para apagá-la foi passado ao usuário.
