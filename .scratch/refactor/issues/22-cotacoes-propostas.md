@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] O hook de Cotações devolve a mesma interface às telas de Cotações e de Aprovação do gestor.
+- [x] O hook de Cotações devolve a mesma interface às telas de Cotações e de Aprovação do gestor.
 - [ ] Roteiro: criar cotação, convidar fornecedores, registrar proposta, escolher vencedora, aprovar como gestor e por alçada, converter em compra.
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Comments
 
@@ -25,3 +25,47 @@
   de propostas só consulta e chama essas funções.
 - O roteiro grava no banco de teste (cotação, proposta, aprovação, compra). Anotar os registros
   criados para conferir ou limpar depois.
+
+**16/Dez/2026 — propostas num hook próprio; roteiro feito até escolher a vencedora.**
+
+- `hooks/useQuotationProposals.ts`: `submitProposal`, `updateProposal` e `deleteProposal`.
+  `useQuotation` compõe o hook (passa `quotations`, `setQuotations`, `suppliers` e
+  `addAuditLog`) e devolve as mesmas chaves de antes. `useQuotation.ts`: 2.425 → 2.031 linhas.
+- `utils/proposals.ts` (com teste, 17 casos): `priceProposal` (itens, total com custos
+  adicionais, maior prazo), `planLegacyItems` / `renameLegacyItems` (itens `_legacy_item` viram
+  linhas reais), `statusAfterNewProposal`, `proposalChangeError` (quando editar/excluir é
+  recusado) e as linhas do banco (`proposalItemRows`, `proposalFieldsRow`). Ficou em `utils/` e
+  não em `domain/` porque as regras puras de Cotações já moram em `utils/`.
+- A revisão de spec achou uma diferença: a troca dos ids sintéticos no estado local passou a
+  usar a lista capturada antes do `await`. Corrigido: o setter aplica o `idMap` sobre o estado
+  mais recente, como antes.
+- **Continua fora do ADR 0002:** o hook novo grava com `useCallback` + `setQuotations`, não com
+  `useMutation`. É de propósito: as telas dependem da interface atual, e a troca de padrão vale
+  para o módulo inteiro, depois da 23.
+- Verificação: typecheck com os mesmos 25 erros antigos, lint limpo nos arquivos novos (o
+  `useQuotation.ts` mantém os 17 erros antigos, nenhum novo), suíte completa (330 arquivos,
+  3.917 testes).
+- Roteiro em `localhost:5173`, logado, contra o banco de teste:
+  - Criar a cotação com 1 item (10 un) e 2 fornecedores convidados.
+  - Proposta da A&B: R$ 4,00 + frete R$ 10 = R$ 50,00. Proposta da AC COELHO: R$ 35,00.
+  - Proposta da ATACADAO, que não estava convidada: entra pelo caminho de convite automático,
+    R$ 30,00.
+  - No banco: totais, custos adicionais, prazo, forma de pagamento e observação do item
+    conferem. O histórico registra cada `supplier_response`.
+  - Editar a AC COELHO para R$ 3,20: grava R$ 32,00 e a observação, troca o item e registra
+    "Proposta editada".
+  - Excluir a A&B: a proposta e os itens saem (cascade) e o histórico registra "Proposta
+    excluída". Depois a A&B foi registrada de novo, com R$ 40,00.
+  - Avançar para análise e escolher a ATACADAO: `selected_proposal_id` e `final_total_amount`
+    = 30 gravados, as outras propostas ficam `rejected`.
+  - A tela de Aprovação do gestor abre sem erro.
+- **Já era assim antes (não mudou):** registrar proposta calcula o novo status só no estado
+  local (`waiting_responses` / `under_review`). A tela faz `refresh()` logo depois, então a
+  cotação volta ao status gravado (Rascunho). Avançar é sempre manual.
+- **Pendente do roteiro:** enviar para aprovação, aprovar como gestor e por alçada e converter
+  em compra. Essas etapas mandam e-mail de verdade: o dev carrega o SMTP do `.env`. Não confirmei
+  quem receberia, então ficaram para quando isso for combinado. São funções da issue 23.
+- Registros criados no banco de teste: cotação `COT-202612-CE0S`
+  (`b7ea2d55-f868-4662-aa93-e6cee2562eea`, em análise), propostas `26691f25…` (ATACADAO,
+  vencedora), `5e1a55ad…` (AC COELHO) e `aed10534…` (A&B). A primeira proposta da A&B,
+  `ed8a02dd…`, foi excluída. Há também as entradas de `quotation_audit_logs` dessa cotação.
