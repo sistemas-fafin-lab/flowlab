@@ -71,4 +71,6 @@
 - **A previsão de entrega continua sem ser vista na tela:** o banco de teste tem 5 cotações aprovadas
   ou convertidas em compra, mas nenhuma ligada a uma solicitação.
 - Registros de teste: REQ687 a REQ689, a cotação da REQ689 e a movimentação da REQ687. O usuário
-  logado não apaga cotação nem movimentação (RLS); o SQL de limpeza foi entregue ao usuário.
+  logado não apaga cotação nem movimentação (RLS). Apagados com SQL no editor do Supabase de teste,
+  rodado pelo usuário; o saldo do Detergente 500ml voltou a 38 (o saldo foi corrigido no
+  `product_stock`, porque o trigger só roda na inserção da movimentação).
