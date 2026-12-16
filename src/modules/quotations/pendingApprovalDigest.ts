@@ -17,7 +17,6 @@ export interface PendingApprovalQuotationRow {
   title: string;
   quotation_type: QuotationType;
   created_by_name: string;
-  selected_price?: number | null;
   final_total_amount?: number | null;
   estimated_total?: number | null;
   selected_proposal_id?: string | null;

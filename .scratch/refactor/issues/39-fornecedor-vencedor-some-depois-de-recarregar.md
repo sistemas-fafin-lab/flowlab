@@ -6,16 +6,16 @@ proposta vencedora (`selected_proposal_id` → `quotation_proposals.supplier_nam
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `fetchQuotations` (`src/modules/quotations/hooks/useQuotation.ts:259-260`) preenche
+- [x] `fetchQuotations` (`src/modules/quotations/hooks/useQuotation.ts:259-260`) preenche
       `selectedSupplierId` e `selectedSupplierName` a partir da proposta vencedora, que já vem
       carregada em `proposals`. Regra pura, com teste.
-- [ ] O modal "Pedido Gerado com Sucesso" e o PDF da Ordem de Compra
+- [x] O modal "Pedido Gerado com Sucesso" e o PDF da Ordem de Compra
       (`components/PurchaseOrderModal.tsx:101` e `:306`) mostram o fornecedor vencedor.
-- [ ] O drawer da cotação (`QuotationDrawer.tsx:554`) e a tela de Aprovação do gestor
+- [x] O drawer da cotação (`QuotationDrawer.tsx:554`) e a tela de Aprovação do gestor
       (`ManagerApprovalsPage.tsx:129`) mostram o vencedor depois de recarregar a página.
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
       completa e as telas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Contexto (16/Dez/2026)
@@ -71,3 +71,29 @@ com `Prefer: count=exact`):
   vencedora. `selected_total_amount` nunca foi preenchida em produção.
 
 ## Comments
+
+**16/Dez/2026 — corrigida.**
+- `utils/winnerFromProposals.ts` (com teste, 4 casos) devolve `selectedSupplierId`,
+  `selectedSupplierName` e `selectedTotalAmount` da proposta `selected_proposal_id`.
+  `fetchQuotations` usa essa função. `finalTotalAmount` passa a ser só `final_total_amount`; o
+  resultado é o mesmo, porque `selected_price` era sempre nulo.
+- `selected_price` saiu de `getQuotationAmountFromRow`, de `pendingApprovalDigest` e dos testes.
+  A regra é a da RPC: `final_total_amount ?? estimated_total ?? 0`.
+- **Outro bug com a mesma causa:** `useQuotationsAwaitingApprovalCount` pedia `selected_price` no
+  `select`. O PostgREST respondia 42703, o hook ignorava o erro e o card da Home "cotações
+  aguardando sua aprovação" mostrava sempre 0. Agora o select pede só colunas que existem e o
+  erro vai para o console. Uma falha continua dando 0 e não esconde o card. No banco de teste, a
+  mesma consulta passou de 42703 para 1 linha (COT-TESTE-C3).
+- `QuotationDrawer`: o valor do vencedor usa `!= null`, para uma proposta de R$ 0,00 não
+  aparecer como "0" solto.
+- Verificação: typecheck com os mesmos 25 erros antigos; lint limpo nos arquivos novos e sem erro
+  novo nos antigos; suíte completa passando.
+- Na tela, contra o banco de teste, depois de recarregar a `COT-202612-CE0S`:
+  - o painel mostra "Fornecedor Selecionado: ATACADAO DA LIMPEZA, R$ 30,00";
+  - o modal do pedido `PED-202612-EXJS` mostra "Fornecedor Vencedor: ATACADAO DA LIMPEZA";
+  - o PDF baixado imprime "FORNECEDOR VENCEDOR / ATACADAO DA LIMPEZA".
+- **Fora desta issue:** `src/lib/database.types.ts` ainda declara `selected_supplier_id` e
+  `selected_price` em `quotations`. O fluxo legado `selectQuotationWinner`
+  (`src/hooks/useInventory.ts:912`) e `src/modules/estoque/domain/mapeadores.ts:222-270` ainda
+  gravam ou leem essas colunas. Vale uma limpeza à parte, depois de confirmar que o fluxo
+  legado não tem uso.

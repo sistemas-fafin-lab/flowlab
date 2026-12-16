@@ -10,7 +10,6 @@ const cotacaoLuvas = {
   title: 'Compra de luvas',
   quotation_type: 'compras' as const,
   created_by_name: 'Maria Souza',
-  selected_price: null,
   final_total_amount: null,
   estimated_total: 3000,
   selected_proposal_id: null,
@@ -22,7 +21,6 @@ const cotacaoManutencao = {
   title: 'Contratação de manutenção predial',
   quotation_type: 'contratacao' as const,
   created_by_name: 'João Lima',
-  selected_price: null,
   final_total_amount: 15000,
   estimated_total: 12000,
   selected_proposal_id: 'prop-beta',
@@ -122,20 +120,15 @@ describe('buildPendingApprovalDigestNotifications', () => {
     expect(notifications).toEqual([]);
   });
 
-  it('usa selected_price (fluxo legado) no lugar de final_total_amount/estimated_total quando definido', () => {
-    const cotacaoLegada = {
-      ...cotacaoManutencao,
-      selected_price: 4000,
-    };
-
+  it('o valor da cotação é o final_total_amount, não o estimado, quando há preço final', () => {
+    // final 15.000 passa do limite de 13.000; o estimado (12.000) caberia.
     const notifications = buildPendingApprovalDigestNotifications(
-      [cotacaoLegada],
-      [{ user_email: 'gestor@empresa.com', effective_max_amount: 5000 }],
+      [cotacaoManutencao],
+      [{ user_email: 'gestor@empresa.com', effective_max_amount: 13000 }],
       ACTION_URL,
     );
 
-    expect(notifications).toHaveLength(1);
-    expect(notifications[0].variables.pending_list_html).toContain(formatCurrency(4000));
+    expect(notifications).toEqual([]);
   });
 
   it('escapa HTML no título e no solicitante para evitar injeção no template de email', () => {

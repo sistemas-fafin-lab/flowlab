@@ -68,10 +68,14 @@ export const useQuotationsAwaitingApprovalCount = (
         return;
       }
 
-      const { data: rows } = await supabase
+      // Só colunas que existem em quotations: uma coluna inexistente no select
+      // faz o PostgREST recusar a consulta inteira (42703).
+      const { data: rows, error: rowsError } = await supabase
         .from('quotations')
-        .select('selected_price, final_total_amount, estimated_total')
+        .select('final_total_amount, estimated_total')
         .eq('status', 'awaiting_approval');
+      // Quem tem alçada continua vendo o card; a falha da contagem vira 0.
+      if (rowsError) console.error('Error fetching quotations awaiting approval count:', rowsError);
 
       setCanApprove(true);
       setCount(countQuotationsAwaitingMyApproval(rows || [], config.maxAmount));

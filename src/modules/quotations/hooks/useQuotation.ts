@@ -34,6 +34,7 @@ import {
 import { generateApprovalHash } from '../utils/generateApprovalHash';
 import { getQuotationAmount } from '../utils/getQuotationAmount';
 import { getQuotationAmountFromRow } from '../utils/getQuotationAmountFromRow';
+import { winnerFromProposals } from '../utils/winnerFromProposals';
 import { approvalsAfterRevert } from '../utils/approvalOutcome';
 import { proposalStatusFromRow } from '../utils/proposalStatusFromRow';
 import { diffQuotationInfo, quotationInfoInputFrom, type QuotationInfo } from '../utils/quotationInfo';
@@ -256,15 +257,13 @@ export const useQuotation = () => {
         })),
         proposals,
         selectedProposalId: q.selected_proposal_id,
-        selectedSupplierId: q.selected_supplier_id,
-        selectedSupplierName: q.selected_supplier_name,
-        selectedTotalAmount: q.selected_price,
+        // quotations não tem colunas do vencedor: vêm da proposta selecionada.
+        ...winnerFromProposals(q.selected_proposal_id, proposals),
         estimatedTotalAmount: q.estimated_total || q.final_total_amount || 0,
         // Regra do valor real espelhada na RPC quotation_record_decision
-        // (selected_price ?? final_total_amount ?? estimated_total ?? 0) —
-        // linhas legacy gravam só selected_price; o nível precisa vir do
+        // (final_total_amount ?? estimated_total ?? 0): o nível precisa vir do
         // mesmo valor que será validado/enviado na decisão.
-        finalTotalAmount: q.selected_price ?? q.final_total_amount,
+        finalTotalAmount: q.final_total_amount,
         requesterManagerId: q.requester_manager_id ?? undefined,
         requesterManagerName: q.requester_manager?.name ?? undefined,
         requiredApprovalLevel: getRequiredApprovalLevel(getQuotationAmountFromRow(q)),
