@@ -69,3 +69,17 @@
   (`b7ea2d55-f868-4662-aa93-e6cee2562eea`, em análise), propostas `26691f25…` (ATACADAO,
   vencedora), `5e1a55ad…` (AC COELHO) e `aed10534…` (A&B). A primeira proposta da A&B,
   `ed8a02dd…`, foi excluída. Há também as entradas de `quotation_audit_logs` dessa cotação.
+
+**16/Dez/2026 — roteiro: etapa do gestor feita; a alçada parou na permissão.** Com o usuário
+autorizando, os e-mails de "TESTE Gestor A", "TESTE Gestor B" e "TESTE Aprovador" foram trocados
+por um endereço de teste. Depois foram restaurados e conferidos, inclusive na view das alçadas.
+- Enviar para aprovação, com o gestor "TESTE Gestor A (sem alçada)": o status fica
+  `awaiting_manager_approval` e sai 1 e-mail (`/api/notifications/email` → 200).
+- Aprovar como gestor, decidido pelo administrador: grava `quotation_approvals` (`manager`,
+  `approved`, com assinatura eletrônica), o status vai para `awaiting_approval` e saem 2 e-mails
+  para os aprovadores por alçada (200).
+- **Pendente:** aprovar por alçada e converter em compra. O banco recusou a aprovação por alçada
+  com "Usuário sem permissão para aprovar/rejeitar cotações", porque o usuário logado é
+  administrador mas não tem alçada. Isso é regra do banco (RPC), não da mudança. Para terminar, é
+  preciso entrar como "TESTE Aprovador (alçada 100 mil)" ou dar uma alçada ao usuário logado. A
+  cotação `COT-202612-CE0S` ficou em `awaiting_approval`.
