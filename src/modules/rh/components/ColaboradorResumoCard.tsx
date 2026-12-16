@@ -74,8 +74,14 @@ const ColaboradorResumoCard: React.FC<ColaboradorResumoCardProps> = ({ colaborad
         <Linha icone={<CalendarDays className="w-4 h-4" />} rotulo="Data de admissão">
           {formatDataBR(colaborador.dataAdmissao) ?? vazio}
         </Linha>
-        <Linha icone={<Users className="w-4 h-4" />} rotulo="Gestor">
-          {colaborador.gestor?.nome ?? <span className="font-normal text-gray-400 dark:text-gray-500">Sem gestor definido</span>}
+        <Linha icone={<Users className="w-4 h-4" />} rotulo={colaborador.gestores.length > 1 ? 'Gestores' : 'Gestor'}>
+          {colaborador.gestores.length > 0 ? (
+            colaborador.gestores.join(', ')
+          ) : (
+            <span className="font-normal text-gray-400 dark:text-gray-500">
+              {colaborador.departamentoId ? 'Departamento sem gestor' : 'Sem departamento'}
+            </span>
+          )}
         </Linha>
         <Linha icone={<ShieldCheck className="w-4 h-4" />} rotulo="CPF · somente leitura">
           {colaborador.cpf ? formatCPF(colaborador.cpf) : vazio}

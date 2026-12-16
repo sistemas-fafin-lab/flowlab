@@ -13,12 +13,17 @@ export interface Colaborador {
   dataAdmissao: string | null;
   dataDesligamento: string | null;
   status: ColaboradorStatus;
-  gestorId: string | null;
   matricula: string | null;
   createdAt: string;
   updatedAt: string;
   usuarioVinculado: { nome: string; email: string } | null;
-  gestor: { id: string; nome: string } | null;
+  /**
+   * Nomes dos gestores do departamento (departamento_responsaveis), em ordem de nome.
+   * Vazio sem departamento ou com departamento sem gestor. O antigo gestor por pessoa
+   * (colaboradores.gestor_id) não aparece mais: ficava vazio para quem entrou depois da
+   * carga de setembro e não acompanhava trocas de departamento.
+   */
+  gestores: string[];
 }
 
 /**

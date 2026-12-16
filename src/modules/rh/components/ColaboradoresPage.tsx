@@ -24,7 +24,6 @@ const ColaboradoresPage: React.FC = () => {
     atualizarCadastro,
     vincularUsuario,
     desvincularUsuario,
-    definirGestor,
   } = useColaboradores();
   const { departamentos } = useDepartamentos();
   const { userProfile } = useAuth();
@@ -180,7 +179,6 @@ const ColaboradoresPage: React.FC = () => {
       {colaboradorSelecionado && (
         <ColaboradorDetalheModal
           colaborador={colaboradorSelecionado}
-          colaboradores={colaboradores}
           departamentos={departamentos}
           podeGerenciar={podeGerenciar}
           podeMudarDepartamento={podeMudarDepartamento}
@@ -189,7 +187,6 @@ const ColaboradoresPage: React.FC = () => {
           atualizarCadastro={atualizarCadastro}
           vincularUsuario={vincularUsuario}
           desvincularUsuario={desvincularUsuario}
-          definirGestor={definirGestor}
         />
       )}
     </div>
