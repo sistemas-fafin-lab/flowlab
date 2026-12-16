@@ -48,6 +48,7 @@ export {
   useUsuarios,
 } from './hooks/useUsuarios';
 export {
+  buscarAlcadaDoUsuario,
   listarAlcadasDosUsuarios,
   listarNiveisDeAlcada,
   salvarAlcadaDoUsuario,

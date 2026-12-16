@@ -1,38 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useAuth } from '../../../hooks/useAuth';
+import { buscarAlcadaDoUsuario } from '../../usuarios';
 import { countQuotationsAwaitingMyApproval } from '../utils/countQuotationsAwaitingMyApproval';
-
-interface ApprovalConfig {
-  maxAmount: number;
-  canApprove: boolean;
-}
 
 interface UseQuotationsAwaitingApprovalCountResult {
   count: number;
   canApprove: boolean;
   loading: boolean;
 }
-
-// Versão enxuta de fetchUserApprovalLimit em useQuotation.ts: lê a view (que já
-// resolve limite customizado ou por nível). Sem registro, não aprova — a regra de
-// get_user_approval_limit desde 20261015180000 (o padrão por role legado saiu).
-const fetchApprovalConfig = async (userId: string): Promise<ApprovalConfig> => {
-  const { data } = await supabase
-    .from('user_approval_limits_with_details')
-    .select('effective_max_amount, can_approve')
-    .eq('user_id', userId)
-    .maybeSingle();
-
-  if (data && data.effective_max_amount !== null && data.can_approve !== null) {
-    return {
-      maxAmount: data.effective_max_amount >= 999999999 ? Infinity : data.effective_max_amount,
-      canApprove: data.can_approve,
-    };
-  }
-
-  return { maxAmount: 0, canApprove: false };
-};
 
 /**
  * Conta quantas cotações "awaiting_approval" o usuário logado tem alçada
@@ -60,7 +36,8 @@ export const useQuotationsAwaitingApprovalCount = (
 
     setLoading(true);
     try {
-      const config = await fetchApprovalConfig(userId);
+      // Mesma alçada de useMyApprovalLimit (limite efetivo de Usuários); sem linha, não aprova.
+      const config = await buscarAlcadaDoUsuario(userId);
 
       if (!config.canApprove) {
         setCanApprove(false);

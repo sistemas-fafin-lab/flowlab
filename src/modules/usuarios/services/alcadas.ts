@@ -2,7 +2,7 @@
 // usuário (`user_approval_limits_with_details` / `user_approval_limits`).
 
 import { supabase } from '../../../lib/supabase';
-import { calcularLimiteEfetivo, normalizarValorAlcada } from '../domain/alcada';
+import { calcularLimiteEfetivo, normalizarValorAlcada, type AlcadaEfetiva, type EntradaAlcada } from '../domain/alcada';
 
 export interface NivelAlcada {
   id: string;
@@ -49,6 +49,14 @@ interface LinhaAlcadaView {
   effective_max_amount: number | string | null;
   can_approve: boolean | null;
 }
+
+const entradaDaLinha = (linha: Omit<LinhaAlcadaView, 'user_id'>): EntradaAlcada => ({
+  approvalLevel: linha.approval_level,
+  customMaxAmount: linha.custom_max_amount,
+  levelMaxAmount: linha.level_max_amount,
+  effectiveMaxAmount: linha.effective_max_amount,
+  canApprove: linha.can_approve,
+});
 
 /** Lista níveis de alçada ordenados por `display_order`. */
 export async function listarNiveisDeAlcada(): Promise<NivelAlcada[]> {
@@ -103,13 +111,7 @@ export async function listarAlcadasDosUsuarios(): Promise<Record<string, AlcadaU
 
   const mapa: Record<string, AlcadaUsuario> = {};
   for (const linha of (data ?? []) as LinhaAlcadaView[]) {
-    const efetiva = calcularLimiteEfetivo({
-      approvalLevel: linha.approval_level,
-      customMaxAmount: linha.custom_max_amount,
-      levelMaxAmount: linha.level_max_amount,
-      effectiveMaxAmount: linha.effective_max_amount,
-      canApprove: linha.can_approve,
-    });
+    const efetiva = calcularLimiteEfetivo(entradaDaLinha(linha));
 
     mapa[linha.user_id] = {
       userId: linha.user_id,
@@ -122,6 +124,23 @@ export async function listarAlcadasDosUsuarios(): Promise<Record<string, AlcadaU
   }
 
   return mapa;
+}
+
+/**
+ * Alçada efetiva de um usuário, lida da view `user_approval_limits_with_details`. Sem linha,
+ * não aprova (`calcularLimiteEfetivo(null)`). Erro da consulta é lançado.
+ */
+export async function buscarAlcadaDoUsuario(userId: string): Promise<AlcadaEfetiva> {
+  const { data, error } = await supabase
+    .from('user_approval_limits_with_details')
+    .select('approval_level, level_max_amount, custom_max_amount, effective_max_amount, can_approve')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  const linha = data as Omit<LinhaAlcadaView, 'user_id'> | null;
+  return calcularLimiteEfetivo(linha && entradaDaLinha(linha));
 }
 
 /**
