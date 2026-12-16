@@ -44,8 +44,9 @@
   por serem histórico:
   - a migração de 28/09;
   - os `docs/plans`.
-- Pré-existente, não mexi: `supabase/scripts/acerto-titulos-planilha-pelo-aplis.ts` importa
-  `diferencasDosLotes`, que não existe desde a332799e. Só o caminho mudou.
+- Pré-existente: `supabase/scripts/acerto-titulos-planilha-pelo-aplis.ts` importava
+  `diferencasDosLotes`, que não existe desde a332799e. Foi removido a pedido do usuário (16/Dez),
+  porque o acerto que ele gerou já foi aplicado pela migração de 20/10/2026.
 - Fora do repo: a skill global `banco-lab-mysql` ainda cita `api/_lib/faturamento/bdLab.ts`.
 - Os itens de julgamento da análise e da 20 ficaram para depois:
   - nome e conteúdo de `sql.ts`;
