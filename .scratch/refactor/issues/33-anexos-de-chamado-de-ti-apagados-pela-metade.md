@@ -42,3 +42,45 @@ Na pesquisa da issue 10, no banco de teste:
   sempre e pode ser repassada.
 
 ## Comments
+
+**16/Dez/2026 — pesquisa na produção (só leitura, `supabase db query --linked`) e no código.**
+
+Produção:
+- Bucket `it-attachments` **público** (limite de 50 MB por arquivo), 91 arquivos (maio a
+  dezembro/2026): 78 em `<user_id>/` (anexos da conversa e da resolução, `src/lib/itStorage.ts`)
+  e 13 em `<user_id>/<task_id>/` (aba de anexos, `src/modules/ti/services/anexos.ts`).
+- Regras do bucket iguais às do teste: `it_attachments_delete` deixa **qualquer logado apagar
+  qualquer arquivo**; `it_attachments_storage_delete` só a própria pasta; leitura
+  (`it_attachments_storage_select`) para qualquer logado, e sem login pela URL pública.
+- `it_task_attachments`: 9 registros, todos com o arquivo existente (nenhuma exclusão pela
+  metade aconteceu até hoje). Exclusão só do próprio registro.
+
+URLs públicas gravadas (param de abrir se o bucket fechar):
+- `it_requests.attachments` (jsonb): 63 chamados.
+- `it_task_comments.attachments` (jsonb): 4 comentários.
+- `it_task_attachments.file_url`: 9 registros.
+- Nenhum texto de comentário tem a URL colada.
+
+Quem gera e quem mostra a URL:
+- Gera com `getPublicUrl`: `src/lib/itStorage.ts:18`, `src/modules/ti/services/anexos.ts:50` e,
+  no servidor, `api/_lib/ti-agente/anexos.ts:62` (imagens do WhatsApp copiadas para o card).
+- Mostra: `ITTaskDrawer.tsx`, `ITAnexos.tsx`, `ITResolucaoModal.tsx`, `ITRequestManagement.tsx`
+  (com `domain/comentarios.ts` e `utils/itAnexos.ts`). Gmail, cobrança e rascunho da EVA não
+  mandam a URL para fora.
+
+Fechar o bucket, se decidido:
+- Guardar o caminho (não a URL) e gerar URL assinada ao abrir. Para os 76 registros antigos, o
+  caminho sai da própria URL (`.../object/public/it-attachments/<caminho>`): dá para converter
+  na leitura, sem migrar dados, ou com uma migration que troca a URL pelo caminho.
+- São 3 pontos que geram e 4 telas que mostram.
+
+O que dá para fazer já, sem decisão sobre o bucket: tirar `it_attachments_delete` e apagar o
+registro antes do arquivo conferindo `.select('id')`.
+
+**16/Dez/2026 — decisões e implementação.** Usuário aprovou: (34) a proposta de três passos;
+(33) quem tem `canManageIT` apaga anexo de outra pessoa; fechar o bucket fica para depois.
+Migration `20261216170000_it_chamados_leitura_e_anexos.sql`; `excluirAnexoChamadoTI` apaga o
+registro primeiro conferindo `.select('id')` e o drawer mostra o erro. Ensaiada no teste com
+`ROLLBACK` (Solicitante vê só o próprio chamado e nenhum comentário alheio; TI vê os 128 e o
+comentário de Novo Colaborador; Solicitante não apaga anexo do TI; TI apaga o do Solicitante)
+e aplicada/registrada no teste. **Falta:** produção e o teste logado no `npm run dev`.

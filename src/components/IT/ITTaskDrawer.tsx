@@ -378,6 +378,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   const [commentText, setCommentText] = useState('');
   const [commentFiles, setCommentFiles] = useState<File[]>([]);
   const [commentError, setCommentError] = useState<string | null>(null);
+  const [erroAnexo, setErroAnexo] = useState<string | null>(null);
   // Chamado indo para "Resolvido" pede o texto de resolução (ITResolucaoModal)
   const [isResolving, setIsResolving] = useState(false);
   const { data: projetosBrutos = [] } = useProjetosTI();
@@ -576,6 +577,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   // ─── Delete attachment ─────────────────────────────────────────────────────
   const handleDeleteAttachment = async (attachment: ITTaskAttachment) => {
     if (attachment.user_id !== userId && !isITManager) return;
+    setErroAnexo(null);
     try {
       await excluirAnexo.mutateAsync({
         id: attachment.id,
@@ -584,6 +586,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
       });
     } catch (err) {
       console.error('Delete error:', err);
+      setErroAnexo(err instanceof Error ? err.message : 'Não foi possível excluir o anexo.');
     }
   };
 
@@ -871,6 +874,8 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                     )}
                   </AnimatePresence>
                 </div>
+
+                {erroAnexo && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{erroAnexo}</p>}
 
                 {/* Attachments Grid */}
                 {attachments.length > 0 && (
