@@ -1,6 +1,7 @@
 // Solicitações (SC/SM): o Período de solicitações, o chat, a Previsão de entrega e a baixa
-// no estoque. A tela de gestão continua em src/components até a divisão (issue 24); a lista
-// principal e as ações vêm do useInventory (react-query, chave ['solicitacoes', 'lista']).
+// no estoque. A tela de gestão está em components/gestao (issue 24), com as regras em domain/
+// (filtros, ações, período, retirada e exportação); a lista principal e as ações vêm do
+// useInventory (react-query, chave ['solicitacoes', 'lista']).
 
 export {
   departamentoDoPeriodo,
@@ -26,3 +27,4 @@ export {
   type SolicitacaoNaConfirmacao,
 } from './services/baixa';
 export { avisarEstoqueDaNovaSolicitacao, avisarRejeicaoAQuemPediu } from './services/avisos';
+export { default as GestaoDeSolicitacoes } from './components/gestao/GestaoDeSolicitacoes';

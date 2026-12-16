@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { departamentoDoPeriodo, periodoAberto } from './periodo';
+import { departamentoDoPeriodo, periodoAberto, podeAbrirSolicitacao } from './periodo';
 
 describe('departamentoDoPeriodo', () => {
   it('Área técnica, Biologia Molecular, Qualidade e Transporte usam o período da Área Técnica', () => {
@@ -41,5 +41,23 @@ describe('periodoAberto', () => {
   it('um período que vira o mês (25 a 5) nunca abre, como hoje', () => {
     expect(periodoAberto({ start_day: 25, end_day: 5 }, 28)).toBe(false);
     expect(periodoAberto({ start_day: 25, end_day: 5 }, 3)).toBe(false);
+  });
+});
+
+describe('podeAbrirSolicitacao', () => {
+  it('a SC abre sempre, mesmo com o período fechado', () => {
+    expect(podeAbrirSolicitacao('SC', { periodoAberto: false, aprovaSolicitacoes: false })).toBe(true);
+  });
+
+  it('a SM abre com o período aberto', () => {
+    expect(podeAbrirSolicitacao('SM', { periodoAberto: true, aprovaSolicitacoes: false })).toBe(true);
+  });
+
+  it('a SM não abre com o período fechado', () => {
+    expect(podeAbrirSolicitacao('SM', { periodoAberto: false, aprovaSolicitacoes: false })).toBe(false);
+  });
+
+  it('quem aprova abre a SM mesmo com o período fechado', () => {
+    expect(podeAbrirSolicitacao('SM', { periodoAberto: false, aprovaSolicitacoes: true })).toBe(true);
   });
 });

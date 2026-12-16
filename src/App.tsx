@@ -40,7 +40,6 @@ const ProductList = lazy(() => import('./components/ProductList'));
 const AddProduct = lazy(() => import('./components/AddProduct'));
 const MovementHistory = lazy(() => import('./components/MovementHistory'));
 const EstoqueDepartamental = lazy(() => import('./components/EstoqueDepartamental'));
-const RequestManagement = lazy(() => import('./components/RequestManagement'));
 const ExpirationMonitor = lazy(() => import('./components/ExpirationMonitor'));
 const ProductChangeLog = lazy(() => import('./components/ProductChangeLog'));
 const UserManagement = lazy(() => import('./components/UserManagement'));
@@ -64,6 +63,7 @@ const ManagerApprovalsPage = telaSobDemanda(carregarQuotations, 'ManagerApproval
 
 const MessagingProviderSettings = telaSobDemanda(() => import('./modules/messaging'), 'MessagingProviderSettings');
 const PagamentosPage = telaSobDemanda(() => import('./modules/pagamentos'), 'PagamentosPage');
+const RequestManagement = telaSobDemanda(() => import('./modules/solicitacoes'), 'GestaoDeSolicitacoes');
 
 const carregarFaturamento = () => import('./modules/faturamento');
 const FaturasDashboard = telaSobDemanda(carregarFaturamento, 'FaturasDashboard');

@@ -1,4 +1,4 @@
-import type { Request } from '../types';
+import type { Request } from '../../../types';
 
 /** O que as regras precisam da solicitação. */
 export type RequestForActions = Pick<Request, 'type' | 'status' | 'approverId' | 'department'>;

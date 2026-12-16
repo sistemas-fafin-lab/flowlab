@@ -5,7 +5,7 @@
 import { supabase } from '../../../lib/supabase';
 import type { RequestItem } from '../../../types';
 import { camposEpiDaLinha, COLUNAS_EPI_PRODUTO } from '../../../utils/epi';
-import { finalizableStatuses } from '../../../utils/requestActions';
+import { finalizableStatuses } from '../domain/acoes';
 import type { ProdutoComIdentificacaoEpi } from '../../qualidade/domain/epiRelatorioMensal';
 import type { SituacaoParaBaixa } from '../domain/baixa';
 

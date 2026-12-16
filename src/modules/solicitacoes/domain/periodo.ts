@@ -31,3 +31,14 @@ export function periodoAberto(periodo: PeriodoDeSolicitacoes | null, diaDoMes: n
   if (!periodo) return true;
   return diaDoMes >= periodo.start_day && diaDoMes <= periodo.end_day;
 }
+
+/**
+ * Se o formulário de nova solicitação abre: a SC sempre; a SM só com o período
+ * aberto, a não ser para quem aprova solicitações, que não segue o período.
+ */
+export function podeAbrirSolicitacao(
+  tipo: 'SC' | 'SM',
+  { periodoAberto, aprovaSolicitacoes }: { periodoAberto: boolean; aprovaSolicitacoes: boolean },
+): boolean {
+  return tipo === 'SC' || periodoAberto || aprovaSolicitacoes;
+}
