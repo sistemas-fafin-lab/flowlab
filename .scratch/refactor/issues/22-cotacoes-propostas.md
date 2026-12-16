@@ -7,7 +7,7 @@
 **Status:** ready-for-agent
 
 - [x] O hook de Cotações devolve a mesma interface às telas de Cotações e de Aprovação do gestor.
-- [ ] Roteiro: criar cotação, convidar fornecedores, registrar proposta, escolher vencedora, aprovar como gestor e por alçada, converter em compra.
+- [x] Roteiro: criar cotação, convidar fornecedores, registrar proposta, escolher vencedora, aprovar como gestor e por alçada, converter em compra.
 - [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Comments
@@ -83,3 +83,16 @@ por um endereço de teste. Depois foram restaurados e conferidos, inclusive na v
   administrador mas não tem alçada. Isso é regra do banco (RPC), não da mudança. Para terminar, é
   preciso entrar como "TESTE Aprovador (alçada 100 mil)" ou dar uma alçada ao usuário logado. A
   cotação `COT-202612-CE0S` ficou em `awaiting_approval`.
+
+**16/Dez/2026 — roteiro completo.**
+- Aprovar por alçada: o usuário aprovou com uma conta que tem alçada (Gabriel Queiroz, Nível 1).
+  Gravou `quotation_approvals` (`level_1`, `approved`), e o status foi para `approved`.
+- Converter em compra (no dev, logado como administrador): gerou o pedido `PED-202612-EXJS`, de
+  R$ 30,00, com 10 un de Luva Multiuso Amarela, pagamento Pix em 30 dias e entrega em 3 dias. A
+  cotação ficou `converted_to_purchase`, com `purchase_order_id` `bc370dd6…` e
+  `converted_to_purchase_at` gravados.
+- **Achado antigo, não desta issue:** o modal do pedido e o PDF da Ordem de Compra mostram
+  "Fornecedor Vencedor: —". `fetchQuotations` lê `q.selected_supplier_name`
+  (`useQuotation.ts:260`), mas a coluna não existe em `quotations`. Depois de qualquer
+  `refresh()`, o nome do vencedor some. Vem do commit que criou o módulo (`38b8e2ab`). Vale uma
+  issue própria: buscar o nome pela proposta `selected_proposal_id` (o `supplier_name` dela).
