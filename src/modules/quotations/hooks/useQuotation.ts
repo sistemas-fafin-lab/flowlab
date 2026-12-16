@@ -22,6 +22,7 @@ import {
   QuotationActionType,
 } from '../types';
 import { getQuotationAmount } from '../utils/getQuotationAmount';
+import { estimatedTotalFromItems } from '../utils/estimatedTotal';
 import { getQuotationAmountFromRow } from '../utils/getQuotationAmountFromRow';
 import { winnerFromProposals } from '../utils/winnerFromProposals';
 import { proposalStatusFromRow } from '../utils/proposalStatusFromRow';
@@ -193,11 +194,10 @@ export const useQuotation = () => {
         selectedProposalId: q.selected_proposal_id,
         // quotations não tem colunas do vencedor: vêm da proposta selecionada.
         ...winnerFromProposals(q.selected_proposal_id, proposals),
-        estimatedTotalAmount: q.estimated_total || q.final_total_amount || 0,
-        // Regra do valor real espelhada na RPC quotation_record_decision
-        // (final_total_amount ?? estimated_total ?? 0): o nível precisa vir do
-        // mesmo valor que será validado/enviado na decisão.
-        finalTotalAmount: q.final_total_amount,
+        // estimated_total é gravado pelo gatilho de quotation_items (issue 40);
+        // final_total_amount só existe depois de escolher a vencedora.
+        estimatedTotalAmount: q.estimated_total ?? undefined,
+        finalTotalAmount: q.final_total_amount ?? undefined,
         requesterManagerId: q.requester_manager_id ?? undefined,
         requesterManagerName: q.requester_manager?.name ?? undefined,
         requiredApprovalLevel: getRequiredApprovalLevel(getQuotationAmountFromRow(q)),
@@ -329,10 +329,10 @@ export const useQuotation = () => {
       );
     }
     if (filters.minAmount !== undefined) {
-      result = result.filter(q => q.estimatedTotalAmount >= filters.minAmount!);
+      result = result.filter(q => getQuotationAmount(q) >= filters.minAmount!);
     }
     if (filters.maxAmount !== undefined) {
-      result = result.filter(q => q.estimatedTotalAmount <= filters.maxAmount!);
+      result = result.filter(q => getQuotationAmount(q) <= filters.maxAmount!);
     }
     if (filters.dateFrom) {
       result = result.filter(q => new Date(q.createdAt) >= new Date(filters.dateFrom!));
@@ -352,7 +352,8 @@ export const useQuotation = () => {
           comparison = new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
           break;
         case 'estimatedTotalAmount':
-          comparison = a.estimatedTotalAmount - b.estimatedTotalAmount;
+          // A coluna "Valor" mostra getQuotationAmount; a ordenação segue ela.
+          comparison = getQuotationAmount(a) - getQuotationAmount(b);
           break;
         case 'code':
           comparison = a.code.localeCompare(b.code);
@@ -388,7 +389,7 @@ export const useQuotation = () => {
       totalApproved: quotations.filter(q => q.status === 'approved').length,
       totalRejected: quotations.filter(q => q.status === 'rejected').length,
       totalConverted: quotations.filter(q => q.status === 'converted_to_purchase').length,
-      totalValueUnderAnalysis: active.reduce((sum, q) => sum + q.estimatedTotalAmount, 0),
+      totalValueUnderAnalysis: active.reduce((sum, q) => sum + getQuotationAmount(q), 0),
       averageResponseTime: 48, // TODO: Calculate from actual data
       averageSavingsPercentage: 15, // TODO: Calculate from actual data
       proposalsReceived: quotations.reduce((sum, q) => sum + q.proposals.length, 0),
@@ -560,10 +561,7 @@ export const useQuotation = () => {
     const code = generateQuotationCode();
     console.log('Generated quotation code:', code);
     
-    const estimatedTotal = input.items.reduce(
-      (sum, item) => sum + (item.estimatedUnitPrice || 0) * item.quantity,
-      0
-    );
+    const estimatedTotal = estimatedTotalFromItems(input.items);
 
     const newQuotation: Quotation = {
       id: crypto.randomUUID(),
@@ -596,7 +594,7 @@ export const useQuotation = () => {
       }),
       proposals: [],
       estimatedTotalAmount: estimatedTotal,
-      requiredApprovalLevel: getRequiredApprovalLevel(estimatedTotal),
+      requiredApprovalLevel: getRequiredApprovalLevel(estimatedTotal ?? 0),
       approvals: [],
       department: input.department,
       costCenter: input.costCenter,
@@ -635,7 +633,9 @@ export const useQuotation = () => {
         product_id: newQuotation.items[0]?.productId || null,
         product_name: newQuotation.items[0]?.productName || newQuotation.title,
         requested_quantity: newQuotation.items[0]?.quantity || 1,
-        final_total_amount: estimatedTotal,
+        // O gatilho de quotation_items regrava ao inserir os itens; gravar aqui
+        // também deixa o valor certo mesmo se a inserção dos itens falhar.
+        estimated_total: estimatedTotal ?? null,
         department: newQuotation.department,
         cost_center: newQuotation.costCenter,
         justification: newQuotation.justification,
@@ -812,10 +812,8 @@ export const useQuotation = () => {
       updatedAt: new Date().toISOString(),
     };
 
-    const estimatedTotal = [...quotation.items, newItem].reduce(
-      (sum, i) => sum + (i.estimatedUnitPrice || 0) * i.quantity,
-      0
-    );
+    // O banco regrava quotations.estimated_total pelo gatilho de quotation_items.
+    const estimatedTotal = estimatedTotalFromItems([...quotation.items, newItem]);
 
     const { error: itemError } = await supabase
       .from('quotation_items')
@@ -838,7 +836,9 @@ export const useQuotation = () => {
           ...q,
           items: [...q.items, newItem],
           estimatedTotalAmount: estimatedTotal,
-          requiredApprovalLevel: getRequiredApprovalLevel(estimatedTotal),
+          requiredApprovalLevel: getRequiredApprovalLevel(
+            getQuotationAmount({ finalTotalAmount: q.finalTotalAmount, estimatedTotalAmount: estimatedTotal })
+          ),
           updatedAt: new Date().toISOString(),
         };
       }
@@ -860,10 +860,8 @@ export const useQuotation = () => {
 
     const item = quotation.items.find(i => i.id === itemId);
     const newItems = quotation.items.filter(i => i.id !== itemId);
-    const estimatedTotal = newItems.reduce(
-      (sum, i) => sum + (i.estimatedUnitPrice || 0) * i.quantity,
-      0
-    );
+    // O banco regrava quotations.estimated_total pelo gatilho de quotation_items.
+    const estimatedTotal = estimatedTotalFromItems(newItems);
 
     const { error: deleteError } = await supabase
       .from('quotation_items')
@@ -877,7 +875,9 @@ export const useQuotation = () => {
           ...q,
           items: newItems,
           estimatedTotalAmount: estimatedTotal,
-          requiredApprovalLevel: getRequiredApprovalLevel(estimatedTotal),
+          requiredApprovalLevel: getRequiredApprovalLevel(
+            getQuotationAmount({ finalTotalAmount: q.finalTotalAmount, estimatedTotalAmount: estimatedTotal })
+          ),
           updatedAt: new Date().toISOString(),
         };
       }
@@ -971,7 +971,7 @@ export const useQuotation = () => {
       hasPendingApprovals: false,
       userCanApprove: false,
       userApprovalLimit: 0,
-      quotationAmount: quotation.estimatedTotalAmount,
+      quotationAmount: getQuotationAmount(quotation),
     });
 
     if (!validation.valid) {

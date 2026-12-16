@@ -250,7 +250,8 @@ export function generateQuotationPDF(quotation: Quotation) {
   doc.setFontSize(9);
   doc.setFont('helvetica', 'bold');
   doc.text('VALOR ESTIMADO TOTAL:', margin + 5, yPos + 7.5);
-  doc.text(formatCurrency(quotation.estimatedTotalAmount), margin + contentWidth - 5, yPos + 7.5, { align: 'right' });
+  const estimatedText = quotation.estimatedTotalAmount != null ? formatCurrency(quotation.estimatedTotalAmount) : '—';
+  doc.text(estimatedText, margin + contentWidth - 5, yPos + 7.5, { align: 'right' });
 
   yPos += 18;
   yPos = checkNewPage(16, yPos);

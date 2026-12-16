@@ -6,18 +6,18 @@ item. `final_total_amount` fica só para o total da proposta vencedora.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (na branch `refactor/plano-arquitetura` e no banco de teste, 16/12/2026; falta a produção)
 
-- [ ] `createQuotation` grava `estimated_total` com o total dos itens e deixa
+- [x] `createQuotation` grava `estimated_total` com o total dos itens e deixa
       `final_total_amount` vazio (hoje grava o estimado em `final_total_amount`,
       `useQuotation.ts`, `insertData`).
-- [ ] `addItem` e `removeItem` regravam `estimated_total` no banco (hoje só mudam o estado
+- [x] `addItem` e `removeItem` regravam `estimated_total` no banco (hoje só mudam o estado
       local; depois de recarregar, o valor volta ao da criação).
-- [ ] Cotações já gravadas: decidir o acerto dos dados (ver Contexto). Conferir na produção,
+- [x] Cotações já gravadas: decidir o acerto dos dados (ver Contexto). Conferir na produção,
       só leitura, quantas cotações têm `estimated_total` nulo e em que status.
-- [ ] Regra do total estimado como função pura, com teste (hoje o `reduce` está repetido em
+- [x] Regra do total estimado como função pura, com teste (hoje o `reduce` está repetido em
       `createQuotation`, `addItem` e `removeItem`).
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte
       completa e as telas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Contexto (16/Dez/2026)
@@ -92,3 +92,77 @@ Proposta:
 itens de qualquer cotação pela API. E `quotations_update` é `USING (true)`: qualquer logado
 altera qualquer cotação (os gatilhos protegem status e campos de informação, mas não os
 totais nem `selected_proposal_id`).
+
+**16/Dez/2026 — verificação detalhada.**
+- RPCs conferidas em produção: `quotation_record_decision` e `quotation_record_manager_decision`
+  usam `COALESCE(final_total_amount, estimated_total, 0)`. Com o estimado gravado no campo
+  próprio e `final_total_amount` nulo até a vencedora, o nível sai do estimado antes e do total
+  da vencedora depois. Mesma regra de `getQuotationAmountFromRow`.
+- Gravam em `quotation_items` além de `createQuotation`/`addItem`/`removeItem`:
+  `useQuotationProposals.ts` (itens `_legacy_item` viram linhas reais) e `useInventory.ts`
+  (Iniciar Cotação insere o item; `updateQuotationItem` e a seleção mudam `status`/quantidade).
+  Mais um motivo para o gatilho em `quotation_items`: cobre todos sem mexer em cada um.
+- **O gatilho precisa ser SECURITY DEFINER**: quem grava itens (inclusive "Iniciar Cotação",
+  com `canApproveRequests`) nem sempre poderá atualizar `quotations` depois da issue 41.
+- **Efeito na tela a tratar junto:** `estimatedTotalAmount` alimenta a coluna e a ordenação
+  "Valor" da lista, os filtros de valor mínimo/máximo e o indicador "Valor em Análise"
+  (`useQuotation.ts:332`, `:354`, `:391`), além do drawer e do PDF. Hoje, pelo contorno, todos
+  mostram o total da vencedora. Proposta: lista, filtros, ordenação e indicador passam a usar
+  `getQuotationAmount` (vencedora ou, sem ela, o estimado); "Valor Estimado" do drawer e do PDF
+  mostra só o estimado, com "—" quando não houver (18 cotações de produção, criadas por
+  "Iniciar Cotação", não têm estimativa).
+
+**16/Dez/2026 — feito na branch e no banco de teste.**
+
+Banco (migration `20261216180000_quotations_estimated_total_pelos_itens`):
+- Gatilho `trigger_quotation_items_recalcular_estimated_total` (AFTER INSERT, DELETE e UPDATE
+  de `quotation_id`, `quantity` e `estimated_unit_price`) chama
+  `quotation_items_recalcular_estimated_total()`, SECURITY DEFINER, que regrava
+  `quotations.estimated_total` = `SUM(quantity × estimated_unit_price)`. Item sem preço fica de
+  fora; sem nenhum item com preço, fica NULL. No UPDATE de `quotation_id` recalcula as duas
+  cotações.
+- Acerto: (a) `estimated_total` recalculado pelos itens onde algum item tem preço; (b) o contorno
+  (`final_total_amount` sem vencedora) vira `estimated_total` e `final_total_amount` fica NULL.
+  "Sem vencedora" exige `selected_proposal_id` NULL, nenhuma proposta `is_winner` e status de
+  antes da aprovação; na dúvida a linha não muda (apontado na revisão: o fluxo antigo marcava
+  vencedora por `is_winner`).
+- Consequência da regra: numa cotação cujo `estimated_total` não veio dos itens (só os
+  `COT-TESTE-*` do teste), mexer num item sem preço deixa o valor NULL.
+
+Front:
+- `createQuotation` grava `estimated_total` (além do gatilho, para valer mesmo se a migration
+  ainda não estiver no ar) e não grava mais `final_total_amount`. `addItem`/`removeItem` deixam a
+  gravação com o gatilho.
+- Regra pura `estimatedTotalFromItems` (`utils/estimatedTotal.ts`, com teste), usada em
+  `createQuotation`, `addItem`, `removeItem` e no modal de criação. R$ 0,00 conta como sem preço,
+  porque o item é gravado com `estimated_unit_price` NULL nesse caso (29 produtos do teste têm
+  `unit_price` 0).
+- `estimatedTotalAmount` fica opcional e lê só `estimated_total`. `getQuotationAmount` passa a
+  dar 0 sem nenhum dos dois. Lista (filtros de valor, ordenação "Valor"), indicador "Valor em
+  Análise" e a validação de `sendToSuppliers` usam `getQuotationAmount`. O card da lista passou
+  de "Valor Estimado" para "Valor", porque mostra a vencedora quando há.
+- Drawer e PDF: "Valor Estimado" mostra "—" sem estimativa; "Valor Final" só aparece com
+  `final_total_amount` (antes aparecia no rascunho com o estimado).
+
+Verificação:
+- Ensaio com ROLLBACK no teste (mudar quantidade, inserir item com e sem preço, apagar todos os
+  itens), depois aplicada e registrada. Depois do acerto: `COT-202612-POPS` e `CE0S` com
+  estimado 37,50 e final 30,00; `COT-202612-H2UH` com estimado 3,75 e final NULL.
+- Typecheck com os mesmos 25 erros antigos; lint dos arquivos tocados igual ao de antes (31
+  problemas antigos), arquivos novos limpos; suíte completa (346 arquivos, 4.060 testes).
+- Roteiro em `localhost:5173`, logado como Gabriel Queiroz, contra o banco de teste, com
+  `/api/notifications/email` interceptado no navegador (nenhum e-mail saiu): criar
+  `COT-202612-0K1E` (10 × Luva Multiuso Amarela, R$ 3,75): "Valor Estimado R$ 37,50", sem
+  "Valor Final", banco 37,50/NULL. Adicionar item de 2 un pelo drawer: banco 45,00 (gatilho,
+  logado). Remover: 37,50. Recarregar: 37,50. Três propostas, escolher ABS REFORMAS (R$ 30):
+  "Valor Estimado R$ 37,50" e "Valor Final R$ 30,00". Enviar ao "TESTE Gestor A" e "Reverter
+  Etapa": volta para "Em Análise" com "Valor Estimado R$ 37,50" (antes R$ 0,00), banco
+  37,50/NULL. A `COT-202612-0K1E` ficou no teste, "Em Análise".
+- **Não visto na tela:** o "—" de cotação sem estimativa (nenhuma no teste) e o PDF.
+
+**Falta (produção):**
+- Não foi possível ler a produção nesta sessão. Antes de aplicar, conferir só leitura quantas
+  linhas o acerto (b) pegaria (pela pesquisa, nenhuma) e quantas o (a) (pela pesquisa, 25).
+- Aplicar a migration junto com o deploy do front: sem ela, `addItem`/`removeItem` não regravam
+  o estimado.
+

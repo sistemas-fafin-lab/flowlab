@@ -344,7 +344,10 @@ export interface Quotation {
   selectedTotalAmount?: number;
   
   // Financial
-  estimatedTotalAmount: number;
+  // Soma de quantidade × preço estimado dos itens (quotations.estimated_total);
+  // vazio quando nenhum item tem preço estimado.
+  estimatedTotalAmount?: number;
+  // Total da proposta vencedora; vazio até haver vencedora.
   finalTotalAmount?: number;
   
   // Approval

@@ -14,6 +14,14 @@ describe('getQuotationAmount', () => {
     expect(getQuotationAmount({ finalTotalAmount: 0, estimatedTotalAmount: 500 })).toBe(0);
   });
 
+  it('vale R$ 0,00 sem vencedora e sem estimativa', () => {
+    expect(getQuotationAmount({ finalTotalAmount: undefined, estimatedTotalAmount: undefined })).toBe(0);
+  });
+
+  it('usa o total da vencedora quando não há estimativa', () => {
+    expect(getQuotationAmount({ finalTotalAmount: 30, estimatedTotalAmount: undefined })).toBe(30);
+  });
+
   it('retorna o estimado quando ele também é zero', () => {
     expect(getQuotationAmount({ finalTotalAmount: undefined, estimatedTotalAmount: 0 })).toBe(0);
   });

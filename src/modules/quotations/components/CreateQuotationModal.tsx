@@ -21,6 +21,7 @@ import { useMaintenanceRequest } from '../../../hooks/useMaintenanceRequest';
 import SupplierFormModal from '../../../components/SupplierFormModal';
 import { mergeSuppliers } from '../utils/mergeSuppliers';
 import RequestImportDetailsModal, { buildMaintenanceImportDetails, buildRequestImportDetails } from './RequestImportDetailsModal';
+import { estimatedTotalFromItems } from '../utils/estimatedTotal';
 
 interface CreateQuotationModalProps {
   isOpen: boolean;
@@ -392,10 +393,7 @@ export const CreateQuotationModal: React.FC<CreateQuotationModalProps> = ({
     }
   };
 
-  const estimatedTotal = items.reduce(
-    (sum, item) => sum + (item.estimatedUnitPrice || 0) * item.quantity,
-    0
-  );
+  const estimatedTotal = estimatedTotalFromItems(items) ?? 0;
 
   if (!isOpen) return null;
 

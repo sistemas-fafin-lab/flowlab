@@ -441,10 +441,10 @@ export const QuotationDrawer: React.FC<QuotationDrawerProps> = ({
                       <span className="text-xs font-semibold uppercase tracking-wider">Valor Estimado</span>
                     </div>
                     <p className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                      {formatCurrency(quotation.estimatedTotalAmount)}
+                      {quotation.estimatedTotalAmount != null ? formatCurrency(quotation.estimatedTotalAmount) : '—'}
                     </p>
                   </div>
-                  {quotation.finalTotalAmount ? (
+                  {quotation.finalTotalAmount != null ? (
                     <div className="bg-emerald-50/80 dark:bg-emerald-900/20 border border-emerald-200/70 dark:border-emerald-800/50 rounded-2xl p-4 shadow-sm">
                       <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 mb-1.5">
                         <DollarSign className="w-4 h-4" />
