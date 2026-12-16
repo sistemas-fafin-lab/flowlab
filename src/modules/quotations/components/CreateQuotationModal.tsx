@@ -299,7 +299,7 @@ export const CreateQuotationModal: React.FC<CreateQuotationModalProps> = ({
       return (
         r.id.toLowerCase().includes(term) ||
         r.reason.toLowerCase().includes(term) ||
-        r.items.some(i => i.productName.toLowerCase().includes(term))
+        r.items.some(i => (i.productName ?? '').toLowerCase().includes(term))
       );
     }
     return true;

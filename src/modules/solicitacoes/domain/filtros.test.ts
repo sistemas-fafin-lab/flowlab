@@ -47,9 +47,15 @@ describe('filtrarSemStatus', () => {
     expect(ids(filtrarSemStatus(lista, filtros({ pesquisa: 'bruno' }), compras))).toEqual(['REQ2']);
   });
 
-  it('um item sem nome ainda quebra a pesquisa (issue 30)', () => {
-    const semNome = solicitacao({ items: [{ id: 'i1', productId: null, productName: null as unknown as string, quantity: 1, category: 'x' }] });
-    expect(() => filtrarSemStatus([semNome], filtros({ pesquisa: 'luva' }), compras)).toThrow();
+  it('um item sem nome não quebra a pesquisa: é ignorado e os outros campos e itens valem (issue 30)', () => {
+    const semNome = { id: 'i1', productId: null, productName: null as unknown as string, quantity: 1, category: 'x' };
+    const luva = { id: 'i2', productId: 'p1', productName: 'Luva nitrílica', quantity: 2, category: 'general' };
+    const lista = [
+      solicitacao({ id: 'REQ1', items: [semNome] }),
+      solicitacao({ id: 'REQ2', items: [semNome, luva] }),
+    ];
+    expect(ids(filtrarSemStatus(lista, filtros({ pesquisa: 'luva' }), compras))).toEqual(['REQ2']);
+    expect(ids(filtrarSemStatus(lista, filtros({ pesquisa: 'req1' }), compras))).toEqual(['REQ1']);
   });
 
   it('o período de datas inclui os dois extremos e ignora a hora', () => {

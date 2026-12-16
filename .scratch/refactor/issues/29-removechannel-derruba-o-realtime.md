@@ -41,3 +41,17 @@ O código antigo do chat tinha o mesmo problema: fechar o chat cortava os 25 can
 contador da lista e o das notificações.
 
 ## Comments
+
+**16/Dez/2026 — pesquisa.** O código desta branch já não chama `removeChannel` nem
+`removeAllChannels` em lugar nenhum (`src` e `api`). Todo canal é aberto por `assinar()` em
+`src/lib/realtimeNoCache.ts` (usado pelas notificações e pelo chat da Solicitação), com nome
+único e saída por `canal.unsubscribe()`; o painel de projetos de TI
+(`useITProjectDashboard.ts`) faz o mesmo. As 3 chamadas citadas saíram nas issues 09 e 16.
+- `unsubscribe` tira da lista pelo `topic`; como os nomes têm sufixo aleatório, não tira canal de
+  outra tela.
+- A causa na biblioteca foi corrigida nas versões novas: no `@supabase/realtime-js` 2.120.1
+  (o `supabase-js` mais recente também é 2.120.1), `removeChannel` só faz `unsubscribe` +
+  `teardown` do próprio canal. O projeto está no `supabase-js` 2.50.0 / `realtime-js` 2.11.10.
+  Atualizar não é preciso para esta issue; é um salto grande de versão, para outra issue.
+- **Falta:** o teste no navegador (notificações abertas, entrar e sair do painel de projetos de
+  TI e de um chat, e ver uma notificação nova chegar) e fechar.

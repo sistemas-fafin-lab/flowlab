@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (na branch `refactor/plano-arquitetura`, 16/12/2026; falta ir ao ar)
 
 - [x] O hook de Cotações devolve a mesma interface às telas de Cotações e de Aprovação do gestor.
 - [x] Roteiro: criar cotação, convidar fornecedores, registrar proposta, escolher vencedora, aprovar como gestor e por alçada, converter em compra.
@@ -96,3 +96,10 @@ por um endereço de teste. Depois foram restaurados e conferidos, inclusive na v
   (`useQuotation.ts:260`), mas a coluna não existe em `quotations`. Depois de qualquer
   `refresh()`, o nome do vencedor some. Vem do commit que criou o módulo (`38b8e2ab`). Vale uma
   issue própria: buscar o nome pela proposta `selected_proposal_id` (o `supplier_name` dela).
+
+**16/Dez/2026 — conferência antes de fechar.** Os três critérios estão marcados e conferem com
+o código: `hooks/useQuotationProposals.ts` (commit `c74567a0`), regras em `utils/proposals.ts`
+com teste, e o roteiro completo (as etapas que faltavam foram feitas no roteiro da 23, ver
+"16/Dez/2026 — roteiro completo"). O achado do fornecedor vencedor virou a issue 39 (done).
+Só falta trocar o Status para done. Registros de teste no banco de teste: `COT-202612-CE0S` e
+as propostas listadas acima.

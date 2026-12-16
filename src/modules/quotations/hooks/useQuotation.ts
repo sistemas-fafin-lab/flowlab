@@ -325,7 +325,7 @@ export const useQuotation = () => {
       result = result.filter(q =>
         q.code.toLowerCase().includes(search) ||
         q.title.toLowerCase().includes(search) ||
-        q.items.some(i => i.productName.toLowerCase().includes(search))
+        q.items.some(i => (i.productName ?? '').toLowerCase().includes(search))
       );
     }
     if (filters.minAmount !== undefined) {

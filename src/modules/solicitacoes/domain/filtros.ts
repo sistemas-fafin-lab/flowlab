@@ -26,7 +26,8 @@ export const SEM_FILTROS: FiltrosDaLista = {
 
 /**
  * Pesquisa no id, solicitante, justificativa, departamento, aprovado por, fornecedor e nome
- * dos produtos. Um item sem nome quebra a pesquisa (issue 30); mantido como está.
+ * dos produtos. Item sem nome (formato antigo, `name` em vez de `productName`) é ignorado
+ * em vez de derrubar a tela (issue 30).
  */
 function casaComPesquisa(request: Request, pesquisa: string): boolean {
   const termo = pesquisa.toLowerCase();
@@ -37,7 +38,7 @@ function casaComPesquisa(request: Request, pesquisa: string): boolean {
     (!!request.department && request.department.toLowerCase().includes(termo)) ||
     (!!request.approvedBy && request.approvedBy.toLowerCase().includes(termo)) ||
     (!!request.supplierName && request.supplierName.toLowerCase().includes(termo)) ||
-    request.items.some(item => item.productName.toLowerCase().includes(termo))
+    request.items.some(item => (item.productName ?? '').toLowerCase().includes(termo))
   );
 }
 
