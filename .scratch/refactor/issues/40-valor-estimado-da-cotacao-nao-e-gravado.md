@@ -52,3 +52,43 @@ estimado original se perdeu, mas dá para recalcular pelos itens (`quotation_ite
 
 Registros do banco de teste que mostram o problema: `COT-202612-POPS` (convertida) e
 `COT-202612-H2UH` (cancelada).
+
+## Comments
+
+**16/Dez/2026 — pesquisa (código e produção, só leitura).**
+
+Código:
+- Dois caminhos criam cotação: `createQuotation` (`useQuotation.ts:638`, grava o estimado em
+  `final_total_amount`) e "Iniciar Cotação" da SC (`useInventory.ts:806`, não grava nenhum dos
+  dois e o item vai sem `estimated_unit_price`). `addItem`/`removeItem` (`useQuotation.ts:796`
+  e `:853`) só mudam o estado local. Não há edição de preço estimado de item.
+- Leem o valor: `useQuotation.ts:196` (`estimated_total || final_total_amount || 0`),
+  `getQuotationAmountFromRow`/`getQuotationAmount` (`final ?? estimated`), as RPCs
+  `quotation_record_decision` e `quotation_record_manager_decision`, a contagem da Home, o
+  resumo diário, o PDF, o drawer, a lista e o modal do pedido.
+- Nenhum gatilho de `quotations` mexe nos totais (`quotation_guard_info_edit` só registra
+  título, descrição etc.).
+
+Produção:
+- 43 cotações: 41 `converted_to_purchase` e 2 `awaiting_manager_approval`. **Todas com
+  `estimated_total` nulo**; todas têm `final_total_amount` (o total da vencedora). Nenhuma em
+  rascunho ou análise, então hoje o R$ 0,00 não aparece; mas a tela mostra o total da vencedora
+  como "Valor Estimado".
+- 25 têm preço estimado nos itens (dá para recalcular `estimated_total` pela soma de
+  `quantity × estimated_unit_price`); as outras 18 não têm estimativa e ficam nulas.
+
+Proposta:
+1. Um gatilho em `quotation_items` (INSERT/UPDATE/DELETE) recalcula
+   `quotations.estimated_total`. Cobre os dois caminhos de criação e as mudanças de item sem
+   depender da tela, e a regra fica num lugar só (a issue pedia função pura; no banco o
+   cálculo é uma soma, testável no ensaio).
+2. `createQuotation` deixa de gravar `final_total_amount`; ele fica só para a vencedora.
+3. Acerto: recalcular `estimated_total` das 25 pelos itens, na mesma migration.
+4. No front, `estimatedTotalAmount` passa a ler só `estimated_total` (sem cair no final).
+
+**Achado de segurança (fora desta issue, vale issue própria):** em produção,
+`quotation_items` tem a política `RLS SET` (`FOR ALL ... USING true`), que anula as políticas
+`quotation_items_insert/update/delete` (`canManageRoles`): qualquer logado altera ou apaga
+itens de qualquer cotação pela API. E `quotations_update` é `USING (true)`: qualquer logado
+altera qualquer cotação (os gatilhos protegem status e campos de informação, mas não os
+totais nem `selected_proposal_id`).
