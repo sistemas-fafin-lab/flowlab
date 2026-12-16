@@ -36,6 +36,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdminClient } from '../supabase.js';
 import { describeError } from '../errors.js';
+import { caminhoDoStorageValido } from '../caminhoStorage.js';
 import { autorizarGeradorOrcamento, autorizarTabelaColaborador, tokenDoHeader } from '../atendimento/autorizacao.js';
 import { buildOrcamentoParticular } from '../orcamentoParticular.js';
 import type { PrecoColaborador } from '../../../src/modules/gerador-orcamento/domain/tabelaColaborador.js';
@@ -65,9 +66,11 @@ function extrairPaths(body: unknown, userId: string): string[] | null {
   if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_ARQUIVOS) return null;
   const limpos: string[] = [];
   for (const p of paths) {
-    if (typeof p !== 'string' || !p.trim() || p.includes('..')) return null;
-    if (!p.trim().startsWith(`${userId}/`)) return null;
-    limpos.push(p.trim());
+    // `<user id>/<pasta>/<arquivo>`, como o navegador sobe (subirArquivosDoPedido). Lista
+    // do que pode, não só "sem ..": %2e%2e escapava da pasta e do bucket (S-11).
+    const caminho = typeof p === 'string' ? p.trim() : p;
+    if (!caminhoDoStorageValido(caminho, 3, userId)) return null;
+    limpos.push(caminho);
   }
   return limpos;
 }

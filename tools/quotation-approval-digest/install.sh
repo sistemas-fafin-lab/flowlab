@@ -3,7 +3,7 @@
 # Diferente do alerta de hardware (script standalone copiado para /opt), este
 # script depende do código-fonte do domínio de cotações — roda a partir de um
 # checkout do próprio repositório FlowLAB (REPO_DIR), não é copiado.
-# Uso: sudo REPO_DIR=/opt/flowlab FLOWLAB_API_URL=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... ./install.sh
+# Uso: sudo REPO_DIR=/opt/flowlab FLOWLAB_API_URL=... NOTIFICATIONS_EMAIL_API_KEY=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... ./install.sh
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then
@@ -13,6 +13,7 @@ fi
 
 : "${REPO_DIR:?defina REPO_DIR (checkout do repo flowlab com node_modules instalado)}"
 : "${FLOWLAB_API_URL:?defina FLOWLAB_API_URL}"
+: "${NOTIFICATIONS_EMAIL_API_KEY:?defina NOTIFICATIONS_EMAIL_API_KEY}"
 : "${SUPABASE_URL:?defina SUPABASE_URL}"
 : "${SUPABASE_SERVICE_ROLE_KEY:?defina SUPABASE_SERVICE_ROLE_KEY}"
 
@@ -42,6 +43,7 @@ Type=oneshot
 WorkingDirectory=$REPO_DIR
 Environment=PATH=/usr/bin:/usr/local/bin:$(dirname "$NODE_BIN")
 Environment=FLOWLAB_API_URL=$FLOWLAB_API_URL
+Environment=NOTIFICATIONS_EMAIL_API_KEY=$NOTIFICATIONS_EMAIL_API_KEY
 Environment=SUPABASE_URL=$SUPABASE_URL
 Environment=SUPABASE_SERVICE_ROLE_KEY=$SUPABASE_SERVICE_ROLE_KEY
 $VITE_APP_URL_LINE

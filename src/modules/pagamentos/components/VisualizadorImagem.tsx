@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Eye, FileText, Image, X } from 'lucide-react';
-import { useTravarRolagem } from '../hooks/useTravarRolagem';
+import { useTravarRolagem } from '../../../hooks/useTravarRolagem';
 
 export interface ImagemAberta {
   url: string;

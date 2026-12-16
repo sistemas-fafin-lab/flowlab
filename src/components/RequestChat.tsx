@@ -28,31 +28,15 @@ const RequestChat: React.FC<RequestChatProps> = ({ requestId, currentUser, onClo
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Marcar todas as mensagens como lidas ao abrir o chat
+  // Marcar todas as mensagens como lidas ao abrir o chat. A função do banco
+  // acrescenta o usuário da sessão a read_by das mensagens dos outros numa
+  // operação só, sem uma leitura apagar a outra (migration 20261209150000).
   const markAllAsRead = useCallback(async () => {
-    try {
-      // Atualiza mensagens não lidas pelo usuário atual
-      const { data: unreadMessages } = await supabase
-        .from('request_messages')
-        .select('id, read_by')
-        .eq('request_id', requestId)
-        .neq('author_id', currentUser.id);
-
-      if (unreadMessages) {
-        for (const msg of unreadMessages) {
-          const readBy = msg.read_by || [];
-          if (!readBy.includes(currentUser.id)) {
-            await supabase
-              .from('request_messages')
-              .update({ read_by: [...readBy, currentUser.id] })
-              .eq('id', msg.id);
-          }
-        }
-      }
-    } catch (error) {
-      console.error('Erro ao marcar mensagens como lidas:', error);
-    }
-  }, [requestId, currentUser.id]);
+    const { error } = await supabase.rpc('marcar_mensagens_solicitacao_lidas', {
+      p_request_id: requestId,
+    });
+    if (error) console.error('Erro ao marcar mensagens como lidas:', error);
+  }, [requestId]);
 
   // Carrega mensagens ao abrir
   useEffect(() => {

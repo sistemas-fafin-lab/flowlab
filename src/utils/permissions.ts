@@ -103,6 +103,9 @@ export const ALL_PERMISSION_KEYS: { key: string; label: string; group: string; d
   // canViewQualidade, para o Estoque gerar os relatórios sem ver o resto da Qualidade.
   { key: 'canViewEpiReport', label: 'Ver relatórios de EPI', group: 'Qualidade', description: 'Abrir a aba EPIs da Qualidade e gerar o Relatório mensal de EPI de cada área.' },
   { key: 'canCloseEpiReport', label: 'Fechar relatórios de EPI', group: 'Qualidade', description: 'Fechar, reabrir (com motivo) e anexar o PDF assinado do Relatório mensal de EPI de cada área.' },
+  // Assinar a etapa final dos registros de ocorrência pela Diretoria administrativa
+  // (.scratch/qualidade-ocorrencias-tratativa/spec.md). Só o Administrador recebe por migração.
+  { key: 'canAssinarOcorrenciasDiretoria', label: 'Assinar ocorrências pela Diretoria', group: 'Qualidade', description: 'Ver os registros de ocorrência na etapa final e assinar pela Diretoria administrativa.' },
   // ── Board (Kanban multi-departamento) ──────────────────────────────────────
   // Visualizar o próprio board não é uma permission: é implícito a qualquer
   // cargo com custom_roles.board_id preenchido (ver domain/resolveBoardAccess).
@@ -157,6 +160,14 @@ export const ALL_PERMISSION_KEYS: { key: string; label: string; group: string; d
     description: 'Trocar a senha de um usuário do Laudo Web de uma clínica no apLIS.',
     group: 'Atendimento',
   },
+  // ── Situação de Guias ───────────────────────────────────────────────────────
+  // openspec/changes/situacao-de-guias: o Faturamento confere as guias físicas que a Admissão
+  // envia (e o Flow abre/conclui as tarefas no apLIS); Admissão e Atendimento só consultam.
+  { key: 'canConferirGuias', label: 'Conferir guias (Recebimento de guias)', group: 'Situação de Guias', description: 'Bipar e marcar guias como Recebido, Não recebido ou Devolvido; abre e conclui as tarefas no apLIS.' },
+  { key: 'canViewSituacaoGuias', label: 'Consultar Situação das guias', group: 'Situação de Guias', description: 'Ver o que foi enviado e o que o Faturamento conferiu, sem alterar nada.' },
+  { key: 'canGerenciarGuias', label: 'Configurar Situação de Guias', group: 'Situação de Guias', description: 'Fontes pagadoras que entram na fila, motivos sugeridos e reimportação de um período.' },
+  { key: 'canEnviarGuias', label: 'Enviar guias ao Faturamento (bipar o envio)', group: 'Situação de Guias', description: 'Na Situação das guias, bipar as requisições do Atendimento e enviá-las ao Faturamento.' },
+  { key: 'canSupervisionarGuias', label: 'Supervisor do Faturamento: desmarcar guia recebida', group: 'Situação de Guias', description: 'Desfazer um Recebido no Recebimento de guias (os demais só marcam).' },
   // ── Controle de Custos ──────────────────────────────────────────────────────
   // Fora das chaves do Faturamento de propósito: custo e margem são sensíveis e poucos
   // veem (20261026150000). Gerenciar implica ver, na tela e na RLS das tabelas custo_*.

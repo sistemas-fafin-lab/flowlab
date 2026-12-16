@@ -128,8 +128,8 @@ interface Props {
     busca: string;
     /** Issue 16: some da lista os títulos de operadoras marcadas como clínica parceira. */
     ocultarParceiras: boolean;
-    /** Issue 38: atalho "Somente pendentes" — preset de Status (só aberta — ver
-     *  STATUS_TITULOS_PENDENTES), só surte efeito quando `status` manual está vazio (ver conflito abaixo). */
+    /** Issue 38: atalho "Somente pendentes" — títulos não cancelados com saldo maior
+     *  que zero; só surte efeito quando `status` manual está vazio (ver conflito abaixo). */
     somentePendentes: boolean;
     /** Recorte por glosa lançada no título — ver FiltroGlosaTitulo. */
     glosa: FiltroGlosaTitulo;
@@ -490,7 +490,7 @@ const TitulosList: React.FC<Props> = ({
           <div className="flex flex-col gap-1.5">
             <label
               className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"
-              title="Só títulos com status Aberta. Os parcialmente recebidos ficam de fora: o que faltou é glosa, tratada na tela de Glosas."
+              title="Só títulos com saldo a receber, inclusive os parcialmente recebidos. Os cancelados ficam de fora."
             >
               <input
                 type="checkbox"
@@ -692,7 +692,7 @@ const TitulosList: React.FC<Props> = ({
             : filtros.somentePendentes && ' com o atalho "Somente pendentes" ativado'}
           {filtros.divergenteAplis && ' divergente do apLIS'}
           {filtros.statusLote !== '' && ` com status "${STLOT_LABELS[filtros.statusLote]}"`}.
-          {' '}Amplie o período de emissão acima — trocar o Status não muda
+          {' '}Amplie o período acima — trocar o Status não muda
           a lista se o período já não cobrir nenhum título.
           {podeEditar && ' Use "Novo título" para agrupar lotes do apLIS numa cobrança.'}
         </div>

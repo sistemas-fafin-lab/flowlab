@@ -58,6 +58,29 @@ _Avoid_: Pendências de faturamento (requisições não faturadas, NF), atraso d
 A rodada de recurso de uma requisição: 1º, 2º ou 3º. Vem do apLIS (evento 7 → 1º, 16 → 2º; não existe evento de 3º recurso), guarda a maior já vista e pode ser marcada à mão pelo lápis, que prevalece.
 _Avoid_: lote de recurso (uma requisição em 2º recurso costuma ficar no mesmo lote ou sem lote), tentativa
 
+**Guia**:
+A requisição admitida no apLIS cuja fonte pagadora não é uma Fonte excluída, e cujo papel físico a Admissão/Atendimento entrega ao Faturamento. No Flow é uma linha por requisição (`public.guias`), com status Aguardando, Recebido, Não recebido ou Devolvido, pelas regras de `openspec/changes/situacao-de-guias`.
+_Avoid_: guia TISS (o formulário do convênio), autorização, requisição (toda guia é uma requisição, mas nem toda requisição é guia)
+
+**Conferência de guia**:
+O ato do Faturamento de registrar o status de uma Guia na tela Recebimento de guias, bipando o nº da requisição (vira Recebido) ou marcando Não recebido/Devolvido com motivo. Substitui as tarefas 34, 37/44 abertas à mão no apLIS. Um Recebido só é desmarcado pelo Supervisor do Faturamento (`canSupervisionarGuias`).
+_Avoid_: protocolo, recebimento (é o Contas a Receber), baixa
+
+**Envio de guias**:
+A passagem das Guias de um setor ao Faturamento. Toda requisição admitida no apLIS (convênios e particulares) entra sozinha pela leitura do backup do apLIS (~1 dia de atraso); o bipe no Recebimento inclui na hora a que ainda não chegou. A leitura do sistema de Admissão está desligada (`ADMISSAO_ATIVA`). Pelo envio bipado, quando alguém bipa as requisições na Situação das guias e clica em Enviar (`canEnviarGuias`): cada clique é um envio (`envio_id`), e a data de envio é a do clique.
+_Avoid_: lote (é o lote de faturamento), protocolo
+
+**Setor da guia**:
+Admissão, Atendimento ou Sem setor: o setor de quem enviou. Admissão é só a equipe fixa (`EQUIPE_ADMISSAO`: Jullya Evelyn Alves Branco, Mônica Teodoro de França, Vanessa Ribeiro da Cunha e Joaquina Maria de Sousa, pelo login do apLIS ou pelo nome); todo o resto é Atendimento. Vale para quem admitiu (guia vinda do apLIS) e para quem bipa o envio. O que vem do sistema de Admissão (desligado) é sempre Admissão.
+
+**Fonte excluída**:
+Fonte pagadora do apLIS cujas requisições não entram na fila de Guias (`guia_fontes_excluidas`: ABAC, NEXUS, MATER CLINICA, ECOMED, ANGELO BOZA - ECCARD, DR GUSTAVO DIAS ECCARD e Cortesia). Toda outra fonte entra, inclusive as cadastradas depois; requisição sem fonte fica de fora. A bipagem também recusa uma requisição de fonte excluída.
+_Avoid_: fonte elegível, lista de convênios (a regra é por exclusão e pela fonte pagadora, não pelo convênio nem pelo local de origem)
+
+**Devolução de guia**:
+A Conferência que marca a Guia como Devolvido, com motivo, e abre sozinha a tarefa 43 no apLIS para quem admitiu a requisição (ou, por escolha, para o setor Admissão, o Atendimento ou outra pessoa; sem registro de quem admitiu, para a Admissão); a tarefa é concluída sozinha quando a guia volta e é bipada como Recebido. Não recebido segue o mesmo caminho com a tarefa 32.
+_Avoid_: glosa, recusa, guia rejeitada
+
 ### Estoque e Qualidade
 
 **EPI**:

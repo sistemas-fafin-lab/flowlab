@@ -10,7 +10,8 @@
  * apLIS (../faturamento/s3Aplis.ts).
  *
  * Autorização: `Authorization: Bearer <access_token>` da sessão do operador
- * (exige canViewBilling ou a chave da tela) — igual às demais rotas de faturamento, então o browser não
+ * (exige canViewBilling ou a chave da tela), e só para imagem de requisição que está na foto de
+ * Glosas e Recursos (glosa_recurso_requisicoes) — igual às demais rotas de faturamento, então o browser não
  * pode usar isto direto num <img src>; o cliente busca via fetch() com o header e
  * monta um object URL.
  *
@@ -23,6 +24,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
 import { buscarImagemRequisicaoLegado } from '../faturamento/bdLab.js';
+import { ERRO_LEITURA_FOTO, requisicaoNaFotoDeGlosas } from '../faturamento/fotoGlosas.js';
 import { lerArquivoAplisS3, s3AplisConfigurado } from '../faturamento/s3Aplis.js';
 
 // Extensões vistas na tabela (levantamento: PNG/JPG/PDF cobrem >99,9% das linhas).
@@ -52,7 +54,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   try {
-    const erroAuth = await autorizarFaturamento(tokenDoHeader(req.headers.authorization), ['glosas']);
+    const token = tokenDoHeader(req.headers.authorization);
+    const erroAuth = await autorizarFaturamento(token, ['glosas']);
     if (erroAuth) {
       res.status(erroAuth.status).json(erroAuth.payload);
       return;
@@ -73,6 +76,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
     const arquivo = resultado.arquivo;
     if (!arquivo) {
+      res.status(404).json({ success: false, error: 'Imagem não encontrada.' });
+      return;
+    }
+
+    // Só imagem de requisição que a tela mostra (S-12): o id da imagem é sequencial e
+    // abria o legado inteiro. Mesma resposta de "não existe", para não confirmar o id.
+    const naFoto = await requisicaoNaFotoDeGlosas(token as string, arquivo.idRequisicao);
+    if (naFoto === 'erro') {
+      res.status(502).json({ success: false, error: ERRO_LEITURA_FOTO });
+      return;
+    }
+    if (naFoto === 'fora_da_foto') {
       res.status(404).json({ success: false, error: 'Imagem não encontrada.' });
       return;
     }

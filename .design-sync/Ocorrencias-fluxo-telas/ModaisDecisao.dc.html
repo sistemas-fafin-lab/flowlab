@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Modais de decisão das ocorrências</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.md *{box-sizing:border-box}
+.md-m{flex:1 1 380px;min-width:0;max-width:460px;background:#fff;border-radius:var(--r-xl);box-shadow:var(--shadow-2xl);overflow:hidden;display:flex;flex-direction:column}
+.md-h{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:18px 24px;border-bottom:1px solid var(--gray-100)}
+.md-h h2{margin:0;font-size:18px;font-weight:600;color:var(--gray-800)}
+.md-b{flex:1;padding:20px 24px;display:flex;flex-direction:column;gap:var(--s-4)}
+.md-f{display:flex;justify-content:flex-end;gap:var(--s-3);padding:16px 24px;background:var(--gray-50)}
+.md-lbl{display:block;font-size:14px;font-weight:500;color:var(--slate-700);margin-bottom:6px}
+.md-fld{width:100%;font-family:var(--font-sans);font-size:var(--text-sm);line-height:1.5;padding:12px 16px;border-radius:var(--r-lg);border:1px solid var(--slate-300);background:#fff;color:var(--gray-900);display:block;resize:vertical}
+.md-note{display:flex;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-radius:var(--r-lg);font-size:13px;line-height:1.5}
+.md-opt{display:flex;align-items:center;gap:10px;min-height:40px;font-size:var(--text-sm);color:var(--gray-700);cursor:pointer}
+.md-opt input{width:16px;height:16px;margin:0;accent-color:var(--blue-600)}
+</style>
+</helmet>
+<div class="md" style="min-height: 100vh; padding: var(--s-12); display: flex; flex-direction: column; gap: var(--s-8); background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,.55)), var(--slate-50); font-family: var(--font-sans); color: var(--fg-1)">
+  <div>
+    <h1 style="margin: 0; color: #ffffff">Modais de decisão</h1>
+    <p class="body" style="margin: 4px 0 0; color: var(--gray-200)">Ações fora da linha principal. Todas pedem justificativa e ficam na linha do tempo do registro.</p>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-6)">
+    <section class="md-m" aria-labelledby="md-1">
+      <div class="md-h"><h2 id="md-1">Devolver à Qualidade</h2><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="icon" icon="x" aria-label="Fechar"></x-import></div>
+      <div class="md-b">
+        <div><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Supervisor · etapa 2</x-import></div>
+        <fieldset style="margin: 0; padding: 0; border: 0">
+          <legend class="md-lbl" style="padding: 0">Motivo</legend>
+          <label class="md-opt"><input type="radio" name="md-mot">O setor não é o meu</label>
+          <label class="md-opt"><input type="radio" name="md-mot" checked>Falta informação para tratar</label>
+        </fieldset>
+        <div><label class="md-lbl" for="md-j1">Justificativa</label><textarea class="md-fld" id="md-j1" rows="3">Não consta qual guia foi reemitida nem a data do atendimento.</textarea></div>
+        <div class="md-note" style="background: var(--info-50); color: var(--info-800)"><span style="display: flex; margin-top: 2px"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="clock" size="{{ s16 }}"></x-import></span><span>O registro volta a rascunho e o prazo recomeça quando a Qualidade reenviar.</span></div>
+      </div>
+      <div class="md-f">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary">Cancelar</x-import>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary">Devolver à Qualidade</x-import>
+      </div>
+    </section>
+
+    <section class="md-m" aria-labelledby="md-2">
+      <div class="md-h"><h2 id="md-2">Registrar recusa do colaborador</h2><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="icon" icon="x" aria-label="Fechar"></x-import></div>
+      <div class="md-b">
+        <div><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Supervisor · etapa 3</x-import></div>
+        <div style="display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-lg); background: var(--gray-50); font-size: var(--text-sm); color: var(--gray-900)">
+          <span aria-hidden="true" style="width: 32px; height: 32px; border-radius: var(--r-full); background: var(--indigo-100); color: var(--indigo-700); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">FA</span>
+          <span>Fernanda Alves <span style="color: var(--gray-500)">· com o registro desde 10/12</span></span>
+        </div>
+        <div><label class="md-lbl" for="md-j2">O que aconteceu</label><textarea class="md-fld" id="md-j2" rows="3">Leu o registro e preferiu conversar com o RH antes de assinar.</textarea></div>
+        <div class="md-note" style="background: var(--info-50); color: var(--info-800)"><span style="display: flex; margin-top: 2px"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="users" size="{{ s16 }}"></x-import></span><span>O registro segue para a resolução. Ninguém assina em nome do colaborador, e a recusa aparece no PDF.</span></div>
+      </div>
+      <div class="md-f">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary">Cancelar</x-import>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary">Registrar recusa</x-import>
+      </div>
+    </section>
+
+    <section class="md-m" aria-labelledby="md-3">
+      <div class="md-h"><h2 id="md-3">Devolver ao supervisor</h2><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="icon" icon="x" aria-label="Fechar"></x-import></div>
+      <div class="md-b">
+        <div><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Qualidade · etapa 5</x-import></div>
+        <div><label class="md-lbl" for="md-j3">O que falta na resolução</label><textarea class="md-fld" id="md-j3" rows="3">A resolução não diz como a equipe vai conferir pacientes com dois cadastros.</textarea></div>
+        <div class="md-note" style="background: var(--warning-50); color: var(--warning-800)"><span style="display: flex; margin-top: 2px"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="alert-triangle" size="{{ s16 }}"></x-import></span><span>A assinatura de Ana Paula Mendes será invalidada. A ciência de Carlos Lima continua valendo.</span></div>
+      </div>
+      <div class="md-f">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary">Cancelar</x-import>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary">Devolver ao supervisor</x-import>
+      </div>
+    </section>
+
+    <section class="md-m" aria-labelledby="md-4">
+      <div class="md-h"><h2 id="md-4">Prorrogar prazo do supervisor</h2><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="icon" icon="x" aria-label="Fechar"></x-import></div>
+      <div class="md-b">
+        <div><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Qualidade · etapa 2</x-import></div>
+        <div style="display: flex; align-items: center; gap: var(--s-2); font-size: var(--text-sm); color: var(--gray-700)">Prazo atual: 10/12/2026 às 09:30 <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="danger">Venceu há 1 dia</x-import></div>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Input" label="Novo prazo" default-value="15/12/2026"></x-import>
+        <div><label class="md-lbl" for="md-j4">Justificativa</label><textarea class="md-fld" id="md-j4" rows="2">Supervisora em férias até 14/12.</textarea></div>
+      </div>
+      <div class="md-f">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary">Cancelar</x-import>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary">Prorrogar</x-import>
+      </div>
+    </section>
+
+    <section class="md-m" aria-labelledby="md-5">
+      <div class="md-h"><h2 id="md-5">Cancelar registro</h2><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="icon" icon="x" aria-label="Fechar"></x-import></div>
+      <div class="md-b">
+        <div><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Qualidade · antes da conclusão</x-import></div>
+        <p class="body" style="margin: 0">Tem certeza que deseja cancelar a OC-2026-0151? O registro não é excluído: fica na lista como Cancelado, com a justificativa.</p>
+        <div><label class="md-lbl" for="md-j5">Justificativa</label><textarea class="md-fld" id="md-j5" rows="2">Registro duplicado da OC-2026-0150.</textarea></div>
+      </div>
+      <div class="md-f">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary">Voltar</x-import>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="danger" icon="trash">Cancelar registro</x-import>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1220}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { s16: 16 };
+  }
+}
+</script>
+</body>
+</html>

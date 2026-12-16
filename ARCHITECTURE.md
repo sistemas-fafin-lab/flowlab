@@ -18,7 +18,7 @@ O modelo de dados é **single-tenant**: as 81 tabelas do schema não têm `tenan
 |----------------------|--------------------------|----------|------------|
 | Linguagem            | TypeScript               | ~5.6     | `strict: false` |
 | Framework UI         | React                    | 18.3     | |
-| Build tool           | Vite                     | 5.4      | dev server + middlewares custom para simular rotas de API |
+| Build tool           | Vite                     | 5.4      | dev server; `vite.devApi.ts` serve `/api/*` com os mesmos arquivos da Vercel |
 | Estilização          | TailwindCSS              | 3.4      | Design system próprio (`docs/DESIGN_SYSTEM_FLOWLAB.md`) |
 | Roteamento           | React Router             | 6.28     | SPA, `future` flags v7 habilitadas |
 | Data fetching/estado | @tanstack/react-query    | 5.101    | + cache context próprio (`useDataCache`) |
@@ -27,14 +27,13 @@ O modelo de dados é **single-tenant**: as 81 tabelas do schema não têm `tenan
 | Fluxos/mapas         | @xyflow/react, @dnd-kit  | 12.x / 6.x | Mind map de projetos de TI, kanban |
 | Backend (BaaS)       | Supabase                 | JS SDK ^2.39 | Postgres + Auth + Storage + Realtime + RLS |
 | API                  | Vercel Functions         | @vercel/node ^5.1 | Handlers `Request`/`Response`-like em `api/` |
-| Server standalone    | Node `http` puro         | Node 22  | `api/server.ts`, usado no deploy Docker |
 | IA                   | @google/genai (Gemini)   | ^1.16    | OCR/estruturação de documentos do laboratório de apoio |
 | PDF                  | jspdf, jspdf-autotable    | 3.x      | Geração de laudos/relatórios |
 | Planilhas            | xlsx                     | 0.18     | Import/export |
 | E-mail               | nodemailer                | 8.x      | SMTP |
 | Testes               | vitest                    | 3.2      | |
 | Worker externo       | Node + express + node-cron | —      | `workers/billing-sync/` — processo separado, fora do app Vercel |
-| Deploy               | Vercel (padrão) / Docker+ngrok (VPS) | — | `vercel.json`, `Dockerfile`, `docker-compose.yml` |
+| Deploy               | Vercel                   | —        | `vercel.json` (o deploy Docker/VPS foi removido em 12/2026) |
 
 ## Estrutura de Diretórios
 
@@ -61,8 +60,7 @@ flowlab/
 │   ├── types/                   # Tipos globais da aplicação
 │   └── utils/                   # permissions.ts (RBAC), formatação, cpf, etc.
 │
-├── api/                         # API — handlers compartilhados entre Vercel e o server standalone
-│   ├── server.ts                # Servidor HTTP puro p/ Docker: serve dist/ + roteia para os mesmos handlers
+├── api/                         # API — Vercel Functions (o npm run dev serve as mesmas, via vite.devApi.ts)
 │   ├── _lib/
 │   │   ├── handlers/            # Um handler por operação (dispatcher pattern)
 │   │   ├── apoio/               # Integração com laboratório de apoio "Alvaro" (AOL) + pipeline de IA (Gemini)
@@ -84,9 +82,8 @@ flowlab/
 │
 ├── docs/                         # Documentação (arquitetura anterior, design system, planos por módulo, ADRs informais)
 ├── .claude/, .scratch/            # Ferramentas de agente (skills, issue tracker local)
-├── vercel.json                   # Rewrites SPA + cron (umami inatividade)
-├── docker-compose.yml            # api + túnel ngrok, para deploy manual em VPS
-└── Dockerfile                    # Build multi-stage: frontend (dist/) + API compilada
+├── vercel.json                   # Rewrites SPA, limites das funções e crons
+└── docker-compose.yaml           # WAHA (WhatsApp) na VPS — não é o FlowLAB
 ```
 
 ## Arquitetura do Sistema
@@ -97,9 +94,8 @@ flowchart TB
         SPA["React SPA (Vite)<br/>src/App.tsx"]
     end
 
-    subgraph Deploy["Camada de API (mesmo código, dois runtimes)"]
+    subgraph Deploy["Camada de API"]
         Vercel["Vercel Functions<br/>api/*/[action].ts"]
-        DockerAPI["Server Node standalone<br/>api/server.ts (Docker/VPS)"]
     end
 
     subgraph Supabase["Supabase (BaaS)"]
@@ -222,7 +218,8 @@ Fluxo assíncrono via webhook: o LIS externo (LabHub) envia agendamentos/cancela
 
 ## Decisões Arquiteturais
 
-### Dois runtimes para a mesma API
+### Dois runtimes para a mesma API (revogada em 12/2026)
+- **Revogação**: o deploy Docker/VPS (`Dockerfile`, `docker-compose.yml`, `api/server.ts`) foi removido. Verificado na VPS em 09/12/2026: nenhum container, processo, serviço ou cron usava o FlowLAB, e o clone de lá estava parado desde 09/2026. O `api/server.ts` já não conhecia a maior parte das rotas. A Vercel é o único runtime; o `npm run dev` roda os mesmos arquivos de `api/` (`vite.devApi.ts`). O registro abaixo fica como histórico.
 - **Contexto observado**: parte das integrações (LabHub, Alvaro) precisa de um endpoint webhook estável e alcançável por fora; a Vercel é o deploy padrão, mas o projeto também roda em VPS via Docker + túnel ngrok.
 - **Decisão**: os handlers de API são escritos contra uma interface `Request`/`Response`-like (padrão Vercel) e reaproveitados por dois entry points — `api/*/[action].ts` (Vercel) e `api/server.ts` (servidor Node puro, com wrappers `wrapRequest`/`wrapResponse`).
 - **Consequência**: a lógica de negócio não duplica, mas o roteamento duplica (dispatcher por `action` na Vercel vs. `Map` de rotas fixas no server standalone) — toda rota nova precisa ser registrada nos dois lugares quando é usada pelo deploy Docker. Na prática isso já ficou pra trás pelo menos uma vez: as rotas de `api/rh/[action].ts` (holerites) não estão registradas em `api/server.ts` — módulo funciona só no deploy Vercel/dev, não no VPS Docker.
@@ -265,19 +262,14 @@ Fluxo assíncrono via webhook: o LIS externo (LabHub) envia agendamentos/cancela
 ```bash
 npm install
 cp .env.example .env   # preencher credenciais Supabase (mínimo)
-npm run dev             # Vite dev server (frontend + middlewares simulando parte da API)
+npm run dev             # Vite dev server (frontend + toda a API de api/, via vite.devApi.ts)
 npm run dev:api          # alternativa: Vercel dev, para exercitar as rotas serverless completas
 npm run test              # vitest
-```
-
-Deploy Docker/VPS (alternativo, ver `docker-compose.yml`):
-```bash
-docker compose up -d --build
 ```
 
 ## Roadmap Arquitetural
 
 - [ ] Migrar os domínios legados de `src/components/` (inventário, requisições, TI, usuários) para o padrão de módulo em `src/modules/`
-- [ ] Unificar o registro de rotas entre o dispatcher Vercel e o `Map` de rotas do `api/server.ts` para evitar duplicação manual
+- [x] Unificar o registro de rotas: o deploy Docker (`api/server.ts`) saiu e o dev usa os próprios dispatchers da Vercel
 - [ ] Regenerar `src/lib/database.types.ts` (hoje bem menor que o número real de tabelas do schema) a partir do schema atual
 - [ ] Avaliar introdução de uma dimensão de tenant/organização no schema, caso o produto precise atender mais de uma empresa

@@ -208,8 +208,10 @@ export async function processarRequisicao(
     try {
       examesBd = await buscarExamesBd(numeroRequisicao, log);
     } catch (err) {
-      log.error(`Erro ao consultar BD Lab: ${String(err)}`);
-      result.etapas.bd_lab = { ok: false, erro: String(err) };
+      // A mensagem crua do MySQL (tabela, coluna, host do túnel) fica só no log do servidor.
+      console.error('[apoio/pipeline] BD Lab:', err instanceof Error ? err.message : err);
+      log.error('Erro ao consultar BD Lab.');
+      result.etapas.bd_lab = { ok: false, erro: 'Não foi possível consultar o banco do laboratório.' };
     }
   }
 

@@ -264,6 +264,14 @@ describe('POST /api/atendimento/gerador-orcamento-pedido-medico', () => {
     ['path vazio', { paths: ['user-1/a/1.jpg', '  '] }],
     ['path com ..', { paths: ['../outro-bucket/x.pdf'] }],
     ['path que não é texto', { paths: [42] }],
+    // Auditoria 02/12/2026, S-11: o fetch do Node resolve %2e%2e, e o download/remove
+    // rodam com a chave de serviço; sairia da pasta do usuário e do bucket.
+    ['%2e%2e para outro bucket', { paths: ['user-1/%2e%2e/%2e%2e/colaborador-holerites/x/2026-10.pdf'] }],
+    ['%2E%2E maiúsculo', { paths: ['user-1/%2E%2E/%2E%2E/outro/x.pdf'] }],
+    ['barra codificada', { paths: ['user-1/abc%2f..%2f..%2foutro/x.pdf'] }],
+    ['barra invertida', { paths: ['user-1/abc/..\\..\\x.pdf'] }],
+    ['segmento só com ponto', { paths: ['user-1/./x.pdf'] }],
+    ['pasta a mais', { paths: ['user-1/abc/def/x.pdf'] }],
   ])('%s devolve 400 sem chamar a IA nem apagar nada', async (_caso, body) => {
     const { res, apagados } = await executar({ body });
 

@@ -32,6 +32,7 @@ import {
 import { copiarIdentificacaoEpi, type ProdutoComIdentificacaoEpi } from '../modules/qualidade/domain/epiRelatorioMensal';
 import { camposEpiDaLinha, COLUNAS_EPI_PRODUTO } from '../utils/epi';
 import { canSeeRequest, finalizableStatuses, isApproverOf, requestActions, type RequestViewer } from '../utils/requestActions';
+import { textoFormatadoHtml } from '../utils/textoFormatado';
 
 const ITEMS_PER_PAGE = 25;
 
@@ -1086,15 +1087,10 @@ const handleCompleteRequest = async (request: Request) => {
     }, 0);
   };
 
-  const renderFormattedText = (text: string) => {
-    let formatted = text;
-
-    formatted = formatted.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    formatted = formatted.replace(/\*(.+?)\*/g, '<em>$1</em>');
-    formatted = formatted.replace(/\n/g, '<br />');
-
-    return <div dangerouslySetInnerHTML={{ __html: formatted }} />;
-  };
+  // textoFormatadoHtml escapa o texto antes de aplicar a formatação (S-09).
+  const renderFormattedText = (text: string) => (
+    <div dangerouslySetInnerHTML={{ __html: textoFormatadoHtml(text) }} />
+  );
 
   // Loading state
   if (loading) {

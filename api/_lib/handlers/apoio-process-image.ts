@@ -21,6 +21,7 @@ import { autorizarOperador } from '../recepcaoAgendamento.js';
 import { describeError } from '../errors.js';
 import { processarRequisicao } from '../apoio/pipeline.js';
 import { mimePorNome, type ArquivoRequisicao } from '../apoio/gemini.js';
+import { caminhoDoStorageValido } from '../caminhoStorage.js';
 
 const BUCKET = 'ac-apoio-requisicoes';
 const MAX_ARQUIVOS = 4;
@@ -30,8 +31,11 @@ function extrairPaths(body: unknown): string[] | null {
   if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_ARQUIVOS) return null;
   const limpos: string[] = [];
   for (const p of paths) {
-    if (typeof p !== 'string' || !p.trim() || p.includes('..')) return null;
-    limpos.push(p.trim());
+    // `<pasta>/<arquivo>`, como o navegador sobe (uploadArquivosRequisicao). Lista do
+    // que pode, não só "sem ..": %2e%2e escapava do bucket com a chave de serviço (S-11).
+    const caminho = typeof p === 'string' ? p.trim() : p;
+    if (!caminhoDoStorageValido(caminho, 2)) return null;
+    limpos.push(caminho);
   }
   return limpos;
 }

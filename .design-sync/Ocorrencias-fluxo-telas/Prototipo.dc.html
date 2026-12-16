@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Protótipo navegável · Ocorrências</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.pt *{box-sizing:border-box}
+.pt{min-height:100vh;background:var(--bg-page);font-family:var(--font-sans);color:var(--fg-1)}
+.pt-bar{position:fixed;left:272px;bottom:16px;z-index:65;width:380px;display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:var(--r-xl);background:var(--slate-900);box-shadow:var(--shadow-xl);color:#fff}
+@media (max-width:1023px){.pt-bar{left:16px}}
+.pt-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s-2)}
+.pt-eb{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--slate-400)}
+.pt-seg{display:flex;gap:2px;padding:3px;border-radius:var(--r-full);background:rgba(255,255,255,.08)}
+.pt-seg button{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 9px;border:0;border-radius:var(--r-full);background:transparent;font-family:inherit;font-size:12px;font-weight:500;color:var(--slate-300);cursor:pointer;white-space:nowrap}
+.pt-seg button.on{background:#fff;color:var(--gray-900)}
+.pt-seg button:focus-visible,.pt-btn:focus-visible{outline:2px solid var(--blue-400);outline-offset:2px}
+.pt-pend{width:7px;height:7px;flex:none;border-radius:var(--r-full);background:var(--warning-500)}
+.pt-prox{display:flex;align-items:center;gap:var(--s-3);padding:8px 8px 8px 12px;border-radius:var(--r-lg);background:rgba(255,255,255,.06)}
+.pt-prox p{flex:1;min-width:0;margin:0;font-size:13px;line-height:1.4;color:var(--slate-300)}
+.pt-prox b{font-weight:600;color:#fff}
+.pt-btn{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 12px;border:0;border-radius:var(--r-full);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+.pt-go{background:var(--blue-600);color:#fff}
+.pt-go:hover{background:var(--blue-500)}
+.pt-ghost{padding:0 8px;background:transparent;color:var(--slate-400)}
+.pt-ghost:hover{background:rgba(255,255,255,.08);color:#fff}
+.pt-toast{position:fixed;top:16px;right:16px;z-index:70;display:flex;align-items:flex-start;gap:var(--s-3);max-width:400px;padding:12px 16px;border:1px solid var(--gray-200);border-radius:var(--r-lg);background:#fff;box-shadow:var(--shadow-lg);font-size:var(--text-sm);line-height:1.45;color:var(--gray-900)}
+</style>
+</helmet>
+<div class="pt">
+  <sc-if value="{{ vQualidade }}" hint-placeholder-val="{{ true }}">
+    <dc-import name="ProtoQualidade" info="{{ info }}" acoes="{{ acoes }}" tela="{{ telaQ }}" hint-size="100%,900px"></dc-import>
+  </sc-if>
+  <sc-if value="{{ vNovo }}" hint-placeholder-val="{{ false }}">
+    <dc-import name="ProtoNovo" info="{{ info }}" acoes="{{ acoes }}" hint-size="100%,900px"></dc-import>
+  </sc-if>
+  <sc-if value="{{ vImportar }}" hint-placeholder-val="{{ false }}">
+    <dc-import name="ProtoImportar" acoes="{{ acoes }}" hint-size="100%,900px"></dc-import>
+  </sc-if>
+  <sc-if value="{{ vSupervisor }}" hint-placeholder-val="{{ false }}">
+    <dc-import name="ProtoSupervisor" info="{{ info }}" acoes="{{ acoes }}" hint-size="100%,900px"></dc-import>
+  </sc-if>
+  <sc-if value="{{ vColaborador }}" hint-placeholder-val="{{ false }}">
+    <dc-import name="ProtoColaborador" info="{{ info }}" acoes="{{ acoes }}" hint-size="100%,900px"></dc-import>
+  </sc-if>
+  <sc-if value="{{ vDiretoria }}" hint-placeholder-val="{{ false }}">
+    <dc-import name="ProtoDiretoria" info="{{ info }}" acoes="{{ acoes }}" hint-size="100%,900px"></dc-import>
+  </sc-if>
+
+  <div role="status" aria-live="polite">
+    <sc-if value="{{ temToast }}" hint-placeholder-val="{{ false }}">
+      <div class="pt-toast">
+        <span style="display: flex; margin-top: 1px; color: var(--success-600)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ s18 }}"></x-import></span>
+        <span style="flex: 1">{{ toast }}</span>
+        <button type="button" onClick="{{ fecharToast }}" aria-label="Fechar aviso" style="display: flex; padding: 2px; border: 0; background: transparent; color: var(--gray-400); cursor: pointer"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="{{ s16 }}"></x-import></button>
+      </div>
+    </sc-if>
+  </div>
+
+  <nav class="pt-bar" aria-label="Navegação do protótipo">
+    <div class="pt-top">
+      <span class="pt-eb">Protótipo · ver como</span>
+      <button type="button" class="pt-btn pt-ghost" onClick="{{ reiniciar }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="history" size="{{ s14 }}"></x-import>Reiniciar</button>
+    </div>
+    <div class="pt-seg">
+      <sc-for list="{{ perfis }}" as="item" hint-placeholder-count="4">
+        <button type="button" class="{{ item.cls }}" aria-pressed="{{ item.aria }}" onClick="{{ item.ir }}">{{ item.nome }}<sc-if value="{{ item.pend }}" hint-placeholder-val="{{ false }}"><span class="pt-pend" aria-label="tem ação pendente"></span></sc-if></button>
+      </sc-for>
+    </div>
+    <div class="pt-prox">
+      <p>{{ proxRotulo }} <b>{{ proxTexto }}</b></p>
+      <sc-if value="{{ temIr }}" hint-placeholder-val="{{ true }}">
+        <button type="button" class="pt-btn pt-go" onClick="{{ irProximo }}">Ir <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="arrow-up-right" size="{{ s14 }}"></x-import></button>
+      </sc-if>
+    </div>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"inicio":{"editor":"enum","options":["novo","supervisor","colaborador","resolucao","final"],"default":"novo"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  hora(m) {
+    const h = Math.floor(m / 60) % 24;
+    const mm = m % 60;
+    return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm;
+  }
+
+  semente(inicio) {
+    const reg = { status: 'novo', motivo: '', motivoQ: '', devolvidoQ: false, manifestacao: '', t: {}, eventos: [] };
+    const passos = ['supervisor', 'colaborador', 'resolucao', 'final'];
+    const alvo = passos.indexOf(inicio);
+    let rel = 9 * 60 + 12;
+    if (alvo < 0) return { reg: reg, relogio: rel };
+    const marca = (chave, texto) => {
+      rel += 23;
+      const q = this.hora(rel);
+      if (chave) reg.t[chave] = q;
+      reg.eventos.push({ quando: 'Hoje às ' + q, texto: texto });
+    };
+    marca('criado', 'Marina Rocha registrou e enviou à supervisora');
+    reg.status = 'supervisor';
+    if (alvo >= 1) { marca('tratado', 'Ana Paula Mendes registrou a tratativa e enviou para ciência'); reg.status = 'colaborador'; }
+    if (alvo >= 2) { marca('ciencia', 'Fernanda Alves assinou a ciência e deixou uma manifestação'); reg.manifestacao = 'O paciente tinha dois cadastros e o sistema abriu o mais antigo, que estava como particular.'; reg.status = 'resolucao'; }
+    if (alvo >= 3) { marca('resolucao', 'Ana Paula Mendes registrou a resolução e assinou'); reg.status = 'final'; }
+    return { reg: reg, relogio: rel };
+  }
+
+  atual() {
+    const s = this.state || {};
+    if (s.reg) return { reg: s.reg, relogio: s.relogio };
+    return this.semente(this.props.inicio || 'novo');
+  }
+
+  avisar(msg) {
+    const id = (this.toastId || 0) + 1;
+    this.toastId = id;
+    this.setState({ toast: msg });
+    setTimeout(() => { if (this.toastId === id) this.setState({ toast: '' }); }, 3800);
+  }
+
+  agir(mudar, texto, aviso, extra) {
+    const cur = this.atual();
+    const rel = cur.relogio + 17;
+    const q = this.hora(rel);
+    const r = Object.assign({}, cur.reg, { t: Object.assign({}, cur.reg.t) });
+    mudar(r, q);
+    r.eventos = cur.reg.eventos.concat([{ quando: 'Hoje às ' + q, texto: texto }]);
+    this.setState(Object.assign({ reg: r, relogio: rel }, extra || {}));
+    if (aviso) this.avisar(aviso);
+  }
+
+  montarInfo(reg) {
+    const st = reg.status;
+    const t = reg.t || {};
+    const hoje = (x) => (x ? 'hoje às ' + x : '');
+    const rotulos = {
+      novo: ['Rascunho', 'neutral'],
+      rascunho: ['Devolvido à Qualidade', 'warning'],
+      supervisor: ['Com a supervisora', 'info'],
+      colaborador: ['Aguardando ciência', 'info'],
+      resolucao: [reg.devolvidoQ ? 'Devolvido à supervisora' : 'Aguardando resolução', reg.devolvidoQ ? 'warning' : 'info'],
+      final: ['Assinatura final', 'warning'],
+      concluida: ['Concluída', 'success']
+    };
+    const pos = { novo: -1, rascunho: 0, supervisor: 1, colaborador: 2, resolucao: 3, final: 4, concluida: 5 }[st];
+    const nFinal = (t.qualidade ? 1 : 0) + (t.diretoria ? 1 : 0);
+    const nomes = ['Registro', 'Supervisão', 'Ciência', 'Resolução', 'Assinatura final'];
+    const datasFeito = [t.criado, t.tratado, t.ciencia, t.resolucao, t.qualidade && t.diretoria ? (t.qualidade > t.diretoria ? t.qualidade : t.diretoria) : ''];
+    const datasAtual = [st === 'rascunho' ? 'Devolvido' : 'Em edição', 'Vence 16/12', 'Aguardando', reg.devolvidoQ ? 'Refazer' : 'Aguardando', nFinal + ' de 2'];
+    const etapas = nomes.map((nome, k) => {
+      const feito = k < pos;
+      const agora = k === pos;
+      const alerta = agora && (st === 'rascunho' || (k === 3 && reg.devolvidoQ));
+      return {
+        nome: nome,
+        data: feito ? 'Hoje ' + (datasFeito[k] || '') : (agora ? datasAtual[k] : ''),
+        icone: feito ? 'check-circle' : (alerta ? 'alert-triangle' : 'clock'),
+        bolinha: feito ? 'background: var(--success-500); color: #ffffff' : (alerta ? 'background: var(--warning-500); color: #ffffff' : (agora ? 'background: var(--blue-600); color: #ffffff' : 'background: #ffffff; color: var(--gray-400); border: 1px solid var(--gray-300)')),
+        aria: agora ? 'step' : 'false',
+        temLinha: k < nomes.length - 1,
+        linha: feito ? 'background: var(--success-500)' : 'background: var(--gray-200)'
+      };
+    });
+    const linhaAssin = (papel, quando) => ({
+      papel: papel,
+      tom: quando ? 'success' : 'neutral',
+      texto: quando ? 'Assinou hoje às ' + quando : 'Pendente'
+    });
+    let prox;
+    if (st === 'novo') prox = { texto: 'Qualidade registra a ocorrência', perfil: 'qualidade', tela: 'novo' };
+    else if (st === 'rascunho') prox = { texto: 'Qualidade ajusta e reenvia', perfil: 'qualidade', tela: 'registros' };
+    else if (st === 'supervisor') prox = { texto: 'Supervisora trata em até 3 dias úteis', perfil: 'supervisor' };
+    else if (st === 'colaborador') prox = { texto: 'Colaboradora lê e dá ciência', perfil: 'colaborador' };
+    else if (st === 'resolucao') prox = { texto: reg.devolvidoQ ? 'Supervisora refaz a resolução e assina' : 'Supervisora registra a resolução e assina', perfil: 'supervisor' };
+    else if (st === 'final' && !t.qualidade) prox = { texto: t.diretoria ? 'Qualidade assina e conclui' : 'Qualidade e Diretoria assinam', perfil: 'qualidade', tela: 'registros' };
+    else if (st === 'final') prox = { texto: 'Diretoria assina e conclui', perfil: 'diretoria' };
+    else prox = { texto: 'Ciclo concluído, com as quatro assinaturas', perfil: '' };
+    return {
+      id: 'OC-2026-0152',
+      titulo: 'Convênio cadastrado como particular',
+      setor: 'Cadastro',
+      envolvida: 'Fernanda Alves',
+      supervisora: 'Ana Paula Mendes',
+      status: st,
+      existe: st !== 'novo',
+      rotulo: rotulos[st][0],
+      tom: rotulos[st][1],
+      motivo: reg.motivo,
+      motivoQ: reg.motivoQ,
+      devolvidoQ: reg.devolvidoQ,
+      manifestacao: reg.manifestacao,
+      criado: hoje(t.criado),
+      tratado: hoje(t.tratado),
+      assinC: hoje(t.ciencia),
+      assinS: hoje(t.resolucao),
+      assinQ: hoje(t.qualidade),
+      assinD: hoje(t.diretoria),
+      nAssin: [t.ciencia, t.resolucao, t.qualidade, t.diretoria].filter(Boolean).length,
+      etapas: etapas,
+      assinaturas: [
+        linhaAssin('Colaboradora · Fernanda Alves', t.ciencia),
+        linhaAssin('Supervisora · Ana Paula Mendes', t.resolucao),
+        linhaAssin('Qualidade · Marina Rocha', t.qualidade),
+        linhaAssin('Diretoria administrativa · Helena Duarte', t.diretoria)
+      ],
+      eventos: reg.eventos,
+      proximo: prox
+    };
+  }
+
+  renderVals() {
+    const s = this.state || {};
+    const perfil = s.perfil || 'qualidade';
+    const telaQ = s.telaQ || 'painel';
+    const reg = this.atual().reg;
+    const info = this.montarInfo(reg);
+    const prox = info.proximo;
+
+    const irPerfil = (p, tela) => {
+      const extra = { perfil: p };
+      if (tela) extra.telaQ = tela;
+      else if (p === 'qualidade' && (telaQ === 'novo' || telaQ === 'importar')) extra.telaQ = 'registros';
+      this.setState(extra);
+    };
+
+    const acoes = {
+      avisar: (m) => this.avisar(m),
+      irPerfil: (p) => irPerfil(p),
+      irTelaQ: (t) => this.setState({ perfil: 'qualidade', telaQ: t }),
+      criar: () => {
+        if (this.atual().reg.status !== 'novo') {
+          this.setState({ telaQ: 'registros' });
+          this.avisar('Registro salvo. No protótipo, o ciclo acompanha só a OC-2026-0152.');
+          return;
+        }
+        this.agir((r, q) => { r.status = 'supervisor'; r.t.criado = q; },
+          'Marina Rocha registrou e enviou à supervisora',
+          'OC-2026-0152 enviada a Ana Paula Mendes. Prazo de tratativa: 16/12.', { telaQ: 'registros' });
+      },
+      reenviar: () => this.agir((r) => { r.status = 'supervisor'; r.motivo = ''; },
+        'Marina Rocha ajustou o registro e reenviou à supervisora', 'Registro reenviado a Ana Paula Mendes.'),
+      devolverQualidade: (motivo) => this.agir((r) => { r.status = 'rascunho'; r.motivo = motivo; },
+        'Ana Paula Mendes devolveu à Qualidade: ' + motivo, 'Registro devolvido à Qualidade com o seu motivo.'),
+      enviarCiencia: () => this.agir((r, q) => { r.status = 'colaborador'; r.t.tratado = q; },
+        'Ana Paula Mendes registrou a tratativa e enviou para ciência', 'Enviado para a ciência de Fernanda Alves.'),
+      assinarCiencia: (manif) => this.agir((r, q) => { r.status = 'resolucao'; r.t.ciencia = q; r.manifestacao = manif || ''; },
+        'Fernanda Alves assinou a ciência' + (manif ? ' e deixou uma manifestação' : ''), 'Ciência assinada. A sua supervisora foi avisada.'),
+      assinarResolucao: () => this.agir((r, q) => { r.status = 'final'; r.t.resolucao = q; r.devolvidoQ = false; r.motivoQ = ''; },
+        'Ana Paula Mendes registrou a resolução e assinou', 'Resolução assinada. Segue para a Qualidade e a Diretoria administrativa.'),
+      assinarQualidade: () => {
+        const fim = !!this.atual().reg.t.diretoria;
+        this.agir((r, q) => { r.t.qualidade = q; if (r.t.diretoria) r.status = 'concluida'; },
+          'Marina Rocha assinou pela Qualidade' + (fim ? '. Registro concluído' : ''),
+          fim ? 'Registro concluído. O PDF já tem as quatro assinaturas.' : 'Assinatura registrada. Falta a Diretoria administrativa.');
+      },
+      assinarDiretoria: () => {
+        const fim = !!this.atual().reg.t.qualidade;
+        this.agir((r, q) => { r.t.diretoria = q; if (r.t.qualidade) r.status = 'concluida'; },
+          'Helena Duarte assinou pela Diretoria administrativa' + (fim ? '. Registro concluído' : ''),
+          fim ? 'Registro concluído. O PDF já tem as quatro assinaturas.' : 'Assinatura registrada. Falta a Qualidade.');
+      },
+      devolverSupervisor: (motivo) => this.agir((r) => { r.status = 'resolucao'; r.t.resolucao = ''; r.t.qualidade = ''; r.t.diretoria = ''; r.devolvidoQ = true; r.motivoQ = motivo; },
+        'Marina Rocha devolveu a resolução à supervisora: ' + motivo, 'Devolvido a Ana Paula Mendes. A ciência da colaboradora continua valendo.')
+    };
+
+    const nomes = [['qualidade', 'Qualidade'], ['supervisor', 'Supervisora'], ['colaborador', 'Colaboradora'], ['diretoria', 'Diretoria']];
+    const perfis = nomes.map((par) => ({
+      nome: par[1],
+      cls: perfil === par[0] ? 'on' : '',
+      aria: perfil === par[0] ? 'true' : 'false',
+      pend: prox.perfil === par[0],
+      ir: () => irPerfil(par[0])
+    }));
+    const naTela = prox.perfil === perfil && (perfil !== 'qualidade' || !prox.tela || prox.tela === telaQ || (prox.tela === 'registros' && telaQ === 'painel'));
+
+    return {
+      s14: 14, s16: 16, s18: 18,
+      info: info,
+      acoes: acoes,
+      telaQ: telaQ === 'painel' ? 'painel' : 'registros',
+      vQualidade: perfil === 'qualidade' && (telaQ === 'painel' || telaQ === 'registros'),
+      vNovo: perfil === 'qualidade' && telaQ === 'novo',
+      vImportar: perfil === 'qualidade' && telaQ === 'importar',
+      vSupervisor: perfil === 'supervisor',
+      vColaborador: perfil === 'colaborador',
+      vDiretoria: perfil === 'diretoria',
+      perfis: perfis,
+      proxRotulo: !prox.perfil ? 'Fim:' : (naTela ? 'Sua vez:' : 'Próximo:'),
+      proxTexto: prox.texto,
+      temIr: !!prox.perfil && !naTela,
+      irProximo: () => irPerfil(prox.perfil, prox.tela),
+      temToast: !!s.toast,
+      toast: s.toast || '',
+      fecharToast: () => { this.toastId = (this.toastId || 0) + 1; this.setState({ toast: '' }); },
+      reiniciar: () => {
+        const sem = this.semente('novo');
+        this.toastId = (this.toastId || 0) + 1;
+        this.setState({ reg: sem.reg, relogio: sem.relogio, perfil: 'qualidade', telaQ: 'painel', toast: '' });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

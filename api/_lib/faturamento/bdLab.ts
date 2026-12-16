@@ -40,6 +40,7 @@ import type { EnvioMensalConvenio } from '../../../src/modules/faturamento/utils
 import type { LinhaSlaRequisicao } from '../../../src/modules/faturamento/utils/slaFaturamento.js';
 import {
   EVENTOS_NAO_COBRAVEIS,
+  EVENTOS_NAO_COBRAVEIS_PARTICULAR,
   ID_FONTE_PAGADORA_CORTESIA,
   ID_FONTE_PAGADORA_PARTICULAR,
   STATUS_LOTE_NAO_FATURADO,
@@ -325,7 +326,7 @@ export async function comConexao<T>(
       if (caiu && tentativa === 1) continue;
       const msg = err instanceof Error ? err.message : String(err);
       console.error(`[faturamento/bdLab] ${rotulo}: ${msg}`);
-      return { erro: { status: 502, mensagem: `Não foi possível consultar o banco do laboratório: ${msg}` } };
+      return { erro: { status: 502, mensagem: 'Não foi possível consultar o banco do laboratório.' } };
     }
   }
 }
@@ -2355,13 +2356,23 @@ async function limiteEAteEfetivoHoje(
 // pelo convênio, que ainda pode ser corrigida e reenviada.
 // A lista fica em regrasCobranca.ts, compartilhada com a conversão da aba Comparativos.
 
-function sqlEventoCobravel(alias: string): string {
-  return `(${alias}.CodEvento IS NULL OR ${alias}.CodEvento NOT IN (${EVENTOS_NAO_COBRAVEIS.join(', ')}))`;
+function sqlEventoCobravel(alias: string, eventos: number[] = EVENTOS_NAO_COBRAVEIS): string {
+  return `(${alias}.CodEvento IS NULL OR ${alias}.CodEvento NOT IN (${eventos.join(', ')}))`;
 }
 
 const SQL_EVENTO_COBRAVEL = sqlEventoCobravel('r');
 
 const SQL_EVENTO_NAO_COBRAVEL = `r.CodEvento IN (${EVENTOS_NAO_COBRAVEIS.join(', ')})`;
+
+// Na lista de Particulares o 1040 ("Requisição para pagamento no particular") é
+// COBRÁVEL: o corte dele foi pensado para o convênio (a guia não vai para o lote
+// do convênio porque o paciente paga), mas com fonte pagadora 1102 é exatamente a
+// requisição que precisa de NF. Conferido com a planilha do faturamento
+// (10/12/2026): 7 das 10 particulares sem NF de novembro estavam no 1040 e caíam
+// no resumo `naoFaturaveis` em vez da lista.
+const SQL_EVENTO_COBRAVEL_PARTICULAR = sqlEventoCobravel('r', EVENTOS_NAO_COBRAVEIS_PARTICULAR);
+
+const SQL_EVENTO_NAO_COBRAVEL_PARTICULAR = `r.CodEvento IN (${EVENTOS_NAO_COBRAVEIS_PARTICULAR.join(', ')})`;
 
 // Lote cujas requisições são TODAS não faturáveis não é pendência — só aparece no
 // resumo `naoFaturaveis`. Lote sem requisição nenhuma continua (é o comportamento
@@ -2857,32 +2868,44 @@ function chaveParticularesPendentes(params: ListarParticularesPendentesParams): 
   return `particularesPendentes|${params.desde ?? ''}|${params.ate ?? ''}|${params.pagina ?? ''}|${params.tamanho ?? ''}|${(params.idsClinicasSemNf ?? []).join('.')}|${params.incluirSemNf ? 1 : 0}`;
 }
 
-// `r.Lote IS NULL OR (l.IdRPS IS NULL AND l.Status IN STATUS_PENDENCIA)` cobre os
-// dois formatos de "sem NF" do particular: nunca entrou em lote, ou entrou mas o
-// lote não tem RPS/NF ainda E ainda está num status que pode virar NF. O filtro de
-// status é o MESMO `STATUS_PENDENCIA` de `listarLotesPendentes` acima, pelo mesmo
-// motivo: verificado no banco que 344 dos 756 particulares que entram em lote têm
-// lote Status=4 (Recebido) sem IdRPS — é o achado do design doc de
-// `listarLotesPendentes` (NF emitida fora do apLIS, nunca religada), não uma
-// pendência real. Sem esse filtro, lote Recebido/Cancelado/Prejuízo entraria
-// como falso positivo.
+// O particular recebe NF por REQUISIÇÃO (`fatrpsrequisicao`), nunca pelo lote:
+// `fatlote.IdRPS` vem nulo em todos os lotes de particular (conferido em
+// 03/12/2026). Por isso quem decide "já tem NF" é o `NOT EXISTS` abaixo, e o
+// status do lote não entra na regra, com uma exceção: lote Cancelado (5), que
+// não vira cobrança.
 //
-// O `NOT EXISTS` cobre o caso raro (ver design doc de `listarLotesPendentes`) de
-// a requisição já ter um RPS/NFe individual lançado fora do fluxo de lote —
-// `rps.DataCancelamento IS NULL` porque um RPS cancelado não é "já cobrado".
+// Até 03/12/2026 a regra exigia lote em `STATUS_PENDENCIA`, o que tirava os
+// lotes 4 Recebido: a premissa (agosto) era "lote Recebido sem IdRPS = NF
+// emitida fora do apLIS". Mas os lotes de particular passam normalmente para
+// Recebido, e ~95% das requisições deles têm RPS individual; as que não têm
+// são pendência real (caso confirmado pelo faturamento: lotes 7111 e 7331,
+// out/2026). O histórico antigo (2020–2025) sem RPS também volta, por decisão
+// do usuário.
+//
+// O `NOT EXISTS` procura a NF-e da própria requisição —
+// `rps.DataCancelamento IS NULL` porque um RPS cancelado não é "já cobrado", e
+// `rps.NFeNumero IS NOT NULL` porque RPS sem número de NF-e é nota que a
+// prefeitura rejeitou (ex. E232, PNFe0006) ou que ainda não foi processada: o
+// faturamento precisa reemitir. Até 10/12/2026 bastava existir o RPS, o que
+// escondia esses casos (planilha do faturamento, nov/2026: requisições
+// 0040002952006 e 0040002956004). No banco, `NFeNumero` nunca vem vazio nem '0'.
 //
 // Não há exigência de laudo liberado (issue 19), só o corte dos status
-// não faturáveis (`EVENTOS_NAO_COBRAVEIS`), aplicado em `listarParticularesPendentes`.
+// não faturáveis (`EVENTOS_NAO_COBRAVEIS_PARTICULAR`: todos menos o 1040), aplicado em `listarParticularesPendentes`.
 //
 // Dividida em base + corte de status para o resumo `naoFaturaveis` contar as
 // requisições não faturáveis com o MESMO recorte da lista.
+/** STLOT 5 — Cancelado. */
+const STATUS_LOTE_CANCELADO = 5;
+
 const SQL_PARTICULARES_BASE_WHERE = `
   r.IdFontePagadora = ${ID_FONTE_PAGADORA_PARTICULAR}
-  AND (r.Lote IS NULL OR (l.IdRPS IS NULL AND l.Status IN (${STATUS_PENDENCIA.join(', ')})))
+  AND (r.Lote IS NULL OR l.IdLote IS NULL OR (l.IdRPS IS NULL AND l.Status <> ${STATUS_LOTE_CANCELADO}))
   AND EXISTS (SELECT 1 FROM fatrequisicaoprocedimento f WHERE f.IdRequisicao = r.IdRequisicao)
   AND NOT EXISTS (
     SELECT 1 FROM fatrpsrequisicao frr JOIN fatrps rps ON rps.IdRPS = frr.IdRps
     WHERE frr.IdRequisicao = r.IdRequisicao AND rps.DataCancelamento IS NULL
+      AND rps.NFeNumero IS NOT NULL
   )`;
 
 function normalizarParticularPendencia(
@@ -2941,7 +2964,7 @@ export async function listarParticularesPendentes(
       valores.push(...idsClinicasSemNf);
     }
     const whereRecorte = condicoes.join(' AND ');
-    const where = `${whereRecorte} AND ${SQL_EVENTO_COBRAVEL}`;
+    const where = `${whereRecorte} AND ${SQL_EVENTO_COBRAVEL_PARTICULAR}`;
 
     // Mesma troca de subconsulta correlacionada por LEFT JOIN + GROUP BY de
     // listarLotesPendentes acima, e pelo mesmo motivo: o total ignora LIMIT.
@@ -2967,7 +2990,7 @@ export async function listarParticularesPendentes(
          LEFT JOIN fatlote l ON l.IdLote = r.Lote
          JOIN fatrequisicaoprocedimento frp ON frp.IdRequisicao = r.IdRequisicao
          LEFT JOIN evento ev ON ev.CodEvento = r.CodEvento
-        WHERE ${whereRecorte} AND ${SQL_EVENTO_NAO_COBRAVEL}
+        WHERE ${whereRecorte} AND ${SQL_EVENTO_NAO_COBRAVEL_PARTICULAR}
         GROUP BY r.CodEvento, ev.DesEvento
         ORDER BY Valor DESC`,
       valores,
@@ -4287,6 +4310,8 @@ export interface ArquivoImagemRequisicaoLegado {
   bytes: Buffer | null;
   extensao: string | null;
   nomeArquivo: string;
+  /** Requisição dona da imagem: a rota confere se ela está na foto de glosas (S-12). */
+  idRequisicao: number;
 }
 
 export type BuscarImagemRequisicaoLegadoResultado =
@@ -4294,7 +4319,7 @@ export type BuscarImagemRequisicaoLegadoResultado =
   | { erro: { status: number; mensagem: string } };
 
 const SQL_ARQUIVO_IMAGEM_REQUISICAO = `
-  SELECT Img, ExtArquivo, NomArquivo
+  SELECT Img, ExtArquivo, NomArquivo, IdRequisicao
     FROM requisicaoimagem
    WHERE IdRequisicaoImagem = ? AND Inativo = 0`;
 
@@ -4314,6 +4339,7 @@ export async function buscarImagemRequisicaoLegado(
         bytes: (linha.Img as Buffer | null) ?? null,
         extensao: texto(linha.ExtArquivo),
         nomeArquivo: texto(linha.NomArquivo) ?? `imagem-${idRequisicaoImagem}`,
+        idRequisicao: numero(linha.IdRequisicao),
       },
     };
   });
@@ -4331,8 +4357,6 @@ export async function buscarImagemRequisicaoLegado(
 export type LinhasFaturadasResultado =
   | { linhas: LinhaFaturada[]; dadoAte: string | null }
   | { erro: { status: number; mensagem: string } };
-
-const STATUS_LOTE_CANCELADO = 5;
 
 const cacheLinhasFaturadas = new Map<string, EntradaCache<LinhasFaturadasResultado>>();
 

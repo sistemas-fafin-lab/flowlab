@@ -1,8 +1,3 @@
-# Servidor standalone usado APENAS no Docker (CMD node api/server.js).
-# No Vercel ele não deve virar Serverless Function — economiza 1 slot do plano
-# Hobby (limite de 12) e evitaria um "function" que só chama server.listen().
-api/server.ts
-
 # Testes dentro de api/ (fora de _lib) viram Serverless Function no Vercel e
 # estouram o limite de 12 do plano Hobby; eles só rodam localmente (vitest).
 api/**/*.test.ts

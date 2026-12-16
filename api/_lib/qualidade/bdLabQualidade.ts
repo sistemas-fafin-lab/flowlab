@@ -113,7 +113,7 @@ async function comConexao<T>(rotulo: string, consulta: (conn: mysql.Connection) 
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`[qualidade/bdLabQualidade] ${rotulo}: ${msg}`);
-    return { erro: { status: 502, mensagem: `Não foi possível consultar o banco do laboratório: ${msg}` } };
+    return { erro: { status: 502, mensagem: 'Não foi possível consultar o banco do laboratório.' } };
   } finally {
     if (conn) await conn.end().catch(() => undefined);
   }

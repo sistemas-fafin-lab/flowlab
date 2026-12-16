@@ -104,7 +104,8 @@ export function LineChartMultiSerie({
     return MARGEM.topo + areaAltura - (valor / maiorValor) * areaAltura;
   }
 
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(maiorValor * f));
+  // Set: com máximo pequeno (ex.: 1) o arredondamento repete marcas e as chaves do React.
+  const yTicks = [...new Set([0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(maiorValor * f)))];
 
   // Rótulos diretos no fim de cada linha podem colidir quando duas séries
   // terminam com o mesmo valor (ou muito perto) — empurra os de baixo pra

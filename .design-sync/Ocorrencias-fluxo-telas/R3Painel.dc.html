@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Refeita 3 · Ocorrências, painel</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.r3 *{box-sizing:border-box}
+.r3{min-height:100vh;padding-left:256px;background:var(--bg-page);font-family:var(--font-sans);color:var(--fg-1)}
+.r3-main{max-width:1180px;margin:0 auto;padding:var(--s-8);display:flex;flex-direction:column;gap:var(--s-6)}
+@media (max-width:1023px){.r3-sb{display:none}.r3{padding-left:0}.r3-main{padding:var(--s-4)}}
+.r3-seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--gray-200);border-radius:var(--r-lg);background:var(--gray-100)}
+.r3-seg button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 var(--s-3);border:1px solid transparent;border-radius:9px;background:transparent;font-family:inherit;font-size:var(--text-sm);font-weight:500;color:var(--gray-600);cursor:pointer}
+.r3-seg button.on{background:#fff;border-color:var(--gray-200);color:var(--gray-900);box-shadow:var(--shadow-sm)}
+.r3-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s-4)}
+@media (max-width:760px){.r3-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.r3-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-4)}
+.r3-fld{font-family:var(--font-sans);font-size:var(--text-sm);padding:9px 14px;border-radius:var(--r-lg);border:1px solid var(--slate-300);background:#fff;color:var(--gray-900)}
+.r3-li{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) 0;border-top:1px solid var(--gray-100)}
+.r3-li:first-of-type{border-top:0}
+.r3-ic{width:32px;height:32px;flex:none;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.r3-ml{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-3);padding:var(--s-3) 0;border-top:1px solid var(--gray-100)}
+.r3-ml:first-child{border-top:0;padding-top:0}
+</style>
+</helmet>
+<div class="r3">
+  <div class="r3-sb">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Sidebar" groups="{{ grupos }}" active="ocorrencias" user-name="Marina Rocha" user-role="Qualidade · Analista"></x-import>
+  </div>
+
+  <main class="r3-main">
+    <div class="r3-row" style="align-items: flex-end; justify-content: space-between">
+      <div>
+        <h1 style="margin: 0">Ocorrências</h1>
+        <p class="body" style="margin: 4px 0 0">176 ocorrências nos últimos 6 meses, em todos os setores.</p>
+      </div>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" icon="plus">Novo registro</x-import>
+    </div>
+
+    <div class="r3-row">
+      <div class="r3-seg" role="tablist" aria-label="Visões">
+        <button type="button" role="tab" class="on" aria-selected="true">Painel</button>
+        <button type="button" role="tab" aria-selected="false">Registros</button>
+        <button type="button" role="tab" aria-selected="false">Sincronizadas do apLIS</button>
+      </div>
+      <div style="flex: 1"></div>
+      <select class="r3-fld" aria-label="Período"><option>Últimos 6 meses</option><option>Este mês</option><option>2026</option></select>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" icon="filter">Filtros</x-import>
+    </div>
+
+    <div class="r3-stats">
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.StatCard" tint="blue" icon="clock" value="22" label="Em andamento"></x-import>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.StatCard" tint="amber" icon="alert-triangle" value="8" label="Prazo vencido"></x-import>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.StatCard" tint="green" icon="check-circle" value="154" label="Concluídas"></x-import>
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.StatCard" tint="violet" icon="trending-up" value="89%" label="Tratadas no prazo"></x-import>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s-4)">
+      <div style="flex: 2 1 560px; min-width: 0">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+          <div class="r3-row" style="justify-content: space-between">
+            <h2 class="h4" style="margin: 0">{{ tituloGrafico }}</h2>
+            <div class="r3-seg" role="tablist" aria-label="Gráfico">
+              <button type="button" role="tab" class="{{ clsSetor }}" aria-selected="{{ selSetor }}" onClick="{{ irSetor }}">Por setor</button>
+              <button type="button" role="tab" class="{{ clsRisco }}" aria-selected="{{ selRisco }}" onClick="{{ irRisco }}">Por risco</button>
+              <button type="button" role="tab" class="{{ clsMes }}" aria-selected="{{ selMes }}" onClick="{{ irMes }}">Por mês</button>
+            </div>
+          </div>
+          <div style="margin-top: var(--s-4)">
+            <sc-if value="{{ gSetor }}" hint-placeholder-val="{{ true }}">
+              <svg viewBox="0 0 640 214" width="100%" role="img" aria-label="Ocorrências por setor nos últimos 6 meses: Coleta 64, Recepção 50, Triagem 36, Área técnica 26" style="display: block; font-family: var(--font-sans)">
+<text x="108" y="33" text-anchor="end" style="font-size: 13px; fill: #374151">Coleta</text>
+<path d="M120 18 H556 A4 4 0 0 1 560 22 V34 A4 4 0 0 1 556 38 H120 Z" style="fill: #2563eb"><title>Coleta: 64 (36%)</title></path>
+<text x="568" y="33" style="font-size: 13px; font-weight: 600; fill: #111827">64</text>
+<text x="108" y="83" text-anchor="end" style="font-size: 13px; fill: #374151">Recepção</text>
+<path d="M120 68 H460 A4 4 0 0 1 464 72 V84 A4 4 0 0 1 460 88 H120 Z" style="fill: #2563eb"><title>Recepção: 50 (28%)</title></path>
+<text x="472" y="83" style="font-size: 13px; font-weight: 600; fill: #111827">50</text>
+<text x="108" y="133" text-anchor="end" style="font-size: 13px; fill: #374151">Triagem</text>
+<path d="M120 118 H364 A4 4 0 0 1 368 122 V134 A4 4 0 0 1 364 138 H120 Z" style="fill: #2563eb"><title>Triagem: 36 (20%)</title></path>
+<text x="376" y="133" style="font-size: 13px; font-weight: 600; fill: #111827">36</text>
+<text x="108" y="183" text-anchor="end" style="font-size: 13px; fill: #374151">Área técnica</text>
+<path d="M120 168 H295 A4 4 0 0 1 299 172 V184 A4 4 0 0 1 295 188 H120 Z" style="fill: #2563eb"><title>Área técnica: 26 (15%)</title></path>
+<text x="307" y="183" style="font-size: 13px; font-weight: 600; fill: #111827">26</text>
+              </svg>
+            </sc-if>
+            <sc-if value="{{ gRisco }}" hint-placeholder-val="{{ false }}">
+              <svg viewBox="0 0 640 214" width="100%" role="img" aria-label="Ocorrências por risco nos últimos 6 meses: Baixo 92, Médio 61, Alto 19, Crítico 4" style="display: block; font-family: var(--font-sans)">
+<text x="108" y="33" text-anchor="end" style="font-size: 13px; fill: #374151">Baixo</text>
+<path d="M120 18 H556 A4 4 0 0 1 560 22 V34 A4 4 0 0 1 556 38 H120 Z" style="fill: #2563eb"><title>Baixo: 92 (52%)</title></path>
+<text x="568" y="33" style="font-size: 13px; font-weight: 600; fill: #111827">92</text>
+<text x="108" y="83" text-anchor="end" style="font-size: 13px; fill: #374151">Médio</text>
+<path d="M120 68 H408 A4 4 0 0 1 412 72 V84 A4 4 0 0 1 408 88 H120 Z" style="fill: #2563eb"><title>Médio: 61 (35%)</title></path>
+<text x="420" y="83" style="font-size: 13px; font-weight: 600; fill: #111827">61</text>
+<text x="108" y="133" text-anchor="end" style="font-size: 13px; fill: #374151">Alto</text>
+<path d="M120 118 H207 A4 4 0 0 1 211 122 V134 A4 4 0 0 1 207 138 H120 Z" style="fill: #2563eb"><title>Alto: 19 (11%)</title></path>
+<text x="219" y="133" style="font-size: 13px; font-weight: 600; fill: #111827">19</text>
+<text x="108" y="183" text-anchor="end" style="font-size: 13px; fill: #374151">Crítico</text>
+<path d="M120 168 H135 A4 4 0 0 1 139 172 V184 A4 4 0 0 1 135 188 H120 Z" style="fill: #2563eb"><title>Crítico: 4 (2%)</title></path>
+<text x="147" y="183" style="font-size: 13px; font-weight: 600; fill: #111827">4</text>
+              </svg>
+            </sc-if>
+            <sc-if value="{{ gMes }}" hint-placeholder-val="{{ false }}">
+              <svg viewBox="0 0 640 214" width="100%" role="img" aria-label="Ocorrências por mês: julho 18, agosto 24, setembro 27, outubro 35, novembro 31, dezembro 41" style="display: block; font-family: var(--font-sans)">
+<line x1="40" y1="180" x2="620" y2="180" style="stroke: #e5e7eb; stroke-width: 1"></line>
+<text x="30" y="184" text-anchor="end" style="font-size: 12px; fill: #6b7280">0</text>
+<line x1="40" y1="100" x2="620" y2="100" style="stroke: #e5e7eb; stroke-width: 1"></line>
+<text x="30" y="104" text-anchor="end" style="font-size: 12px; fill: #6b7280">25</text>
+<line x1="40" y1="20" x2="620" y2="20" style="stroke: #e5e7eb; stroke-width: 1"></line>
+<text x="30" y="24" text-anchor="end" style="font-size: 12px; fill: #6b7280">50</text>
+<path d="M40 180 L40 122.4 L152 103.2 L264 93.6 L376 68.0 L488 80.8 L600 48.8 L600 180 Z" style="fill: rgba(37,99,235,.10); stroke: none"></path>
+<polyline points="40,122.4 152,103.2 264,93.6 376,68.0 488,80.8 600,48.8" style="fill: none; stroke: #2563eb; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round"></polyline>
+<circle cx="40" cy="122.4" r="4" style="fill: #2563eb; stroke: #ffffff; stroke-width: 2"><title>Jul: 18 ocorrências</title></circle>
+<text x="40" y="204" text-anchor="middle" style="font-size: 12px; fill: #6b7280">Jul</text>
+<circle cx="152" cy="103.2" r="4" style="fill: #2563eb; stroke: #ffffff; stroke-width: 2"><title>Ago: 24 ocorrências</title></circle>
+<text x="152" y="204" text-anchor="middle" style="font-size: 12px; fill: #6b7280">Ago</text>
+<circle cx="264" cy="93.6" r="4" style="fill: #2563eb; stroke: #ffffff; stroke-width: 2"><title>Set: 27 ocorrências</title></circle>
+<text x="264" y="204" text-anchor="middle" style="font-size: 12px; fill: #6b7280">Set</text>
+<circle cx="376" cy="68.0" r="4" style="fill: #2563eb; stroke: #ffffff; stroke-width: 2"><title>Out: 35 ocorrências</title></circle>
+<text x="376" y="204" text-anchor="middle" style="font-size: 12px; fill: #6b7280">Out</text>
+<circle cx="488" cy="80.8" r="4" style="fill: #2563eb; stroke: #ffffff; stroke-width: 2"><title>Nov: 31 ocorrências</title></circle>
+<text x="488" y="204" text-anchor="middle" style="font-size: 12px; fill: #6b7280">Nov</text>
+<circle cx="600" cy="48.8" r="4" style="fill: #2563eb; stroke: #ffffff; stroke-width: 2"><title>Dez: 41 ocorrências</title></circle>
+<text x="600" y="204" text-anchor="middle" style="font-size: 12px; fill: #6b7280">Dez</text>
+<text x="600" y="36.8" text-anchor="middle" style="font-size: 13px; font-weight: 600; fill: #111827">41</text>
+              </svg>
+            </sc-if>
+          </div>
+          <p class="small" style="margin: var(--s-3) 0 0">Passe o mouse nas barras para ver o percentual. Os números completos estão em Registros.</p>
+        </x-import>
+      </div>
+
+      <div style="flex: 1 1 300px; min-width: 0">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+          <h2 class="h4" style="margin: 0 0 var(--s-2)">Pede atenção</h2>
+          <div class="r3-li">
+            <span class="r3-ic" style="background: var(--danger-50); color: var(--danger-600)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="alert-triangle" size="{{ s16 }}"></x-import></span>
+            <span style="flex: 1; font-size: var(--text-sm); color: var(--gray-800)"><b>8</b> tratativas com prazo vencido</span>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" on-click="{{ abrirAtrasos }}">Ver</x-import>
+          </div>
+          <div class="r3-li">
+            <span class="r3-ic" style="background: var(--warning-50); color: var(--warning-600)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="edit" size="{{ s16 }}"></x-import></span>
+            <span style="flex: 1; font-size: var(--text-sm); color: var(--gray-800)"><b>1</b> aguarda sua assinatura</span>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost">Ver</x-import>
+          </div>
+          <div class="r3-li">
+            <span class="r3-ic" style="background: var(--indigo-50); color: var(--indigo-700)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="history" size="{{ s16 }}"></x-import></span>
+            <span style="flex: 1; font-size: var(--text-sm); color: var(--gray-800)"><b>12</b> reincidentes no período</span>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost">Ver</x-import>
+          </div>
+          <div class="r3-li">
+            <span class="r3-ic" style="background: var(--slate-100); color: var(--slate-600)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="{{ s16 }}"></x-import></span>
+            <span style="flex: 1; font-size: var(--text-sm); color: var(--gray-800)"><b>1</b> rascunho para enviar</span>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost">Ver</x-import>
+          </div>
+        </x-import>
+      </div>
+    </div>
+  </main>
+
+  <sc-if value="{{ atrasos }}" hint-placeholder-val="{{ false }}">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Modal" open="{{ atrasos }}" title="Tratativas com prazo vencido (8)" on-close="{{ fechar }}">
+      <div style="display: flex; flex-direction: column; gap: var(--s-4)">
+        <div>
+          <div class="r3-ml"><span class="mono" style="color: var(--gray-500); width: 96px">OC-2026-0147</span><span style="flex: 1 1 180px; font-size: var(--text-sm); color: var(--gray-900)">Cadastro duplicado <span style="color: var(--gray-500)">· Ana Paula Mendes</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="danger">Há 1 dia</x-import></div>
+          <div class="r3-ml"><span class="mono" style="color: var(--gray-500); width: 96px">OC-2026-0133</span><span style="flex: 1 1 180px; font-size: var(--text-sm); color: var(--gray-900)">Amostra hemolisada <span style="color: var(--gray-500)">· Rafael Oliveira</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="danger">Há 2 dias</x-import></div>
+          <div class="r3-ml"><span class="mono" style="color: var(--gray-500); width: 96px">OC-2026-0129</span><span style="flex: 1 1 180px; font-size: var(--text-sm); color: var(--gray-900)">Falha na conferência <span style="color: var(--gray-500)">· Patrícia Melo</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="danger">Há 3 dias</x-import></div>
+          <div class="r3-ml"><span class="mono" style="color: var(--gray-500); width: 96px">OC-2026-0127</span><span style="flex: 1 1 180px; font-size: var(--text-sm); color: var(--gray-900)">Temperatura fora do especificado <span style="color: var(--gray-500)">· Marcos Souza</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="danger">Há 4 dias</x-import></div>
+          <div class="r3-ml"><span class="mono" style="color: var(--gray-500); width: 96px">OC-2026-0121</span><span style="flex: 1 1 180px; font-size: var(--text-sm); color: var(--gray-900)">Volume insuficiente <span style="color: var(--gray-500)">· Patrícia Melo</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="danger">Há 6 dias</x-import></div>
+        </div>
+        <div class="r3-row" style="justify-content: space-between">
+          <span class="small">Mais 3 em Registros, com o filtro de prazo vencido.</span>
+          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" on-click="{{ fechar }}">Abrir em Registros</x-import>
+        </div>
+      </div>
+    </x-import>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"abrir":{"editor":"enum","options":["nenhum","atrasos"],"default":"nenhum"},"$preview":{"width":1440,"height":920}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const aberto = ('aberto' in s) ? s.aberto : (this.props.abrir ?? 'nenhum');
+    const g = s.grafico || 'setor';
+    const titulos = { setor: 'Ocorrências por setor', risco: 'Ocorrências por risco', mes: 'Ocorrências por mês' };
+    return {
+      grupos: [
+        { id: 'gerencial', label: 'Gerencial', items: [ { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' } ] },
+        { id: 'qualidade', label: 'Qualidade', items: [
+          { id: 'painel', label: 'Painel da Qualidade', icon: 'shield' },
+          { id: 'ocorrencias', label: 'Ocorrências', icon: 'alert-triangle' },
+          { id: 'indicadores', label: 'Indicadores', icon: 'trending-up' }
+        ] },
+        { id: 'operacoes', label: 'Operações', items: [ { id: 'requests', label: 'Solicitações', icon: 'file-text' } ] }
+      ],
+      s16: 16,
+      tituloGrafico: titulos[g],
+      clsSetor: g === 'setor' ? 'on' : '', clsRisco: g === 'risco' ? 'on' : '', clsMes: g === 'mes' ? 'on' : '',
+      selSetor: g === 'setor' ? 'true' : 'false', selRisco: g === 'risco' ? 'true' : 'false', selMes: g === 'mes' ? 'true' : 'false',
+      irSetor: () => this.setState({ grafico: 'setor' }),
+      irRisco: () => this.setState({ grafico: 'risco' }),
+      irMes: () => this.setState({ grafico: 'mes' }),
+      gSetor: g === 'setor', gRisco: g === 'risco', gMes: g === 'mes',
+      atrasos: aberto === 'atrasos',
+      abrirAtrasos: () => this.setState({ aberto: 'atrasos' }),
+      fechar: () => this.setState({ aberto: 'nenhum' })
+    };
+  }
+}
+</script>
+</body>
+</html>

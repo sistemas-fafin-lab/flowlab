@@ -1,0 +1,21 @@
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- user_profiles: leitura da tabela inteira reaberta para authenticated (temporário)
+-- Migration: 20261202220000_user_profiles_reabrir_leitura.sql
+--
+-- 20261202190000_user_profiles_sem_cpf_para_todos trocou o SELECT de user_profiles
+-- por privilégio de coluna, sem cpf, birth_date e deleted_snapshot. Sistemas externos
+-- que entram com o login do FlowLab leem o perfil com select('*') — o hub-whatsapp
+-- (src/hooks/useAuth.ts) — e passaram a receber "permission denied for table
+-- user_profiles": todo usuário do WhatsApp via "Acesso restrito". Aplicada à mão em
+-- produção em 02/12/2026 para destravar o WhatsApp.
+--
+-- Efeito: o CPF dos colaboradores volta a ser legível por qualquer usuário logado
+-- (S-08 reaberto). O resto de 20261202190000 continua valendo: usuarios_cpfs(),
+-- active_user_profiles sem as três colunas e o front sem select('*').
+--
+-- Para fechar de novo: trocar select('*') por colunas explícitas em todo sistema que
+-- lê user_profiles com a sessão do usuário (hub-whatsapp e os demais) e reaplicar o
+-- REVOKE/GRANT por coluna de 20261202190000.
+-- ═══════════════════════════════════════════════════════════════════════════════
+
+GRANT SELECT ON public.user_profiles TO authenticated;

@@ -198,6 +198,27 @@ export interface ChatMessage {
   nova?: boolean;
   /** Resposta de erro (limite do dia, IA fora): mostrada sem cartões. */
   falhou?: boolean;
+  /** D55: a reunião com Meet que a EVA preparou; o cartão cria quando a pessoa confirmar. */
+  reuniao?: ReuniaoEva | null;
+}
+
+/** D55: o cartão da reunião (api/_lib/ti-agente/chat.ts, ReuniaoChat). Com "bloqueio", não dá para criar. */
+export interface ReuniaoEva {
+  titulo: string;
+  /** "AAAA-MM-DDTHH:MM", em Brasília. */
+  inicio: string;
+  duracao: number;
+  /** user_id dos convidados citados. */
+  convidados: string[];
+  /** "qua 02/12, 10:00–10:30". */
+  quando?: string;
+  /** Nomes dos citados que recebem o convite e dos que ficam sem (sem e-mail do Google). */
+  com?: string[];
+  sem?: string[];
+  /** A conta fixa da TI, onde o evento fica. */
+  conta?: string;
+  quemSemEmail?: boolean;
+  bloqueio?: string;
 }
 
 /** `attention`: algo espera alguém (ex.: sugestões aguardando aprovação). */

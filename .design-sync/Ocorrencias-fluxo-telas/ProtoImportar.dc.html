@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Protótipo · Importar histórico</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.pi *{box-sizing:border-box}
+.pi{min-height:100vh;padding-left:256px;background:var(--bg-page);font-family:var(--font-sans);color:var(--fg-1)}
+.pi-main{max-width:880px;margin:0 auto;padding:var(--s-8) var(--s-8) 184px;display:flex;flex-direction:column;gap:var(--s-5)}
+@media (max-width:1023px){.pi-sb{display:none}.pi{padding-left:0}.pi-main{padding:var(--s-4) var(--s-4) 184px}}
+.pi-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-4)}
+.pi-col{display:flex;flex-direction:column;gap:var(--s-4)}
+.pi-fld{font-family:var(--font-sans);font-size:var(--text-sm);padding:9px 14px;border-radius:var(--r-lg);border:1px solid var(--slate-300);background:#fff;color:var(--gray-900)}
+.pi-link{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0;border:0;background:transparent;font-family:inherit;font-size:var(--text-sm);font-weight:600;color:var(--blue-600);cursor:pointer}
+.pi-dz{display:flex;flex-direction:column;align-items:center;gap:var(--s-2);padding:var(--s-10) var(--s-4);border:1px dashed var(--blue-300);border-radius:var(--r-xl);background:var(--slate-50);text-align:center}
+.pi-op{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:6px 0;font-size:13px;color:var(--gray-700)}
+.pi-li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-2) var(--s-3);padding:var(--s-3) 0;border-top:1px solid var(--gray-100);font-size:var(--text-sm);color:var(--gray-800)}
+.pi-li:first-child{border-top:0}
+</style>
+</helmet>
+<div class="pi">
+  <div class="pi-sb">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Sidebar" groups="{{ grupos }}" active="ocorrencias" on-navigate="{{ navegar }}" user-name="Marina Rocha" user-role="Qualidade · Analista"></x-import>
+  </div>
+
+  <main class="pi-main">
+    <div class="pi-col" style="gap: var(--s-2)">
+      <button type="button" class="pi-link" onClick="{{ sair }}" style="align-self: flex-start; min-height: 28px; font-weight: 500">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-left" size="{{ s16 }}"></x-import>
+        Ocorrências
+      </button>
+      <h1 style="margin: 0">Importar histórico</h1>
+      <p class="body" style="margin: 0">Ocorrências de 2026 registradas antes do FlowLab, para os indicadores e a análise de reincidência.</p>
+    </div>
+
+    <div style="padding: var(--s-3) var(--s-4); border: 1px solid var(--blue-200); border-radius: var(--r-lg); background: var(--blue-50)">
+      <div class="pi-row" style="gap: var(--s-3)">
+        <span style="color: var(--blue-700); display: flex"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="history" size="{{ s18 }}"></x-import></span>
+        <span style="flex: 1; font-size: var(--text-sm); color: var(--blue-900)"><b>Modo histórico:</b> sem assinaturas, sem prazos e sem notificações.</span>
+        <button type="button" class="pi-link" onClick="{{ alternarOpcoes }}" aria-expanded="{{ opcoesAria }}">{{ rotuloOpcoes }}</button>
+      </div>
+      <sc-if value="{{ opcoes }}" hint-placeholder-val="{{ false }}">
+        <div style="margin-top: var(--s-2); padding: var(--s-2) var(--s-4); border-radius: var(--r-lg); background: #fff">
+          <div class="pi-op">Pedir assinatura do colaborador <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Não</x-import></div>
+          <div class="pi-op">Enviar ao supervisor e à Diretoria <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Não</x-import></div>
+          <div class="pi-op">Contar prazo e enviar avisos <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Não</x-import></div>
+          <div class="pi-op">Entrar nos indicadores <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">Sim</x-import></div>
+          <div class="pi-op">Entrar na análise de reincidência <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">Sim</x-import></div>
+        </div>
+      </sc-if>
+    </div>
+
+    <ol aria-label="Passos" style="list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: var(--s-2)">
+      <sc-for list="{{ passos }}" as="item" hint-placeholder-count="3">
+        <li style="display: flex; align-items: center; gap: var(--s-2); min-width: 0; {{ item.liFlex }}">
+          <button type="button" onClick="{{ item.ir }}" aria-current="{{ item.atualAria }}" style="display: flex; align-items: center; gap: var(--s-2); padding: 4px 0; border: 0; background: transparent; font-family: inherit; cursor: pointer; white-space: nowrap">
+            <span style="width: 28px; height: 28px; flex: none; border-radius: var(--r-full); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; {{ item.bolinha }}"><sc-if value="{{ item.feito }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ item.tam }}"></x-import></sc-if><sc-if value="{{ item.naoFeito }}" hint-placeholder-val="{{ true }}">{{ item.n }}</sc-if></span>
+            <span style="font-size: var(--text-sm); {{ item.texto }}">{{ item.nome }}</span>
+          </button>
+          <sc-if value="{{ item.temLinha }}" hint-placeholder-val="{{ true }}">
+            <span aria-hidden="true" style="flex: 1; min-width: 12px; height: 2px; border-radius: 2px; {{ item.linha }}"></span>
+          </sc-if>
+        </li>
+      </sc-for>
+    </ol>
+
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+      <sc-if value="{{ p1 }}" hint-placeholder-val="{{ true }}">
+        <div class="pi-col">
+          <div class="pi-dz">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--blue-600)"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+            <p style="margin: 0; font-size: var(--text-base); font-weight: 600; color: var(--gray-900)">Arraste os documentos aqui</p>
+            <p class="small" style="margin: 0">PDF, JPG, PNG ou a planilha padrão do FlowLab · até 50 MB</p>
+            <div style="margin-top: var(--s-2)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" on-click="{{ selecionar }}">Selecionar arquivos</x-import></div>
+          </div>
+          <sc-if value="{{ arquivos }}" hint-placeholder-val="{{ false }}">
+            <div class="pi-row" style="gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 1px solid var(--gray-200); border-radius: var(--r-lg); background: #fff">
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="{{ s18 }}"></x-import>
+              <span style="flex: 1; font-size: var(--text-sm); color: var(--gray-900)">5 arquivos selecionados <span style="color: var(--gray-500)">· OC_hist_001.pdf e mais 4 · 6,8 MB</span></span>
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="icon" icon="x" aria-label="Remover arquivos" on-click="{{ limpar }}"></x-import>
+            </div>
+          </sc-if>
+          <div class="pi-row">
+            <label for="pi-ano" style="font-size: 14px; font-weight: 500; color: var(--slate-700)">Ano de referência</label>
+            <select class="pi-fld" id="pi-ano"><option>2026</option></select>
+          </div>
+          <p class="small" style="margin: 0">A leitura assistida extrai data, colaborador, setor e motivo de cada documento. Você confere tudo antes de salvar.</p>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ p2 }}" hint-placeholder-val="{{ false }}">
+        <div class="pi-col">
+          <div class="pi-row" style="gap: var(--s-2)">
+            <span style="font-size: var(--text-sm); font-weight: 600; color: var(--gray-900); margin-right: var(--s-2)">5 documentos lidos</span>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="success">{{ rotuloProntos }}</x-import>
+            <sc-if value="{{ pendente }}" hint-placeholder-val="{{ true }}">
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="warning">1 para verificar</x-import>
+            </sc-if>
+          </div>
+          <sc-if value="{{ decidido }}" hint-placeholder-val="{{ false }}">
+            <div class="pi-row" style="gap: var(--s-3); padding: var(--s-3) var(--s-4); border: 1px solid var(--gray-200); border-radius: var(--r-lg); background: var(--gray-50)">
+              <span style="color: var(--success-600); display: flex"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ s16 }}"></x-import></span>
+              <span style="flex: 1; font-size: var(--text-sm); color: var(--gray-800)">{{ textoDecisao }}</span>
+              <button type="button" class="pi-link" onClick="{{ desfazer }}">Desfazer</button>
+            </div>
+          </sc-if>
+          <sc-if value="{{ pendente }}" hint-placeholder-val="{{ true }}">
+          <div style="padding: var(--s-4); border: 1px solid rgba(245,158,11,.35); border-radius: var(--r-lg); background: var(--warning-50)">
+            <div class="pi-row" style="gap: var(--s-2) var(--s-3)">
+              <span style="flex: 1 1 320px; min-width: 0">
+                <span class="mono" style="color: var(--gray-600)">OC_hist_003.pdf</span><br>
+                <b style="font-size: var(--text-sm); color: var(--gray-900)">Falha no controle de temperatura</b>
+                <span class="small"> · Triagem · Carla Mendes · 05/08/2026</span><br>
+                <span style="font-size: 13px; color: var(--warning-800)">Mesma data, setor e motivo da OC-2026-0072, já cadastrada.</span>
+              </span>
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" on-click="{{ manter }}">Manter as duas</x-import>
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary" on-click="{{ descartar }}">Descartar</x-import>
+            </div>
+          </div>
+          </sc-if>
+          <div>
+            <button type="button" class="pi-link" onClick="{{ alternarProntos }}" aria-expanded="{{ prontosAria }}">
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ iconeProntos }}" size="{{ s16 }}"></x-import>
+              Prontos para salvar (4)
+            </button>
+            <sc-if value="{{ prontos }}" hint-placeholder-val="{{ false }}">
+              <div style="margin-top: var(--s-2)">
+                <div class="pi-li"><span class="mono" style="color: var(--gray-500); width: 120px">OC_hist_001.pdf</span><span style="flex: 1 1 220px">Volume insuficiente de amostra <span style="color: var(--gray-500)">· Coleta · 14/03</span></span></div>
+                <div class="pi-li"><span class="mono" style="color: var(--gray-500); width: 120px">OC_hist_002.jpg</span><span style="flex: 1 1 220px">Divergência de dados cadastrais <span style="color: var(--gray-500)">· Recepção · 27/06</span></span></div>
+                <div class="pi-li"><span class="mono" style="color: var(--gray-500); width: 120px">OC_hist_004.xlsx</span><span style="flex: 1 1 220px">Material recebido fora do prazo <span style="color: var(--gray-500)">· Área técnica · 18/09</span></span></div>
+                <div class="pi-li"><span class="mono" style="color: var(--gray-500); width: 120px">OC_hist_005.pdf</span><span style="flex: 1 1 220px">Não conformidade na identificação <span style="color: var(--gray-500)">· Coleta · 10/11</span></span></div>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ p3 }}" hint-placeholder-val="{{ false }}">
+        <div class="pi-col">
+          <h2 class="h3" style="margin: 0">Salvar na base histórica</h2>
+          <p class="body" style="margin: 0">{{ nSalvar }} registros entram na base de 2026, nos indicadores e na análise de reincidência. Nenhum aviso é enviado e ninguém precisa assinar.</p>
+          <p class="small" style="margin: 0">Cada registro guarda o documento de origem e quem importou.</p>
+        </div>
+      </sc-if>
+    </x-import>
+
+    <div class="pi-row">
+      <div style="flex: 1"></div>
+      <sc-if value="{{ temVoltar }}" hint-placeholder-val="{{ false }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" on-click="{{ voltar }}">Voltar</x-import>
+      </sc-if>
+      <sc-if value="{{ temContinuar }}" hint-placeholder-val="{{ true }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" disabled="{{ bloqueado }}" style="{{ estiloContinuar }}" on-click="{{ continuar }}">Continuar</x-import>
+      </sc-if>
+      <sc-if value="{{ ehUltimo }}" hint-placeholder-val="{{ false }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" icon="check-circle" on-click="{{ salvar }}">{{ rotuloSalvar }}</x-import>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"acoes":{"editor":null},"passoInicial":{"editor":"enum","options":["1","2","3"],"default":"1"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const passo = s.passo || parseInt(this.props.passoInicial ?? '1', 10) || 1;
+    const opcoes = !!s.opcoes;
+    const prontos = !!s.prontos;
+    const ir = (n) => () => this.setState({ passo: n });
+    const nomes = ['Enviar arquivos', 'Conferir', 'Salvar'];
+    const passos = nomes.map((nome, i) => {
+      const n = i + 1;
+      const feito = n < passo;
+      const atual = n === passo;
+      return {
+        n: n, nome: nome, feito: feito, naoFeito: !feito, tam: 16,
+        ir: ir(n),
+        temLinha: n < nomes.length,
+        liFlex: n < nomes.length ? 'flex: 1 1 auto' : 'flex: 0 0 auto',
+        atualAria: atual ? 'step' : 'false',
+        bolinha: atual ? 'background: var(--blue-600); color: #ffffff' : (feito ? 'background: var(--success-500); color: #ffffff' : 'background: #ffffff; color: var(--gray-500); border: 1px solid var(--gray-300)'),
+        texto: atual ? 'color: var(--gray-900); font-weight: 600' : 'color: var(--gray-600); font-weight: 500',
+        linha: feito ? 'background: var(--success-500)' : 'background: var(--gray-200)'
+      };
+    });
+    const a = this.props.acoes || {};
+    const avisar = (m) => { if (a.avisar) a.avisar(m); };
+    const arquivos = !!s.arquivos || passo > 1;
+    const decisao = s.decisao || '';
+    const nProntos = 4 + (decisao === 'manter' ? 1 : 0);
+    const bloqueado = (passo === 1 && !arquivos) || (passo === 2 && !decisao);
+    return {
+      navegar: (id) => {
+        if (id === 'painel' && a.irTelaQ) a.irTelaQ('painel');
+        else if (id === 'ocorrencias' && a.irTelaQ) a.irTelaQ('registros');
+        else avisar('Fora do escopo do protótipo de ocorrências.');
+      },
+      sair: () => { if (a.irTelaQ) a.irTelaQ('registros'); },
+      arquivos: arquivos,
+      selecionar: () => this.setState({ arquivos: true }),
+      limpar: () => this.setState({ arquivos: false }),
+      decidido: !!decisao,
+      pendente: !decisao,
+      textoDecisao: decisao === 'manter' ? 'OC_hist_003.pdf entra como registro separado da OC-2026-0072.' : 'OC_hist_003.pdf descartado: já estava na OC-2026-0072.',
+      manter: () => this.setState({ decisao: 'manter' }),
+      descartar: () => this.setState({ decisao: 'descartar' }),
+      desfazer: () => this.setState({ decisao: '' }),
+      rotuloProntos: nProntos + ' prontos',
+      nSalvar: String(nProntos),
+      rotuloSalvar: 'Salvar ' + nProntos + ' registros',
+      bloqueado: bloqueado,
+      estiloContinuar: bloqueado ? { opacity: 0.45, cursor: 'not-allowed' } : {},
+      salvar: () => {
+        avisar(nProntos + ' ocorrências antigas salvas na base histórica de 2026.');
+        if (a.irTelaQ) a.irTelaQ('registros');
+      },
+      grupos: [
+        { id: 'gerencial', label: 'Gerencial', items: [ { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' } ] },
+        { id: 'qualidade', label: 'Qualidade', items: [
+          { id: 'painel', label: 'Painel da Qualidade', icon: 'shield' },
+          { id: 'ocorrencias', label: 'Ocorrências', icon: 'alert-triangle' },
+          { id: 'indicadores', label: 'Indicadores', icon: 'trending-up' }
+        ] },
+        { id: 'operacoes', label: 'Operações', items: [ { id: 'requests', label: 'Solicitações', icon: 'file-text' } ] }
+      ],
+      s16: 16, s18: 18,
+      passos: passos,
+      p1: passo === 1, p2: passo === 2, p3: passo === 3,
+      temVoltar: passo > 1, temContinuar: passo < 3, ehUltimo: passo === 3,
+      voltar: () => this.setState({ passo: Math.max(1, passo - 1) }),
+      continuar: () => { if (!bloqueado) this.setState({ passo: Math.min(3, passo + 1) }); },
+      opcoes: opcoes,
+      opcoesAria: opcoes ? 'true' : 'false',
+      rotuloOpcoes: opcoes ? 'Ocultar opções' : 'Ver opções',
+      alternarOpcoes: () => this.setState({ opcoes: !opcoes }),
+      prontos: prontos,
+      prontosAria: prontos ? 'true' : 'false',
+      iconeProntos: prontos ? 'chevron-down' : 'chevron-right',
+      alternarProntos: () => this.setState({ prontos: !prontos })
+    };
+  }
+}
+</script>
+</body>
+</html>

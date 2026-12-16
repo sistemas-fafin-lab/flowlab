@@ -11,7 +11,8 @@
  * que têm o blob na réplica.
  *
  * Autorização: `Authorization: Bearer <access_token>` da sessão do operador
- * (exige canViewBilling ou a chave da tela).
+ * (exige canViewBilling ou a chave da tela), e só para requisição que está na foto
+ * de Glosas e Recursos (glosa_recurso_requisicoes), como o card de detalhe.
  *
  * Variáveis de ambiente: DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME
  *   + SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY para validar a sessão
@@ -22,6 +23,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
 import { listarImagensRequisicaoLegado } from '../faturamento/bdLab.js';
+import { ERRO_LEITURA_FOTO, FORA_DA_FOTO, requisicaoNaFotoDeGlosas } from '../faturamento/fotoGlosas.js';
 import { s3AplisConfigurado } from '../faturamento/s3Aplis.js';
 
 function primeiro(valor: string | string[] | undefined): string | undefined {
@@ -37,7 +39,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   try {
-    const erroAuth = await autorizarFaturamento(tokenDoHeader(req.headers.authorization), ['glosas']);
+    const token = tokenDoHeader(req.headers.authorization);
+    const erroAuth = await autorizarFaturamento(token, ['glosas']);
     if (erroAuth) {
       res.status(erroAuth.status).json(erroAuth.payload);
       return;
@@ -48,6 +51,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const idRequisicao = Number(bruto);
     if (!bruto || !Number.isInteger(idRequisicao) || idRequisicao < 1) {
       res.status(400).json({ success: false, error: 'Informe idRequisicao (inteiro positivo).' });
+      return;
+    }
+
+    // Só requisições que a tela mostra (S-12): sem isso, qualquer IdRequisicao do legado.
+    const naFoto = await requisicaoNaFotoDeGlosas(token as string, idRequisicao);
+    if (naFoto === 'erro') {
+      res.status(502).json({ success: false, error: ERRO_LEITURA_FOTO });
+      return;
+    }
+    if (naFoto === 'fora_da_foto') {
+      res.status(404).json({ success: false, error: FORA_DA_FOTO });
       return;
     }
 

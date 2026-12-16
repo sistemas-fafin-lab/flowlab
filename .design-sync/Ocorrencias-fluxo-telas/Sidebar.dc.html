@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Menu lateral do FlowLab</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.sb-i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sb-nav{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;font-size:14px;line-height:20px;font-weight:500;color:#4b5563;text-decoration:none}
+.sb-nav:hover{color:#111827}
+.sb-nav-on,.sb-nav-on:hover{background:linear-gradient(90deg,#2563eb,#1d4ed8);color:#fff;box-shadow:0 4px 10px -2px rgba(37,99,235,.35)}
+.sb-sub{display:block;padding:8px 12px;border-radius:8px;font-size:14px;line-height:20px;font-weight:500;color:#64748b;text-decoration:none}
+.sb-sub-on,.sb-sub-on:hover{background:rgba(239,246,255,.9);color:#2563eb}
+.sb-cat{margin:0 0 12px;padding:0 16px;font-size:10px;line-height:14px;font-weight:700;letter-spacing:.06em;color:#64748b}
+.sb-link{font-size:12px;line-height:16px;font-weight:500;color:#2563eb;text-decoration:none}
+</style>
+</helmet>
+<div style="width: 256px; min-height: 868px; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 24px; border: 1px solid rgba(255,255,255,.7); background: rgba(255,255,255,.78); box-shadow: 0 25px 50px -12px rgba(15,23,42,.14); overflow: hidden; font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; color: #1f2937">
+  <div style="height: 64px; display: flex; align-items: center; justify-content: center; padding: 0 16px; border-bottom: 1px solid rgba(229,231,235,.8); background: linear-gradient(90deg, #eff6ff, #eef2ff, #faf5ff)">
+    <img src="./assets/475d9e77759d9e7ef6bbdbc5d682e409.svg" alt="LAB Medicina Diagnóstica" style="height: 38px; width: auto">
+  </div>
+
+  <nav aria-label="Menu principal" style="flex: 1; padding: 20px 12px; display: flex; flex-direction: column">
+    <sc-if value="{{ isQualidade }}" hint-placeholder-val="{{ true }}">
+      <p class="sb-cat">GERENCIAL</p>
+      <a class="sb-nav" href="#">
+        <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
+        Dashboard
+      </a>
+      <p class="sb-cat" style="margin-top: 28px">OPERAÇÕES</p>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <a class="sb-nav" href="#">
+          <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
+          Solicitações
+        </a>
+        <a class="sb-nav sb-nav-on" href="QualidadeRegistros.dc.html">
+          <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          Qualidade
+          <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true" style="width: 16px; height: 16px; margin-left: auto; transform: rotate(180deg)"><path d="m6 9 6 6 6-6"/></svg>
+        </a>
+        <div style="margin: 2px 0 4px 24px; padding-left: 12px; border-left: 1px solid #e2e8f0; display: flex; flex-direction: column; gap: 2px">
+          <a class="sb-sub" href="#">Painel</a>
+          <a class="sb-sub sb-sub-on" href="QualidadeRegistros.dc.html" aria-current="page">Ocorrências</a>
+          <a class="sb-sub" href="#">Cortesias</a>
+          <a class="sb-sub" href="#">IHQ</a>
+          <a class="sb-sub" href="#">Riscos</a>
+          <a class="sb-sub" href="#">Indicadores</a>
+        </div>
+        <a class="sb-nav" href="#">
+          <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/></svg>
+          Board Setorial
+        </a>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isPessoal }}" hint-placeholder-val="{{ false }}">
+      <p class="sb-cat">OPERAÇÕES</p>
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <a class="sb-nav" href="#">
+          <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
+          Solicitações
+        </a>
+        <sc-if value="{{ isSupervisor }}" hint-placeholder-val="{{ false }}">
+          <a class="sb-nav" href="#">
+            <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
+            Estoque Departamental
+          </a>
+          <a class="sb-nav" href="#">
+            <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/></svg>
+            Board Setorial
+          </a>
+        </sc-if>
+        <a class="sb-nav sb-nav-on" href="{{ minhasHref }}" aria-current="page">
+          <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
+          Minhas ocorrências
+          <span title="{{ rotuloContador }}" style="margin-left: auto; min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: rgba(255,255,255,.25); color: #ffffff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center">{{ contador }}</span>
+        </a>
+      </div>
+    </sc-if>
+  </nav>
+
+  <div style="border-top: 1px solid rgba(229,231,235,.8); background: linear-gradient(90deg, #f9fafb, #f8fafc); padding: 12px">
+    <div style="display: flex; align-items: center; gap: 8px; padding: 10px; border-radius: 12px; background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,.05)">
+      <div style="width: 40px; height: 40px; flex: none; border-radius: 12px; background: linear-gradient(135deg, #3b82f6, #6366f1); color: #ffffff; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px -2px rgba(59,130,246,.35)">
+        <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      </div>
+      <div style="flex: 1; min-width: 0">
+        <p style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; color: #1f2937; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ nome }}</p>
+        <p style="margin: 0; font-size: 12px; line-height: 16px; color: #6b7280">{{ cargo }}</p>
+        <a class="sb-link" href="#">Meu perfil</a>
+      </div>
+      <button type="button" aria-label="Notificações" style="width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: #9ca3af; display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg class="sb-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+      </button>
+    </div>
+    <p style="margin: 8px 0 0; text-align: center; font-size: 12px; line-height: 16px; color: #9ca3af">Recolher</p>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"perfil":{"editor":"enum","options":["qualidade","supervisor","colaborador"],"default":"qualidade"},"$preview":{"width":256,"height":868}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const perfil = this.props.perfil ?? 'qualidade';
+    const pessoas = {
+      qualidade: { nome: 'Marina Rocha', cargo: 'Analista · Qualidade' },
+      supervisor: { nome: 'Ana Paula Mendes', cargo: 'Supervisora · Cadastro' },
+      colaborador: { nome: 'Fernanda Alves', cargo: 'Assistente · Cadastro' }
+    };
+    const pessoa = pessoas[perfil] || pessoas.qualidade;
+    const contador = perfil === 'supervisor' ? 3 : 1;
+    return {
+      isQualidade: perfil === 'qualidade',
+      isPessoal: perfil !== 'qualidade',
+      isSupervisor: perfil === 'supervisor',
+      minhasHref: perfil === 'supervisor' ? 'SupervisaoLista.dc.html' : 'ColaboradorMinhas.dc.html',
+      contador: contador,
+      rotuloContador: contador + (contador === 1 ? ' pendência' : ' pendências'),
+      nome: pessoa.nome,
+      cargo: pessoa.cargo
+    };
+  }
+}
+</script>
+</body>
+</html>

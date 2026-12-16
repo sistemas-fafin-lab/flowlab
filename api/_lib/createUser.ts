@@ -445,6 +445,20 @@ async function duplicadoForteAplis(deps: DependenciasAplis, cpf: string): Promis
   return `Já existe usuário no apLIS com este CPF: ${fortes.map((u) => `${u.login} (${u.nome})`).join(', ')}.`;
 }
 
+/**
+ * Situação de Guias (design D6): o filtro "Só as que eu admiti" precisa do login do apLIS da pessoa. Aqui é o
+ * único ponto onde a conta do Flow e o login novo do apLIS existem juntos. Falha não desfaz nada: o vínculo
+ * também é editável na gestão de usuários.
+ */
+async function vincularLoginAplis(supabase: Supabase, userId: string, login: string): Promise<void> {
+  try {
+    const { error } = await supabase.from('user_profiles').update({ login_aplis: login.toLowerCase() }).eq('id', userId);
+    if (error) console.error('[createUser] não foi possível gravar login_aplis:', error.message);
+  } catch (err) {
+    console.error('[createUser] não foi possível gravar login_aplis:', err instanceof Error ? err.message : err);
+  }
+}
+
 /** Modo `consultar`: só leitura. A pessoa já existe no Flow, no apLIS, no LabPoints? */
 async function fluxoConsultar(
   supabase: Supabase,
@@ -567,6 +581,7 @@ async function fluxoAcessos(
   if (preparado && !('problemas' in preparado)) {
     aplis = await executarAplis(preparado, callerId, aplisDeps);
     if (aplis.status !== 'criado') warnings.push(`O usuário do apLIS não foi criado: ${aplis.mensagem}`);
+    else if (porEmail) await vincularLoginAplis(supabase, porEmail.id, aplis.login);
   }
 
   const criouAlgum = labpoints?.status === 'criado' || aplis?.status === 'criado';
@@ -655,6 +670,37 @@ export async function createUserFlow(
     return { status: 400, payload: { success: false, error: 'Selecione o setor do LabPoints.' } };
   }
 
+  // ── 2b. O cargo cabe em quem cadastra? ──────────────────────────────────────
+  // A conta é gravada com a chave de serviço, então a trava do banco
+  // (perm_protege_perfil: trocar cargo exige canManageRoles) não vale aqui. Sem
+  // canManageRoles, o cargo do usuário novo só pode ter permissões que quem
+  // cadastra já tem; senão canManageUsers bastava para criar um Administrador.
+  if (customRoleId !== SOLICITANTE_ROLE_ID) {
+    const { data: cargo, error: cargoErr } = await supabase
+      .from('custom_roles')
+      .select('permissions')
+      .eq('id', customRoleId)
+      .maybeSingle();
+    if (cargoErr) {
+      console.error('[createUser] Erro ao ler o cargo:', cargoErr.message);
+      return { status: 500, payload: { success: false, error: 'Erro ao conferir o cargo escolhido.' } };
+    }
+    if (!cargo) {
+      return { status: 400, payload: { success: false, error: 'Cargo inexistente.' } };
+    }
+    const permissoesDoCargo: string[] = Array.isArray(cargo.permissions) ? cargo.permissions : [];
+    const acimaDoChamador = permissoesDoCargo.filter((p) => !callerPermissions.includes(p));
+    if (acimaDoChamador.length > 0 && !callerPermissions.includes('canManageRoles')) {
+      return {
+        status: 403,
+        payload: {
+          success: false,
+          error: 'Este cargo tem permissões que você não tem. Escolha outro cargo ou peça a quem gerencia cargos.',
+        },
+      };
+    }
+  }
+
   // ── 3. CPF já vinculado a outro perfil? ─────────────────────────────────────
   // user_profiles.cpf é UNIQUE (20250525130000_user_whitelist.sql). Sem esta
   // checagem a conta no Auth é criada primeiro e só depois o perfil leva 23505 —
@@ -740,6 +786,8 @@ export async function createUserFlow(
     aplis = await executarAplis(preparado, caller.user.id, aplisDeps);
     if (aplis.status !== 'criado') {
       warnings.push(`A conta do Flow foi criada, mas o usuário do apLIS não: ${aplis.mensagem}`);
+    } else {
+      await vincularLoginAplis(supabase, conta.userId, aplis.login);
     }
   }
 
