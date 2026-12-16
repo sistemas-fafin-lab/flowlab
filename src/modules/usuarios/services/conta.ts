@@ -120,6 +120,31 @@ export async function definirLoginAplisDoUsuario(userId: string, login: string |
   if (error) throw new ErroContaUsuario(error.message || 'Erro ao salvar o login do apLIS.');
 }
 
+/**
+ * Troca o CPF da conta pela RPC `usuario_trocar_cpf`. Um UPDATE direto em `user_profiles.cpf` é
+ * recusado pelo banco para quem já tem colaborador (`user_profiles_cpf_igual_ao_do_rh`).
+ * "Mesma pessoa" muda conta e colaborador no mesmo commit; "outra pessoa" desvincula o colaborador
+ * antigo (que fica no RH com o histórico), encerra as sessões da conta e o sync cria o novo com `nome`.
+ */
+export async function trocarCpfDoUsuario(params: {
+  userId: string;
+  cpf: string | null;
+  mesmaPessoa: boolean;
+  nome: string;
+}): Promise<void> {
+  const { error } = await supabase.rpc('usuario_trocar_cpf', {
+    p_user_id: params.userId,
+    p_cpf: params.cpf,
+    p_mesma_pessoa: params.mesmaPessoa,
+    p_nome: params.nome,
+  });
+  if (!error) return;
+  // As mensagens do RAISE EXCEPTION já são escritas para o usuário final.
+  const recusadoPeloBanco = ['42501', '22023', '23514', 'P0002'].includes(error.code);
+  if (!recusadoPeloBanco) console.error('Erro ao alterar o CPF:', error);
+  throw new ErroContaUsuario(recusadoPeloBanco ? error.message : 'Erro ao alterar o CPF. Tente novamente.');
+}
+
 function enviarAvisoTrocaDeEmail(params: { nome: string; emailAntigo: string; emailNovo: string }): void {
   // Avisa no endereço novo — sem isso a pessoa só descobre a troca quando o login falha.
   // Best-effort: a troca já está commitada, uma falha de SMTP não pode derrubar a operação.
@@ -157,6 +182,10 @@ export interface EntradaSalvarEdicaoUsuario {
   departamento: Department;
   departamentoAtual: Department;
   cpfEditado: { cpf: string | null; mudou: boolean };
+  /** Só conta quando um CPF existente é trocado: false = passar a conta para outra pessoa. */
+  cpfMesmaPessoa: boolean;
+  /** Chamado logo após a conta passar para outra pessoa, antes das etapas seguintes. */
+  aoPassarContaParaOutraPessoa?: () => void;
   /** Alçada gravada por upsert na mesma posição do envio (erro apenas no console). */
   alcada?: DadosAlcadaUsuario;
 }
@@ -169,17 +198,29 @@ export interface ResultadoSalvarEdicaoUsuario {
 
 /**
  * Grava a edição do usuário mantendo a ordem sem transação:
- * 1. E-mail (RPC `change_user_email` + aviso `user_email_changed` best-effort)
- * 2. Login do apLIS (RPC `definir_login_aplis`)
- * 3. Update de `user_profiles` (com tratamento de CPF recusado)
- * 4. Alçada (upsert em `user_approval_limits`; erro apenas no console)
- * 5. Departamento pelo RH (`definirDepartamentoDoUsuario`)
+ * 1. CPF (RPC `usuario_trocar_cpf`): primeiro porque é a que mais recusa (CPF de outra pessoa),
+ *    e a troca de e-mail derruba o acesso antigo na hora
+ * 2. E-mail (RPC `change_user_email` + aviso `user_email_changed` best-effort)
+ * 3. Login do apLIS (RPC `definir_login_aplis`)
+ * 4. Update de `user_profiles` (nome, cargo e, só se mudou, departamento)
+ * 5. Alçada (upsert em `user_approval_limits`; erro apenas no console)
+ * 6. Departamento pelo RH (`definirDepartamentoDoUsuario`)
  */
 export async function salvarEdicaoUsuario(
   entrada: EntradaSalvarEdicaoUsuario,
 ): Promise<ResultadoSalvarEdicaoUsuario> {
   const novoEmail = entrada.email.trim().toLowerCase();
   const emailAlterado = novoEmail !== entrada.emailAtual.trim().toLowerCase();
+
+  if (entrada.cpfEditado.mudou) {
+    await trocarCpfDoUsuario({
+      userId: entrada.userId,
+      cpf: entrada.cpfEditado.cpf,
+      mesmaPessoa: entrada.cpfMesmaPessoa,
+      nome: entrada.nome,
+    });
+    if (!entrada.cpfMesmaPessoa) entrada.aoPassarContaParaOutraPessoa?.();
+  }
 
   if (emailAlterado) {
     await alterarEmailDoUsuario(entrada.userId, novoEmail);
@@ -195,22 +236,20 @@ export async function salvarEdicaoUsuario(
     await definirLoginAplisDoUsuario(entrada.userId, novoLoginAplis || null);
   }
 
+  // O departamento só vai quando foi mudado na tela: ao ganhar colaborador (troca de CPF acima), o
+  // departamento do RH passa para a conta pelo trigger colaboradores_seguir_departamento, e regravar
+  // o valor antigo do formulário desfaria isso. Quando muda, definirDepartamentoDoUsuario (abaixo)
+  // leva a troca para o colaborador.
   const { error } = await supabase
     .from('user_profiles')
     .update({
       name: entrada.nome,
       custom_role_id: entrada.customRoleId || null,
-      department: entrada.departamento,
-      ...(entrada.cpfEditado.mudou ? { cpf: entrada.cpfEditado.cpf } : {}),
+      ...(entrada.departamento !== entrada.departamentoAtual ? { department: entrada.departamento } : {}),
       updated_at: new Date().toISOString(),
     })
     .eq('id', entrada.userId);
 
-  if (error && entrada.cpfEditado.mudou && (error.code === '23514' || error.message.includes('user_profiles_cpf_key'))) {
-    throw new ErroContaUsuario(
-      error.code === '23514' ? error.message : 'Este CPF já está cadastrado em outro usuário.',
-    );
-  }
   if (error) throw error;
 
   if (entrada.alcada) {

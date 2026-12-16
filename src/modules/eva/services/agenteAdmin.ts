@@ -139,6 +139,46 @@ type CampoEditavel =
 
 export interface Pessoa { id: string; name: string; department?: string | null }
 
+/** D51: as colunas do Google, lidas à parte (sem a migration, a aba segue sem elas). */
+export interface ConfigGoogleEva {
+  google_agenda_ativa: boolean;
+  reuniao_agenda_titulo: string | null;
+  google_notas_ativa: boolean;
+  google_gmail_ativo: boolean;
+  gmail_desde: string | null;
+  gmail_solicitante_padrao: string | null;
+  google_verificado_em: string | null;
+  google_ultimo_erro: string | null;
+}
+
+type CampoGoogle = 'google_agenda_ativa' | 'reuniao_agenda_titulo' | 'google_notas_ativa' | 'google_gmail_ativo' | 'gmail_desde' | 'gmail_solicitante_padrao';
+
+export type TesteServicoGoogle = { ok: true; detalhe: string } | { ok: false; erro: string };
+
+/** O "Testar conexão" (rota agente-google). */
+export interface TesteGoogle {
+  configurado: boolean;
+  /** As variáveis que faltam na Vercel, quando não está configurado. */
+  faltando?: string[];
+  conta?: string;
+  agenda?: TesteServicoGoogle;
+  drive?: TesteServicoGoogle;
+  gmail?: TesteServicoGoogle;
+  /** A próxima reunião da equipe que a EVA achou na agenda (com o título de Configurações). */
+  reuniao?: { titulo: string; dia: string; hora: string } | null;
+}
+
+/** D54: um e-mail da conta fixa e o que a EVA fez com ele. */
+export interface EmailLido {
+  gmail_id: string;
+  remetente: string | null;
+  assunto: string | null;
+  resultado: 'chamado' | 'comentario' | 'ignorado' | 'erro';
+  motivo: string | null;
+  created_at: string;
+  chamado: { codigo: string } | null;
+}
+
 /** D50: uma rotina da aba Rotinas, com o último card que ela criou. */
 export interface RotinaEva extends Rotina {
   ultimo_card: { codigo: string } | null;
@@ -424,11 +464,14 @@ export const agenteAdmin = {
     id?: string; user_id: string; apelidos: string[]; whatsapp: string | null; recebe_cobranca: boolean;
     recebe_relatorio: boolean; recebe_alertas: boolean; ativo: boolean;
     ausente_de: string | null; ausente_ate: string | null; ausencia_motivo: string | null;
+    /** D52: só vai quando a coluna existe (undefined = a migration do Google não foi aplicada). */
+    google_email?: string | null;
   }): Promise<void> {
     const linha = {
       user_id: m.user_id, apelidos: m.apelidos, whatsapp: m.whatsapp, recebe_cobranca: m.recebe_cobranca,
       recebe_relatorio: m.recebe_relatorio, recebe_alertas: m.recebe_alertas, ativo: m.ativo,
       ausente_de: m.ausente_de, ausente_ate: m.ausente_ate, ausencia_motivo: m.ausencia_motivo,
+      ...(m.google_email !== undefined ? { google_email: m.google_email } : {}),
     };
     const { error } = m.id
       ? await supabase.from('ti_agente_membros').update(linha).eq('id', m.id)
@@ -494,6 +537,43 @@ export const agenteAdmin = {
     const { data, error } = await supabase.from('ti_agente_config').update(mudanca).eq('id', true).select('id');
     erro(error);
     if (!data?.length) throw new Error('Sem permissão para alterar a configuração da EVA.');
+  },
+
+  /** D51: null = a migration do Google ainda não foi aplicada. */
+  async lerConfigGoogle(): Promise<ConfigGoogleEva | null> {
+    const { data, error } = await supabase
+      .from('ti_agente_config')
+      .select('google_agenda_ativa, reuniao_agenda_titulo, google_notas_ativa, google_gmail_ativo, gmail_desde, gmail_solicitante_padrao, google_verificado_em, google_ultimo_erro')
+      .eq('id', true)
+      .maybeSingle();
+    if (error || !data) return null;
+    return data as ConfigGoogleEva;
+  },
+
+  async salvarConfigGoogle(mudanca: Partial<Pick<ConfigGoogleEva, CampoGoogle>>): Promise<void> {
+    const { data, error } = await supabase.from('ti_agente_config').update(mudanca).eq('id', true).select('id');
+    erro(error);
+    if (!data?.length) throw new Error('Sem permissão para alterar a configuração da EVA.');
+  },
+
+  testarGoogle: () => chamarEva<TesteGoogle>('agente-google', { acao: 'testar' }),
+
+  /** D54: os últimos e-mails lidos. null = sem a tabela (migration não aplicada). */
+  async emailsLidos(limite = 8): Promise<EmailLido[] | null> {
+    const { data, error } = await supabase
+      .from('ti_agente_emails')
+      .select('gmail_id, remetente, assunto, resultado, motivo, created_at, chamado:it_requests(codigo)')
+      .order('created_at', { ascending: false })
+      .limit(limite);
+    if (error) return null;
+    return (data ?? []) as unknown as EmailLido[];
+  },
+
+  /** D52: o e-mail do Google de cada membro (id do membro → e-mail). null = sem a coluna. */
+  async lerEmailsGoogle(): Promise<Record<string, string | null> | null> {
+    const { data, error } = await supabase.from('ti_agente_membros').select('id, google_email');
+    if (error) return null;
+    return Object.fromEntries((data ?? []).map((m) => [m.id as string, (m.google_email as string | null) ?? null]));
   },
 
   /** Uso da IA nos últimos 7 dias (RN14): por provedor e finalidade, e o último erro do Claude. */

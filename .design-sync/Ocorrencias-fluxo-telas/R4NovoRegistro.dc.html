@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Refeita 4 · Novo registro de ocorrência</title>
+<script src="./_runtime/react.js"></script>
+<script src="./_runtime/react-dom.js"></script>
+<script src="./_runtime/support.js"></script>
+<link rel="stylesheet" href="ds/flowlab/colors_and_type.css">
+<script src="ds/flowlab/_ds_bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.r4 *{box-sizing:border-box}
+.r4{min-height:100vh;padding-left:256px;background:var(--bg-page);font-family:var(--font-sans);color:var(--fg-1)}
+.r4-main{max-width:880px;margin:0 auto;padding:var(--s-8);display:flex;flex-direction:column;gap:var(--s-6)}
+@media (max-width:1023px){.r4-sb{display:none}.r4{padding-left:0}.r4-main{padding:var(--s-4)}}
+.r4-row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s-3) var(--s-4)}
+.r4-col{display:flex;flex-direction:column;gap:var(--s-4)}
+.r4-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-4)}
+.r4-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s-3)}
+@media (max-width:760px){.r4-g3,.r4-g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.r4-lbl{display:block;font-size:14px;font-weight:500;color:var(--slate-700);margin-bottom:6px}
+.r4-opc{font-weight:400;color:var(--gray-500)}
+.r4-fld{width:100%;font-family:var(--font-sans);font-size:var(--text-sm);line-height:1.5;padding:12px 16px;border-radius:var(--r-lg);border:1px solid var(--slate-300);background:#fff;color:var(--gray-900)}
+textarea.r4-fld{display:block;resize:vertical}
+.r4-box{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border:1px solid var(--gray-200);border-radius:var(--r-lg);background:var(--gray-50)}
+.r4-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:var(--r-md);background:var(--blue-50);color:var(--blue-800);font-size:13px;font-weight:500}
+.r4-rad{display:flex;align-items:center;gap:10px;min-height:48px;padding:0 var(--s-4);border:1px solid var(--gray-200);border-radius:var(--r-lg);background:#fff;font-size:var(--text-sm);font-weight:500;color:var(--gray-700);cursor:pointer}
+.r4-rad-on{border:2px solid var(--blue-500);background:var(--blue-50);color:var(--blue-900)}
+.r4-dz{display:flex;align-items:center;justify-content:center;gap:var(--s-3);padding:var(--s-4);border:1px dashed var(--blue-300);border-radius:var(--r-lg);background:var(--slate-50);font-size:var(--text-sm);color:var(--gray-600)}
+.r4-sum{display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-4);border-top:1px solid var(--gray-100)}
+.r4-sum:first-child{border-top:0}
+.r4-link{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0;border:0;background:transparent;font-family:inherit;font-size:var(--text-sm);font-weight:600;color:var(--blue-600);cursor:pointer}
+</style>
+</helmet>
+<div class="r4">
+  <div class="r4-sb">
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Sidebar" groups="{{ grupos }}" active="ocorrencias" user-name="Marina Rocha" user-role="Qualidade · Analista"></x-import>
+  </div>
+
+  <main class="r4-main">
+    <div class="r4-col" style="gap: var(--s-2)">
+      <a href="#" style="display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-sm); font-weight: 500; align-self: flex-start">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-left" size="{{ s16 }}"></x-import>
+        Ocorrências
+      </a>
+      <div class="r4-row" style="justify-content: space-between">
+        <h1 style="margin: 0">Novo registro</h1>
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="neutral">Rascunho</x-import>
+      </div>
+      <p class="small" style="margin: 0">OC-2026-0152 · aberto por Marina Rocha em 11/12/2026 às 14:35 · salvo automaticamente</p>
+    </div>
+
+    <ol aria-label="Passos" style="list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: var(--s-2)">
+      <sc-for list="{{ passos }}" as="item" hint-placeholder-count="4">
+        <li style="display: flex; align-items: center; gap: var(--s-2); min-width: 0; {{ item.liFlex }}">
+          <button type="button" onClick="{{ item.ir }}" aria-current="{{ item.atualAria }}" style="display: flex; align-items: center; gap: var(--s-2); padding: 4px 0; border: 0; background: transparent; font-family: inherit; cursor: pointer; white-space: nowrap">
+            <span style="width: 28px; height: 28px; flex: none; border-radius: var(--r-full); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; {{ item.bolinha }}"><sc-if value="{{ item.feito }}" hint-placeholder-val="{{ false }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="{{ item.tam }}"></x-import></sc-if><sc-if value="{{ item.naoFeito }}" hint-placeholder-val="{{ true }}">{{ item.n }}</sc-if></span>
+            <span style="font-size: var(--text-sm); {{ item.texto }}">{{ item.nome }}</span>
+          </button>
+          <sc-if value="{{ item.temLinha }}" hint-placeholder-val="{{ true }}">
+            <span aria-hidden="true" style="flex: 1; min-width: 12px; height: 2px; border-radius: 2px; {{ item.linha }}"></span>
+          </sc-if>
+        </li>
+      </sc-for>
+    </ol>
+
+    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Card">
+      <sc-if value="{{ p1 }}" hint-placeholder-val="{{ true }}">
+        <div class="r4-col">
+          <div>
+            <h2 class="h3" style="margin: 0">O que aconteceu</h2>
+            <p class="small" style="margin: 2px 0 0">Escreva o fato como aconteceu. Os dados do paciente não são copiados para o registro.</p>
+          </div>
+          <div class="r4-g3">
+            <div><label class="r4-lbl" for="r4-origem">Origem</label><select class="r4-fld" id="r4-origem"><option>apLIS nº 8812</option><option>Cadastro manual</option></select></div>
+            <div><label class="r4-lbl" for="r4-unidade">Unidade</label><select class="r4-fld" id="r4-unidade"><option>Selecione</option></select></div>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Input" label="Data do fato" default-value="11/12/2026"></x-import>
+          </div>
+          <div><label class="r4-lbl" for="r4-motivo">Motivo</label><select class="r4-fld" id="r4-motivo"><option>Identificação incompleta da amostra</option></select></div>
+          <div><label class="r4-lbl" for="r4-desc">Descrição detalhada</label><textarea class="r4-fld" id="r4-desc" rows="4">Tubo de soro chegou à triagem sem etiqueta de identificação. Veio junto de outros dois tubos do mesmo atendimento, já etiquetados.</textarea></div>
+          <div><label class="r4-lbl" for="r4-prov">Providências imediatas</label><textarea class="r4-fld" id="r4-prov" rows="2">Amostra separada e coleta refeita no mesmo dia, com aviso ao paciente pela recepção.</textarea></div>
+          <div style="border-top: 1px solid var(--gray-100); padding-top: var(--s-3)">
+            <button type="button" class="r4-link" onClick="{{ alternarReq }}" aria-expanded="{{ reqAria }}">
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ reqIcone }}" size="{{ s16 }}"></x-import>
+              Vincular requisição e amostra <span class="r4-opc">(opcional)</span>
+            </button>
+            <sc-if value="{{ req }}" hint-placeholder-val="{{ false }}">
+              <div class="r4-col" style="margin-top: var(--s-3)">
+                <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4)">
+                  <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Input" label="Número da requisição" default-value="0040002021417"></x-import>
+                  <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Input" label="ID da amostra" placeholder="AM-000123"></x-import>
+                </div>
+                <p class="small" style="margin: 0">apLIS · req. 0040002021417 · atendimento em 11/12/2026 · paciente CPF final 1169</p>
+              </div>
+            </sc-if>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ p2 }}" hint-placeholder-val="{{ false }}">
+        <div class="r4-col">
+          <div>
+            <h2 class="h3" style="margin: 0">Setor e envolvidos</h2>
+            <p class="small" style="margin: 2px 0 0">O supervisor vem dos responsáveis do departamento cadastrados pelo RH.</p>
+          </div>
+          <div><label class="r4-lbl" for="r4-setor">Setor onde aconteceu</label><select class="r4-fld" id="r4-setor"><option>Coleta</option></select></div>
+          <div class="r4-box">
+            <span aria-hidden="true" style="width: 36px; height: 36px; flex: none; border-radius: var(--r-full); background: var(--indigo-100); color: var(--indigo-700); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700">PM</span>
+            <span style="flex: 1"><span class="small">Supervisor que recebe</span><br><b style="font-size: var(--text-sm); color: var(--gray-900)">Patrícia Melo · responde pela Coleta</b></span>
+            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost">Trocar</x-import>
+          </div>
+          <div>
+            <label class="r4-lbl" for="r4-envolvidos">Colaboradores envolvidos</label>
+            <div class="r4-row" style="gap: var(--s-2); padding: 8px 10px; border: 1px solid var(--slate-300); border-radius: var(--r-lg); background: #fff">
+              <span class="r4-chip">Bruno Almeida <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="{{ s14 }}"></x-import></span>
+              <span class="r4-chip" style="background: var(--warning-50); color: var(--warning-800)">Diego Ramos · sem conta <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="{{ s14 }}"></x-import></span>
+              <input id="r4-envolvidos" placeholder="Adicionar colaborador" style="flex: 1; min-width: 160px; padding: 6px; border: 0; outline: 0; font-family: inherit; font-size: var(--text-sm); background: transparent">
+            </div>
+            <p class="small" style="margin: 6px 0 0; color: var(--warning-800)">Diego Ramos ainda não tem conta no FlowLab: peça o acesso à TI para ele conseguir assinar a ciência.</p>
+          </div>
+          <div>
+            <label class="r4-lbl" for="r4-relacionados">Setores relacionados <span class="r4-opc">(opcional)</span></label>
+            <div class="r4-row" style="gap: var(--s-2); padding: 8px 10px; border: 1px solid var(--slate-300); border-radius: var(--r-lg); background: #fff">
+              <span class="r4-chip">Recepção <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="{{ s14 }}"></x-import></span>
+              <input id="r4-relacionados" placeholder="Adicionar setor" style="flex: 1; min-width: 160px; padding: 6px; border: 0; outline: 0; font-family: inherit; font-size: var(--text-sm); background: transparent">
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ p3 }}" hint-placeholder-val="{{ false }}">
+        <div class="r4-col">
+          <div>
+            <h2 class="h3" style="margin: 0">Classificação e evidências</h2>
+            <p class="small" style="margin: 2px 0 0">A Qualidade escolhe o nível e justifica, como no POP-QL-01.</p>
+          </div>
+          <fieldset style="margin: 0; padding: 0; border: 0">
+            <legend class="r4-lbl" style="padding: 0">Classificação do risco</legend>
+            <div class="r4-g4">
+              <label class="r4-rad"><input type="radio" name="r4-risco" style="accent-color: var(--blue-600)">Baixo</label>
+              <label class="r4-rad r4-rad-on"><input type="radio" name="r4-risco" checked="" style="accent-color: var(--blue-600)">Médio</label>
+              <label class="r4-rad"><input type="radio" name="r4-risco" style="accent-color: var(--blue-600)">Alto</label>
+              <label class="r4-rad"><input type="radio" name="r4-risco" style="accent-color: var(--blue-600)">Crítico</label>
+            </div>
+          </fieldset>
+          <div><label class="r4-lbl" for="r4-just">Justificativa da classificação</label><textarea class="r4-fld" id="r4-just" rows="2">A coleta foi refeita no mesmo dia e o resultado não atrasou, mas o paciente precisou voltar.</textarea></div>
+          <div>
+            <p class="r4-lbl">Evidências <span class="r4-opc">(opcional)</span></p>
+            <div class="r4-dz">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--blue-600)"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" x2="12" y1="3" y2="15"></line></svg>
+              <span>Arraste arquivos ou <button type="button" class="r4-link" style="min-height: 0">selecione</button> · PDF ou imagem, até 10 MB</span>
+            </div>
+            <div class="r4-box" style="margin-top: var(--s-2); background: #fff">
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="{{ s18 }}"></x-import>
+              <span style="flex: 1; font-size: var(--text-sm); color: var(--gray-900)">foto_tubo_sem_etiqueta.jpg <span style="color: var(--gray-500)">· 2,4 MB</span></span>
+              <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--gray-600); cursor: pointer"><input type="checkbox" checked="" style="width: 16px; height: 16px; accent-color: var(--blue-600); margin: 0">Visível ao colaborador</label>
+            </div>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ p4 }}" hint-placeholder-val="{{ false }}">
+        <div class="r4-col">
+          <div>
+            <h2 class="h3" style="margin: 0">Revisar e enviar</h2>
+            <p class="small" style="margin: 2px 0 0">Depois do envio, só uma devolução do supervisor reabre a edição.</p>
+          </div>
+          <div style="border: 1px solid var(--gray-100); border-radius: var(--r-lg)">
+            <div class="r4-sum"><span style="flex: 1"><span class="small">Ocorrência</span><br><span style="font-size: var(--text-sm); color: var(--gray-900)">Identificação incompleta da amostra · fato em 11/12/2026</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="edit" on-click="{{ ir1 }}">Editar</x-import></div>
+            <div class="r4-sum"><span style="flex: 1"><span class="small">Setor e envolvidos</span><br><span style="font-size: var(--text-sm); color: var(--gray-900)">Coleta · Bruno Almeida e Diego Ramos</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="edit" on-click="{{ ir2 }}">Editar</x-import></div>
+            <div class="r4-sum"><span style="flex: 1"><span class="small">Classificação</span><br><span style="font-size: var(--text-sm); color: var(--gray-900)">Risco médio · 1 evidência visível ao colaborador</span></span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" icon="edit" on-click="{{ ir3 }}">Editar</x-import></div>
+          </div>
+          <div style="display: flex; gap: var(--s-3); padding: var(--s-4); border: 1px solid var(--blue-200); border-radius: var(--r-lg); background: var(--blue-50)">
+            <span style="color: var(--blue-600); display: flex"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="clock" size="{{ s18 }}"></x-import></span>
+            <span>
+              <b style="font-size: var(--text-sm); color: var(--blue-900)">Patrícia Melo recebe agora e tem até 16/12/2026 às 14:35 para tratar</b><br>
+              <span style="font-size: 13px; color: var(--blue-800)">3 dias úteis a partir do envio. Ela é avisada no FlowLab e por e-mail, sem dados da ocorrência no corpo do e-mail.</span>
+            </span>
+          </div>
+        </div>
+      </sc-if>
+    </x-import>
+
+    <div class="r4-row">
+      <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="secondary">Salvar rascunho</x-import>
+      <div style="flex: 1"></div>
+      <sc-if value="{{ temVoltar }}" hint-placeholder-val="{{ false }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="ghost" on-click="{{ voltar }}">Voltar</x-import>
+      </sc-if>
+      <sc-if value="{{ temContinuar }}" hint-placeholder-val="{{ true }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" on-click="{{ continuar }}">Continuar</x-import>
+      </sc-if>
+      <sc-if value="{{ ehUltimo }}" hint-placeholder-val="{{ false }}">
+        <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" icon="check-circle">Enviar ao supervisor</x-import>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"passoInicial":{"editor":"enum","options":["1","2","3","4"],"default":"1"},"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const s = this.state || {};
+    const passo = s.passo || parseInt(this.props.passoInicial ?? '1', 10) || 1;
+    const req = !!s.req;
+    const ir = (n) => () => this.setState({ passo: n });
+    const nomes = ['Ocorrência', 'Setor e envolvidos', 'Classificação', 'Revisar e enviar'];
+    const passos = nomes.map((nome, i) => {
+      const n = i + 1;
+      const feito = n < passo;
+      const atual = n === passo;
+      return {
+        nome: nome,
+        n: n,
+        feito: feito,
+        naoFeito: !feito,
+        tam: 16,
+        ir: ir(n),
+        temLinha: n < nomes.length,
+        liFlex: n < nomes.length ? 'flex: 1 1 auto' : 'flex: 0 0 auto',
+        atualAria: atual ? 'step' : 'false',
+        bolinha: atual ? 'background: var(--blue-600); color: #ffffff' : (feito ? 'background: var(--success-500); color: #ffffff' : 'background: #ffffff; color: var(--gray-500); border: 1px solid var(--gray-300)'),
+        texto: atual ? 'color: var(--gray-900); font-weight: 600' : 'color: var(--gray-600); font-weight: 500',
+        linha: feito ? 'background: var(--success-500)' : 'background: var(--gray-200)'
+      };
+    });
+    return {
+      grupos: [
+        { id: 'gerencial', label: 'Gerencial', items: [ { id: 'dashboard', label: 'Dashboard', icon: 'layout-dashboard' } ] },
+        { id: 'qualidade', label: 'Qualidade', items: [
+          { id: 'painel', label: 'Painel da Qualidade', icon: 'shield' },
+          { id: 'ocorrencias', label: 'Ocorrências', icon: 'alert-triangle' },
+          { id: 'indicadores', label: 'Indicadores', icon: 'trending-up' }
+        ] },
+        { id: 'operacoes', label: 'Operações', items: [ { id: 'requests', label: 'Solicitações', icon: 'file-text' } ] }
+      ],
+      s14: 14, s16: 16, s18: 18,
+      passos: passos,
+      p1: passo === 1, p2: passo === 2, p3: passo === 3, p4: passo === 4,
+      temVoltar: passo > 1, temContinuar: passo < 4, ehUltimo: passo === 4,
+      voltar: () => this.setState({ passo: Math.max(1, passo - 1) }),
+      continuar: () => this.setState({ passo: Math.min(4, passo + 1) }),
+      ir1: ir(1), ir2: ir(2), ir3: ir(3),
+      req: req,
+      reqAria: req ? 'true' : 'false',
+      reqIcone: req ? 'chevron-down' : 'chevron-right',
+      alternarReq: () => this.setState({ req: !req })
+    };
+  }
+}
+</script>
+</body>
+</html>

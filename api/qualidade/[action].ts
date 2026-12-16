@@ -29,6 +29,7 @@ import qualidadeBuscarFunilCancer from '../_lib/handlers/qualidade-buscar-funil-
 import qualidadeBuscarDetalheCancer from '../_lib/handlers/qualidade-buscar-detalhe-cancer.js';
 import qualidadeGerarExportacaoCancer from '../_lib/handlers/qualidade-gerar-exportacao-cancer.js';
 import qualidadeBaixarExportacaoCancer from '../_lib/handlers/qualidade-baixar-exportacao-cancer.js';
+import * as ocorrencia from '../_lib/handlers/qualidade-ocorrencia.js';
 
 // sync-* consulta o MySQL de backup do laboratório (pode ser lento) e
 // gerar-exportacao-cancer monta um CSV e sobe ao Storage — ambos passam
@@ -53,6 +54,12 @@ const ROTAS: Record<string, Handler> = {
   'buscar-detalhe-cancer': qualidadeBuscarDetalheCancer,
   'gerar-exportacao-cancer': qualidadeGerarExportacaoCancer,
   'baixar-exportacao-cancer': qualidadeBaixarExportacaoCancer,
+  // Registro de ocorrência + Autentique. O webhook fica em autentique-webhook.ts (corpo cru).
+  'ocorrencia-gerar-termo': ocorrencia.gerarTermo,
+  'ocorrencia-gerar-registro-final': ocorrencia.gerarRegistroFinal,
+  'ocorrencia-devolver-supervisor': ocorrencia.devolverSupervisor,
+  'ocorrencia-cancelar': ocorrencia.cancelar,
+  'ocorrencia-atualizar-documentos': ocorrencia.atualizar,
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {

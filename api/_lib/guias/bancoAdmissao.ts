@@ -23,8 +23,14 @@ export const SOBREPOSICAO_MS = 10 * 60 * 1000;
 export const JANELA_CONFIRMACAO_MS = 3 * 24 * 60 * 60 * 1000;
 export const MAX_LINHAS = 5_000;
 
+/**
+ * Leitura do banco da Admissão ligada? Desligada em 14/12/2026: a fila voltou a vir só do apLIS
+ * (backupAplis.ts). O código fica para voltar ao padrão da Admissão: basta trocar para true.
+ */
+export const ADMISSAO_ATIVA = false;
+
 export function bancoAdmissaoConfigurado(): boolean {
-  return Boolean((process.env.ADMISSAO_DB_URL ?? '').trim());
+  return ADMISSAO_ATIVA && Boolean((process.env.ADMISSAO_DB_URL ?? '').trim());
 }
 
 /** Nome do banco na URL de conexão, ou '' quando ela termina em "/" ou sem caminho. */
@@ -152,6 +158,7 @@ export async function lerAdmissoes(desde: Date, ate: Date = new Date()): Promise
 
 /** Quem já teve entrada no sistema de Admissão (nome e login do apLIS). Lança em falha. */
 export async function lerAutoresAdmissao(): Promise<{ nome: string | null; login: string | null }[]> {
+  if (!bancoAdmissaoConfigurado()) return [];
   const r = await consultar('SELECT DISTINCT admitida_por_nome, admitida_por_login_aplis FROM flowlab.guias_admitidas', []);
   return r.rows.map((l) => ({ nome: texto(l.admitida_por_nome), login: texto(l.admitida_por_login_aplis) }));
 }

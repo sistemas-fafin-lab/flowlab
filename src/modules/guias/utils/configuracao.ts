@@ -56,6 +56,8 @@ export interface IntervaloImportacaoIso {
 }
 
 export type ItemResumoImportacao = Pick<ResumoSincronizacao, 'status' | 'importadas' | 'erro'> & {
+  /** 'admissao' = sistema de Admissão; qualquer outra = backup do apLIS. */
+  fonte: string;
   lidas: number;
 };
 
@@ -77,6 +79,6 @@ export function intervaloImportacao(desde: string, ate: string): IntervaloImport
 /** Formata o resumo devolvido por `guias-importar` para exibição na aba Importar. */
 export function formatarResumoImportacao(resumos: readonly ItemResumoImportacao[]): string {
   return resumos
-    .map((r) => `Sistema de Admissão: ${r.status === 'ok' ? `${r.lidas} lidas, ${r.importadas} novas na fila` : r.erro ?? r.status}`)
+    .map((r) => `${r.fonte === 'admissao' ? 'Sistema de Admissão' : 'Backup do apLIS'}: ${r.status === 'ok' ? `${r.lidas} lidas, ${r.importadas} novas na fila` : r.erro ?? r.status}`)
     .join(' · ');
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, DollarSign, Lock } from 'lucide-react';
+import { AlertTriangle, Check, DollarSign, Lock } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { UserProfile, Department, CustomRole } from '../../types';
 import { DEPARTMENTS, getDepartmentLabel, ALL_PERMISSION_KEYS, hasPermission } from '../../utils/permissions';
@@ -31,6 +31,19 @@ interface UsuarioEdicaoModalProps {
 
 const FORM_ID = 'form-editar-usuario';
 
+const OPCOES_TROCA_CPF = [
+  {
+    valor: 'mesma' as const,
+    titulo: 'Corrigir o CPF da mesma pessoa',
+    dica: 'O CPF estava digitado errado. O colaborador no RH passa a ter o CPF novo.',
+  },
+  {
+    valor: 'outra' as const,
+    titulo: 'Passar a conta para outra pessoa',
+    dica: 'O colaborador atual é desvinculado e fica no RH com o histórico dele. O da nova pessoa é criado ou vinculado.',
+  },
+];
+
 const inputClasse = 'w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100';
 
 const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
@@ -52,6 +65,11 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
     canApprove: limite?.canApprove || false,
   }));
   const [formData, setFormData] = useState(inicial);
+
+  // Ao trocar o CPF de quem já tem um: corrigir a MESMA pessoa (o colaborador do RH acompanha) ou passar
+  // a conta para OUTRA (o colaborador antigo é desvinculado e fica com o histórico dele). Sem padrão
+  // de propósito: escolher errado entrega a ficha e os holerites de uma pessoa a outra.
+  const [tipoTrocaCpf, setTipoTrocaCpf] = useState<'' | 'mesma' | 'outra'>('');
 
   // Login do apLIS (Situação de Guias): lido sob demanda pelo react-query e gravado pela RPC definir_login_aplis.
   const loginAplisQuery = useLoginAplis(usuario.id);
@@ -75,22 +93,34 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
 
   const permissoesDoCargo = cargos.find(r => r.id === formData.customRoleId)?.permissions || [];
 
+  // A escolha "mesma pessoa / outra pessoa" só aparece quando o CPF de quem já tem um está mudando para um válido.
+  const cpfPrevia = cpfDaEdicao(formData.cpf, usuario.cpf ?? null);
+  const trocandoCpfExistente = Boolean(usuario.cpf) && !('erro' in cpfPrevia) && cpfPrevia.mudou;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     try {
       // CPF validado antes de confirmar troca de e-mail ou gravar qualquer coisa.
-      // Ao ganhar CPF, o trigger do perfil cria (ou vincula) o colaborador do RH; o banco
-      // recusa um CPF que diverge do colaborador já ligado ou que é de outra pessoa
-      // (user_profiles_cpf_igual_ao_do_rh).
       const cpfEditado = cpfDaEdicao(formData.cpf, usuario.cpf ?? null);
       if ('erro' in cpfEditado) {
         showError(cpfEditado.erro);
         return;
       }
 
+      // Trocar um CPF por outro (não só preencher um vazio) exige dizer qual é a troca: corrigir a mesma
+      // pessoa ou passar a conta para outra. A RPC não tem como adivinhar, e o erro entrega a ficha e os
+      // holerites de uma pessoa a quem entra na conta.
+      if (cpfEditado.mudou && usuario.cpf && !tipoTrocaCpf) {
+        showError('Escolha o que é a troca de CPF: corrigir o CPF da mesma pessoa ou passar a conta para outra pessoa.');
+        return;
+      }
+      const passaParaOutraPessoa = Boolean(usuario.cpf) && tipoTrocaCpf === 'outra';
+
       const novoEmail = formData.email.trim().toLowerCase();
       const emailAlterado = novoEmail !== usuario.email.trim().toLowerCase();
+
+      // A confirmação vem antes de qualquer gravação: cancelar não deixa o CPF trocado pela metade.
       if (emailAlterado) {
         const confirmado = window.confirm(
           `Alterar o e-mail de login de ${usuario.email} para ${novoEmail}?\n\n` +
@@ -112,6 +142,13 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
         departamento: formData.department,
         departamentoAtual: usuario.department,
         cpfEditado,
+        cpfMesmaPessoa: !passaParaOutraPessoa,
+        // Já gravado quando chega aqui: o aviso aparece mesmo que um passo seguinte falhe. As sessões
+        // abertas foram encerradas, mas a senha segue a da pessoa anterior.
+        aoPassarContaParaOutraPessoa: () => showWarning(
+          'Conta passada para outra pessoa',
+          'As sessões abertas foram encerradas, mas a SENHA continua a da pessoa anterior: redefina-a agora (a nova pessoa pode usar "Esqueci minha senha" com o e-mail da conta, ou troque o e-mail nesta mesma edição). O colaborador anterior continua no RH, sem conta. Pedidos, chamados, alçada e cargo ficam com a conta, e os acessos dela no apLIS e no LabPoints não mudam: confira.'
+        ),
         alcada: {
           approvalLevel: formData.approvalLevel,
           customMaxAmount: customAmount,
@@ -244,6 +281,55 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
             ))}
           </select>
         </div>
+
+        {/* Só aparece quando o CPF de quem já tem um está sendo trocado: a RPC exige saber qual é a troca. */}
+        {trocandoCpfExistente && (
+          <div className="md:col-span-2 lg:col-span-3">
+            <span id="tipo-troca-cpf-rotulo" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              O que é esta troca de CPF? *
+            </span>
+            <div role="radiogroup" aria-labelledby="tipo-troca-cpf-rotulo" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {OPCOES_TROCA_CPF.map(opcao => {
+                const selecionada = tipoTrocaCpf === opcao.valor;
+                return (
+                  <button
+                    key={opcao.valor}
+                    type="button"
+                    role="radio"
+                    aria-checked={selecionada}
+                    onClick={() => setTipoTrocaCpf(opcao.valor)}
+                    className={`relative text-left rounded-xl border-2 p-3 transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
+                      selecionada
+                        ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/20 shadow-md shadow-blue-500/10'
+                        : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700/30 hover:border-blue-300 dark:hover:border-blue-600 hover:shadow-sm'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className={`text-sm font-semibold leading-tight ${
+                        selecionada ? 'text-blue-700 dark:text-blue-300' : 'text-gray-800 dark:text-gray-200'
+                      }`}>{opcao.titulo}</span>
+                      {selecionada && (
+                        <span className="flex-shrink-0 w-4 h-4 rounded-full bg-blue-500 dark:bg-blue-400 flex items-center justify-center">
+                          <Check className="w-2.5 h-2.5 text-white" />
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">{opcao.dica}</p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {tipoTrocaCpf === 'outra' && (
+              <div role="note" className="mt-3 flex items-start gap-2.5 rounded-xl border border-yellow-200 dark:border-yellow-500/30 bg-yellow-50 dark:bg-yellow-500/10 px-3.5 py-3 text-xs text-yellow-800 dark:text-yellow-200">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-px text-yellow-600 dark:text-yellow-400" />
+                <p>
+                  As sessões abertas da conta são encerradas, mas a <strong className="font-semibold">senha continua a mesma</strong>: redefina-a depois, senão quem usava a conta ainda entra e vê os dados do novo colaborador.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="md:col-span-2 lg:col-span-3">
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">

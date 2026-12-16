@@ -7,12 +7,13 @@
 // seguintes viram `readmissao` no histórico. Sem fonte pagadora, a linha é ignorada (a
 // reconciliação pelo backup do apLIS a traz com a fonte).
 //
-// Só o sistema de Admissão grava por aqui, e tudo o que vem dele é do setor de Admissão (quem usa
-// o sistema de Admissão é da Admissão). A outra entrada da fila é o envio bipado (envio.ts).
+// Cada linha leva o setor: do sistema de Admissão é sempre Admissão; do backup do apLIS e da
+// bipagem, o de quem admitiu (setores.ts, setorDeQuem: equipe fixa da Admissão, resto Atendimento). A outra entrada é o envio bipado (envio.ts).
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { OrigemGuia, SetorGuia } from '../../../src/modules/guias/utils/dominio.js';
 import { getSupabaseAdminClient } from '../supabase.js';
+import { setorDeQuem } from './setores.js';
 
 export interface AdmissaoLida {
   codRequisicao: string;
@@ -121,7 +122,9 @@ export async function registrarAdmissoes(
   if (!admissoes.length) return resumo;
   const { linhas, foraDaFila } = prepararLinhas(admissoes, await deps.fontesExcluidas());
   resumo.ignoradas += foraDaFila;
-  if (origem === 'admissao') for (const l of linhas) l.setor = 'admissao';
+  for (const l of linhas) {
+    l.setor = origem === 'admissao' ? 'admissao' : setorDeQuem({ nome: l.admitida_por_nome, login: l.admitida_por_login });
+  }
   for (let i = 0; i < linhas.length; i += LOTE) {
     const r = await deps.registrar(linhas.slice(i, i + LOTE), origem);
     resumo.importadas += r.importadas;

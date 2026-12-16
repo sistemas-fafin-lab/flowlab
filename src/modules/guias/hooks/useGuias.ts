@@ -97,7 +97,7 @@ export function useGuias(datas: FiltroDatas) {
       if (sincronizar) {
         const r = await sincronizarGuias().catch(() => null);
         if (meu !== pedido.current) return;
-        setAvisoLeitura(r?.status === 'erro' ? 'O sistema de Admissão não respondeu; a lista mostra o que já foi importado.' : null);
+        setAvisoLeitura(r?.status === 'erro' ? 'O backup do apLIS não respondeu; a lista mostra o que já foi importado.' : null);
       }
       const d = { envioDe, envioAte, confDe, confAte };
       const [lista, ultima, nAntes] = await Promise.all([buscarGuias(d), ultimaLeituraAdmissao(), pendentesAntes(d).catch(() => 0)]);

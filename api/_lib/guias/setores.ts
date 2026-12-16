@@ -1,16 +1,18 @@
 // api/_lib/guias/setores.ts
 // Setores de quem mexe nas guias:
+//   - setorDeQuem: decisão do Faturamento em 14/12/2026: só as pessoas de EQUIPE_ADMISSAO são da
+//     Admissão; todo o resto (inclusive quem não se sabe) é do Atendimento. Vale para a guia vinda
+//     do apLIS (quem admitiu) e para o envio bipado (quem bipa);
 //   - setorDoEnvio: o envio bipado na Situação das guias é da Admissão se quem bipa usa o sistema
 //     de Admissão (aparece como autor de entradas nele), senão do Atendimento;
-//   - compararSetores: lista da Configuração com o setor no apLIS (backup MySQL, autusuariosetor:
-//     2 = Admissão, 24 = Atendimento) e o cargo no FlowLab (pelo login_aplis vinculado ou pelo nome),
-//     só para conferência de cadastro: não decide o setor de nenhuma guia.
+//   - compararSetores: lista da Configuração com o setor no apLIS e o cargo no FlowLab (pelo
+//     login_aplis vinculado ou pelo nome), para conferir o cadastro.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type mysql from 'mysql2/promise';
 import { semAcento, setorDoCargo, setorDoUsuario, type SetorGuia } from '../../../src/modules/guias/utils/dominio.js';
 import { comConexao } from '../faturamento/bdLab/conexao.js';
-import { lerAutoresAdmissao } from './bancoAdmissao.js';
+import { bancoAdmissaoConfigurado, lerAutoresAdmissao } from './bancoAdmissao.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 
 export interface UsuarioAplis {
@@ -131,6 +133,18 @@ export async function compararSetores(cliente: SupabaseClient = getSupabaseAdmin
   return { usuarios, aplisDisponivel: aplis !== null };
 }
 
+/** Equipe da Admissão (login do apLIS e nome, conferidos em autusuario em 14/12/2026). */
+export const EQUIPE_ADMISSAO: AutorAdmissao[] = [
+  { login: 'jullya.evelyn', nome: 'Jullya Evelyn Alves Branco' },
+  { login: 'monica.teodoro', nome: 'Mônica Teodoro de França' },
+  { login: 'vanessa.cunha', nome: 'Vanessa Ribeiro da Cunha' },
+  { login: 'joaquina.sousa', nome: 'Joaquina Maria de Sousa' },
+];
+
+/** Admissão se a pessoa (pelo login do apLIS ou pelo nome) é da EQUIPE_ADMISSAO; senão Atendimento. */
+export const setorDeQuem = (pessoa: { nome: string | null; login: string | null }): SetorGuia =>
+  ehAutorDaAdmissao(pessoa, EQUIPE_ADMISSAO) ? 'admissao' : 'atendimento';
+
 // ─── Setor de quem bipa o envio na Situação das guias ────────────────────────────────────────
 // Quem usa o sistema de Admissão é do setor de Admissão: se quem envia aparece como autor de
 // entradas no sistema de Admissão (pelo login do apLIS ou pelo nome), o envio é da Admissão;
@@ -180,6 +194,8 @@ export async function setorDoEnvio(
   const { data, error } = await cliente.from('user_profiles').select('name, login_aplis').eq('id', usuarioId).single();
   if (error) throw new Error(`user_profiles: ${error.message}`);
   const p = data as { name: string | null; login_aplis: string | null };
+  // Banco da Admissão desligado: vale a equipe fixa da Admissão.
+  if (!bancoAdmissaoConfigurado()) return setorDeQuem({ nome: p.name, login: p.login_aplis });
   const autores = await autoresAdmissao(cliente, lerDoBanco, agora);
   return ehAutorDaAdmissao({ nome: p.name, login: p.login_aplis }, autores) ? 'admissao' : 'atendimento';
 }

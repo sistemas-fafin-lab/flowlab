@@ -103,6 +103,9 @@ export const ALL_PERMISSION_KEYS: { key: string; label: string; group: string; d
   // canViewQualidade, para o Estoque gerar os relatórios sem ver o resto da Qualidade.
   { key: 'canViewEpiReport', label: 'Ver relatórios de EPI', group: 'Qualidade', description: 'Abrir a aba EPIs da Qualidade e gerar o Relatório mensal de EPI de cada área.' },
   { key: 'canCloseEpiReport', label: 'Fechar relatórios de EPI', group: 'Qualidade', description: 'Fechar, reabrir (com motivo) e anexar o PDF assinado do Relatório mensal de EPI de cada área.' },
+  // Assinar a etapa final dos registros de ocorrência pela Diretoria administrativa
+  // (.scratch/qualidade-ocorrencias-tratativa/spec.md). Só o Administrador recebe por migração.
+  { key: 'canAssinarOcorrenciasDiretoria', label: 'Assinar ocorrências pela Diretoria', group: 'Qualidade', description: 'Ver os registros de ocorrência na etapa final e assinar pela Diretoria administrativa.' },
   // ── Board (Kanban multi-departamento) ──────────────────────────────────────
   // Visualizar o próprio board não é uma permission: é implícito a qualquer
   // cargo com custom_roles.board_id preenchido (ver domain/resolveBoardAccess).

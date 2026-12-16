@@ -100,15 +100,16 @@ describe('importação manual (datas e resumo)', () => {
   it('formata o resumo da importação para sucesso, erro com mensagem e outros status', () => {
     expect(
       formatarResumoImportacao([
-        { status: 'ok', lidas: 42, importadas: 7 },
+        { fonte: 'admissao', status: 'ok', lidas: 42, importadas: 7 },
+        { fonte: 'aplis', status: 'ok', lidas: 10, importadas: 3 },
       ]),
-    ).toBe('Sistema de Admissão: 42 lidas, 7 novas na fila');
+    ).toBe('Sistema de Admissão: 42 lidas, 7 novas na fila · Backup do apLIS: 10 lidas, 3 novas na fila');
 
     expect(
       formatarResumoImportacao([
-        { status: 'erro', lidas: 0, importadas: 0, erro: 'Tempo esgotado' },
-        { status: 'nao_configurado', lidas: 0, importadas: 0 },
+        { fonte: 'admissao', status: 'erro', lidas: 0, importadas: 0, erro: 'Tempo esgotado' },
+        { fonte: 'aplis', status: 'nao_configurado', lidas: 0, importadas: 0 },
       ]),
-    ).toBe('Sistema de Admissão: Tempo esgotado · Sistema de Admissão: nao_configurado');
+    ).toBe('Sistema de Admissão: Tempo esgotado · Backup do apLIS: nao_configurado');
   });
 });

@@ -83,9 +83,9 @@ export async function marcarRecebidas(ids: string[]): Promise<{ marcadas: number
 }
 
 export type ResultadoBipagem =
-  | { tipo: 'recebida'; guia: Guia; mensagem: string; tarefa: ResultadoTarefa | null }
+  | { tipo: 'recebida'; guia: Guia; mensagem: string; tarefa: ResultadoTarefa | null; incluida: boolean }
   | { tipo: 'ja_recebida'; guia: Guia; mensagem: string }
-  | { tipo: 'nao_enviada'; mensagem: string };
+  | { tipo: 'nao_elegivel' | 'aplis_indisponivel'; mensagem: string };
 
 export async function biparGuia(codRequisicao: string): Promise<ResultadoBipagem> {
   const r = await postar<{ resultado: ResultadoBipagem }>('guias-bipar', { codRequisicao });

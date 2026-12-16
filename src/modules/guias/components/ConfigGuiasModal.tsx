@@ -251,7 +251,7 @@ const Importar: React.FC = () => {
   return (
     <div className="space-y-3">
       <p className="text-sm text-gray-600 dark:text-gray-400">
-        Relê no sistema de Admissão um período (até 31 dias) e inclui na fila o que foi confirmado como enviado ao Faturamento e ainda falta. Nenhuma guia existente muda de status. Use para a carga inicial ou para recuperar uma falha de leitura.
+        Relê no backup do apLIS um período (até 31 dias) e inclui na fila as requisições admitidas que ainda faltam. Nenhuma guia existente muda de status. Use para a carga inicial ou para recuperar uma falha de leitura.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
@@ -302,8 +302,8 @@ const Setores: React.FC = () => {
   return (
     <div className="space-y-3 text-sm">
       <p className="text-gray-600 dark:text-gray-400">
-        Conferência de cadastro: o setor de cada usuário no apLIS (2 Admissão, 24 Atendimento) e o cargo no FlowLab. Não decide o setor das guias: o que vem do
-        sistema de Admissão é sempre Admissão, e o envio bipado é Admissão se quem bipa usa o sistema de Admissão, senão Atendimento.
+        Só para conferência de cadastro: o setor da guia é Admissão quando quem admitiu (ou quem bipa o envio) é Jullya Evelyn, Mônica Teodoro, Vanessa Ribeiro
+        ou Joaquina Maria; todo o resto é Atendimento.
       </p>
       {!dados.aplisDisponivel && <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">O backup do apLIS não respondeu: só o cargo do FlowLab aparece.</p>}
       {divergentes > 0 && <p className="font-semibold text-amber-700">{divergentes} {divergentes === 1 ? 'usuário com setores que não batem' : 'usuários com setores que não batem'}</p>}

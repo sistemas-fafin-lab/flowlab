@@ -1,0 +1,624 @@
+{
+  "artboards": [
+    {
+      "file": "Main.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 2080,
+      "h": 1216,
+      "title": "Fluxo da ocorrência",
+      "page": "fluxo"
+    },
+    {
+      "file": "Etapas.dc.html",
+      "x": 2160,
+      "y": 0,
+      "w": 1680,
+      "h": 860,
+      "title": "Telas por etapa",
+      "page": "fluxo"
+    },
+    {
+      "file": "QualidadeRegistros.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Qualidade · Registros",
+      "expand": "fill",
+      "page": "qualidade",
+      "is_interactive": true
+    },
+    {
+      "file": "QualidadeNovoRegistro.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 960,
+      "title": "Qualidade · Novo registro (4 passos)",
+      "expand": "fill",
+      "page": "qualidade",
+      "is_interactive": true
+    },
+    {
+      "file": "QualidadeDetalhe.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Qualidade · Painel lateral do registro",
+      "expand": "fill",
+      "page": "qualidade",
+      "is_interactive": true
+    },
+    {
+      "file": "Assinatura.dc.html",
+      "x": 4560,
+      "y": 0,
+      "w": 1440,
+      "h": 1000,
+      "title": "Qualidade e Diretoria · Assinar (modal)",
+      "expand": "fill",
+      "page": "qualidade",
+      "is_interactive": true
+    },
+    {
+      "file": "ModaisDecisao.dc.html",
+      "x": 6080,
+      "y": 0,
+      "w": 1440,
+      "h": 1220,
+      "title": "Modais de decisão",
+      "expand": "fill",
+      "page": "qualidade"
+    },
+    {
+      "file": "SupervisaoLista.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Supervisão · Do meu setor",
+      "expand": "fill",
+      "page": "supervisao",
+      "is_interactive": true
+    },
+    {
+      "file": "SupervisaoTratativa.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Supervisão · Tratar (etapa 2)",
+      "expand": "fill",
+      "page": "supervisao",
+      "is_interactive": true
+    },
+    {
+      "file": "SupervisaoResolucao.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Supervisão · Resolução e assinatura (etapa 4)",
+      "expand": "fill",
+      "page": "supervisao",
+      "is_interactive": true
+    },
+    {
+      "file": "ColaboradorMinhas.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 860,
+      "title": "Colaborador · Para minha ciência",
+      "expand": "fill",
+      "page": "colaborador",
+      "is_interactive": true
+    },
+    {
+      "file": "ColaboradorCiencia.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 860,
+      "title": "Colaborador · Ciência (modal em 3 passos)",
+      "expand": "fill",
+      "page": "colaborador",
+      "is_interactive": true
+    },
+    {
+      "file": "Sidebar.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 256,
+      "h": 868,
+      "title": "Menu lateral do FlowLab",
+      "page": "componentes",
+      "is_interactive": true
+    },
+    {
+      "file": "RefPrototipos.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 2008,
+      "h": 980,
+      "title": "Protótipos originais (referência)",
+      "page": "refeitas"
+    },
+    {
+      "file": "R1Colaborador.dc.html",
+      "x": 0,
+      "y": 1400,
+      "w": 1440,
+      "h": 860,
+      "title": "1 · Tela limpa",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R1ColaboradorDetalhe.dc.html",
+      "x": 1520,
+      "y": 1400,
+      "w": 1440,
+      "h": 860,
+      "title": "1 · Detalhe sob demanda (modal)",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R2Supervisao.dc.html",
+      "x": 0,
+      "y": 2840,
+      "w": 1440,
+      "h": 900,
+      "title": "2 · Tela limpa",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R2SupervisaoTratar.dc.html",
+      "x": 1520,
+      "y": 2840,
+      "w": 1440,
+      "h": 900,
+      "title": "2 · Tratar (modal)",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R2SupervisaoHistorico.dc.html",
+      "x": 3040,
+      "y": 2840,
+      "w": 1440,
+      "h": 900,
+      "title": "2 · Histórico do colaborador (modal)",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R3Painel.dc.html",
+      "x": 0,
+      "y": 4280,
+      "w": 1440,
+      "h": 920,
+      "title": "3 · Tela limpa",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R3PainelAtencao.dc.html",
+      "x": 1520,
+      "y": 4280,
+      "w": 1440,
+      "h": 920,
+      "title": "3 · Atrasos sob demanda (modal)",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R4NovoRegistro.dc.html",
+      "x": 0,
+      "y": 5720,
+      "w": 1440,
+      "h": 960,
+      "title": "4 · Passo 1",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R4NovoRegistroRevisar.dc.html",
+      "x": 1520,
+      "y": 5720,
+      "w": 1440,
+      "h": 960,
+      "title": "4 · Passo 4, revisar e enviar",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R5Registros.dc.html",
+      "x": 0,
+      "y": 7160,
+      "w": 1440,
+      "h": 1000,
+      "title": "5 · Tela limpa",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R5RegistrosFiltros.dc.html",
+      "x": 1520,
+      "y": 7160,
+      "w": 1440,
+      "h": 1000,
+      "title": "5 · Filtros (modal)",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R5RegistrosDetalhe.dc.html",
+      "x": 3040,
+      "y": 7160,
+      "w": 1440,
+      "h": 1000,
+      "title": "5 · Detalhe da linha (modal)",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R6Inteligencia.dc.html",
+      "x": 0,
+      "y": 8600,
+      "w": 1440,
+      "h": 960,
+      "title": "6 · Tela limpa",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R6InteligenciaSemelhantes.dc.html",
+      "x": 1520,
+      "y": 8600,
+      "w": 1440,
+      "h": 960,
+      "title": "6 · Semelhantes (modal)",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R7Importar.dc.html",
+      "x": 0,
+      "y": 10040,
+      "w": 1440,
+      "h": 900,
+      "title": "7 · Passo 1, enviar",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R7ImportarConferir.dc.html",
+      "x": 1520,
+      "y": 10040,
+      "w": 1440,
+      "h": 900,
+      "title": "7 · Passo 2, conferir",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R8MinhaArea.dc.html",
+      "x": 0,
+      "y": 11480,
+      "w": 1440,
+      "h": 860,
+      "title": "8 · Tela limpa",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "R8MinhaAreaCiencia.dc.html",
+      "x": 1520,
+      "y": 11480,
+      "w": 1440,
+      "h": 860,
+      "title": "8 · Ciência (modal)",
+      "expand": "fill",
+      "page": "refeitas",
+      "is_interactive": true
+    },
+    {
+      "file": "Prototipo.dc.html",
+      "x": 0,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Ciclo completo · começa no registro",
+      "expand": "fill",
+      "page": "prototipo",
+      "is_interactive": true
+    },
+    {
+      "file": "PrototipoSupervisao.dc.html",
+      "x": 1520,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Atalho · começa com a supervisora",
+      "expand": "fill",
+      "page": "prototipo",
+      "is_interactive": true
+    },
+    {
+      "file": "PrototipoAssinatura.dc.html",
+      "x": 3040,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Atalho · começa na assinatura final",
+      "expand": "fill",
+      "page": "prototipo",
+      "is_interactive": true
+    },
+    {
+      "file": "ProtoQualidade.dc.html",
+      "x": 336,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Protótipo · Qualidade (painel e registros)",
+      "expand": "fill",
+      "page": "componentes",
+      "is_interactive": true
+    },
+    {
+      "file": "ProtoRegistro.dc.html",
+      "x": 1856,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Protótipo · Painel lateral do registro",
+      "expand": "fill",
+      "page": "componentes",
+      "is_interactive": true
+    },
+    {
+      "file": "ProtoNovo.dc.html",
+      "x": 3376,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Protótipo · Novo registro",
+      "expand": "fill",
+      "page": "componentes",
+      "is_interactive": true
+    },
+    {
+      "file": "ProtoImportar.dc.html",
+      "x": 4896,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Protótipo · Importar histórico",
+      "expand": "fill",
+      "page": "componentes",
+      "is_interactive": true
+    },
+    {
+      "file": "ProtoSupervisor.dc.html",
+      "x": 6416,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Protótipo · Supervisora",
+      "expand": "fill",
+      "page": "componentes",
+      "is_interactive": true
+    },
+    {
+      "file": "ProtoColaborador.dc.html",
+      "x": 7936,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Protótipo · Colaboradora",
+      "expand": "fill",
+      "page": "componentes",
+      "is_interactive": true
+    },
+    {
+      "file": "ProtoDiretoria.dc.html",
+      "x": 9456,
+      "y": 0,
+      "w": 1440,
+      "h": 900,
+      "title": "Protótipo · Diretoria administrativa",
+      "expand": "fill",
+      "page": "componentes",
+      "is_interactive": true
+    }
+  ],
+  "annotations": [
+    {
+      "id": "tituloColaborador",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 2960,
+      "text": "Colaborador · Minhas ocorrências › Para minha ciência",
+      "kind": "title1",
+      "page": "colaborador"
+    },
+    {
+      "id": "tituloFluxo",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 3840,
+      "text": "Ocorrências no FlowLab · fluxo e estrutura das telas",
+      "kind": "title1",
+      "page": "fluxo"
+    },
+    {
+      "id": "tituloQualidade",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 7520,
+      "text": "Controle de Qualidade · Qualidade › Ocorrências › Registros",
+      "kind": "title1",
+      "page": "qualidade"
+    },
+    {
+      "id": "tituloR1",
+      "x": 0,
+      "y": 1120,
+      "w": 240,
+      "maxW": 4480,
+      "text": "1 · Área do colaborador → Minhas ocorrências",
+      "kind": "title1",
+      "page": "refeitas"
+    },
+    {
+      "id": "tituloR2",
+      "x": 0,
+      "y": 2560,
+      "w": 240,
+      "maxW": 4480,
+      "text": "2 · Área da Supervisão → Ocorrências do setor",
+      "kind": "title1",
+      "page": "refeitas"
+    },
+    {
+      "id": "tituloR3",
+      "x": 0,
+      "y": 4000,
+      "w": 240,
+      "maxW": 4480,
+      "text": "3 · Painel geral → Ocorrências › Painel",
+      "kind": "title1",
+      "page": "refeitas"
+    },
+    {
+      "id": "tituloR4",
+      "x": 0,
+      "y": 5440,
+      "w": 240,
+      "maxW": 4480,
+      "text": "4 · Nova ocorrência → Novo registro em passos",
+      "kind": "title1",
+      "page": "refeitas"
+    },
+    {
+      "id": "tituloR5",
+      "x": 0,
+      "y": 6880,
+      "w": 240,
+      "maxW": 4480,
+      "text": "5 · Todas as ocorrências → Ocorrências › Registros",
+      "kind": "title1",
+      "page": "refeitas"
+    },
+    {
+      "id": "tituloR6",
+      "x": 0,
+      "y": 8320,
+      "w": 240,
+      "maxW": 4480,
+      "text": "6 · Inteligência da Qualidade → Análise assistida do registro",
+      "kind": "title1",
+      "page": "refeitas"
+    },
+    {
+      "id": "tituloR7",
+      "x": 0,
+      "y": 9760,
+      "w": 240,
+      "maxW": 4480,
+      "text": "7 · Importar ocorrências antigas → Importar histórico",
+      "kind": "title1",
+      "page": "refeitas"
+    },
+    {
+      "id": "tituloR8",
+      "x": 0,
+      "y": 11200,
+      "w": 240,
+      "maxW": 4480,
+      "text": "8 · Minha área → Aguardando ciência",
+      "kind": "title1",
+      "page": "refeitas"
+    },
+    {
+      "id": "tituloSupervisao",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Supervisão · Minhas ocorrências › Do meu setor",
+      "kind": "title1",
+      "page": "supervisao"
+    },
+    {
+      "id": "tituloPrototipo",
+      "x": 0,
+      "y": -300,
+      "w": 240,
+      "maxW": 4480,
+      "text": "Protótipo navegável · uma ocorrência do registro à assinatura final",
+      "kind": "title1",
+      "page": "prototipo"
+    }
+  ],
+  "launch": {
+    "view": "canvas",
+    "page": "prototipo"
+  },
+  "pages": [
+    {
+      "id": "prototipo",
+      "name": "Protótipo navegável"
+    },
+    {
+      "id": "refeitas",
+      "name": "Telas refeitas"
+    },
+    {
+      "id": "fluxo",
+      "name": "Fluxo"
+    },
+    {
+      "id": "qualidade",
+      "name": "Controle de Qualidade"
+    },
+    {
+      "id": "supervisao",
+      "name": "Supervisão"
+    },
+    {
+      "id": "colaborador",
+      "name": "Colaborador"
+    },
+    {
+      "id": "componentes",
+      "name": "Componentes"
+    }
+  ]
+}

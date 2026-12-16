@@ -67,14 +67,14 @@ O ato do Faturamento de registrar o status de uma Guia na tela Recebimento de gu
 _Avoid_: protocolo, recebimento (é o Contas a Receber), baixa
 
 **Envio de guias**:
-A passagem das Guias de um setor ao Faturamento. Da Admissão, a guia entra sozinha quando o sistema de Admissão a marca como enviada ao Faturamento (`requisicao.enviada_faturamento`). Pelo envio bipado, quando alguém bipa as requisições na Situação das guias e clica em Enviar (`canEnviarGuias`): cada clique é um envio (`envio_id`), e a data de envio é a do clique.
+A passagem das Guias de um setor ao Faturamento. Toda requisição admitida no apLIS (convênios e particulares) entra sozinha pela leitura do backup do apLIS (~1 dia de atraso); o bipe no Recebimento inclui na hora a que ainda não chegou. A leitura do sistema de Admissão está desligada (`ADMISSAO_ATIVA`). Pelo envio bipado, quando alguém bipa as requisições na Situação das guias e clica em Enviar (`canEnviarGuias`): cada clique é um envio (`envio_id`), e a data de envio é a do clique.
 _Avoid_: lote (é o lote de faturamento), protocolo
 
 **Setor da guia**:
-Admissão, Atendimento ou Sem setor: o setor de quem enviou. O que vem do sistema de Admissão é sempre Admissão; no envio bipado na Situação das guias é Admissão se quem bipa usa o sistema de Admissão (aparece como autor de entradas nele, pelo login do apLIS ou pelo nome), senão Atendimento. Quem usa o sistema de Admissão é, por definição, do setor de Admissão. O backup do apLIS não cria guias (só completa o nome da clínica).
+Admissão, Atendimento ou Sem setor: o setor de quem enviou. Admissão é só a equipe fixa (`EQUIPE_ADMISSAO`: Jullya Evelyn Alves Branco, Mônica Teodoro de França, Vanessa Ribeiro da Cunha e Joaquina Maria de Sousa, pelo login do apLIS ou pelo nome); todo o resto é Atendimento. Vale para quem admitiu (guia vinda do apLIS) e para quem bipa o envio. O que vem do sistema de Admissão (desligado) é sempre Admissão.
 
 **Fonte excluída**:
-Fonte pagadora do apLIS cujas requisições não entram na fila de Guias (`guia_fontes_excluidas`: NEXUS, Medigest, ANGELO BOZA e MATER CLINICA). Toda outra fonte entra, inclusive as cadastradas depois; requisição sem fonte fica de fora. A bipagem também recusa uma requisição de fonte excluída.
+Fonte pagadora do apLIS cujas requisições não entram na fila de Guias (`guia_fontes_excluidas`: ABAC, NEXUS, MATER CLINICA, ECOMED, ANGELO BOZA - ECCARD, DR GUSTAVO DIAS ECCARD e Cortesia). Toda outra fonte entra, inclusive as cadastradas depois; requisição sem fonte fica de fora. A bipagem também recusa uma requisição de fonte excluída.
 _Avoid_: fonte elegível, lista de convênios (a regra é por exclusão e pela fonte pagadora, não pelo convênio nem pelo local de origem)
 
 **Devolução de guia**:

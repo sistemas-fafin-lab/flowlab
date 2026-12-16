@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { NovoRiscoInput } from '../../types';
+import type { NovoRiscoInput, OcorrenciaDTO } from '../../types';
 import { AlertOctagon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
@@ -20,6 +20,8 @@ interface CuradoriaDrawerProps {
   id: string;
   canManage: boolean;
   onFechar: () => void;
+  /** Abre um registro de ocorrência (tratativa e assinaturas) a partir desta linha. */
+  onAbrirRegistro?: (ocorrencia: OcorrenciaDTO) => void;
 }
 
 const BADGE_STATUS: Record<'pendente' | 'concluida' | 'outro', string> = {
@@ -37,7 +39,7 @@ const ROTULO_STATUS: Record<'pendente' | 'concluida' | 'outro', string> = {
 const campoInput =
   'mt-1 w-full glass-field rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-200';
 
-export function CuradoriaDrawer({ id, canManage, onFechar }: CuradoriaDrawerProps) {
+export function CuradoriaDrawer({ id, canManage, onFechar, onAbrirRegistro }: CuradoriaDrawerProps) {
   const queryClient = useQueryClient();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['ocorrencia', id],
@@ -108,6 +110,15 @@ export function CuradoriaDrawer({ id, canManage, onFechar }: CuradoriaDrawerProp
       footer={
         <>
           <div className="flex justify-end gap-3 border-t border-gray-100 bg-gray-50/60 px-4 py-4 dark:border-white/10 dark:bg-white/5 sm:px-6">
+            {canManage && data && onAbrirRegistro && (
+              <button
+                type="button"
+                onClick={() => onAbrirRegistro(data)}
+                className="mr-auto rounded-xl border border-blue-200 bg-white px-5 py-2.5 font-medium text-blue-700 transition-all duration-200 hover:bg-blue-50 dark:border-blue-500/30 dark:bg-transparent dark:text-blue-300 dark:hover:bg-blue-500/10"
+              >
+                Abrir registro
+              </button>
+            )}
             <button
               type="button"
               onClick={onFechar}
