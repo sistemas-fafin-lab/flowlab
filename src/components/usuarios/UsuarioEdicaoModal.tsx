@@ -47,6 +47,11 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
   const [formData, setFormData] = useState(inicial);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Ao trocar o CPF de quem já tem um: corrigir a MESMA pessoa (o colaborador do RH acompanha) ou passar
+  // a conta para OUTRA (o colaborador antigo é desvinculado e fica com o histórico dele). Sem padrão
+  // de propósito: escolher errado entrega a ficha e os holerites de uma pessoa a outra.
+  const [tipoTrocaCpf, setTipoTrocaCpf] = useState<'' | 'mesma' | 'outra'>('');
+
   // Login do apLIS (Situação de Guias): lido e gravado à parte, pela RPC definir_login_aplis.
   const [loginAplis, setLoginAplis] = useState('');
   const [loginAplisOriginal, setLoginAplisOriginal] = useState('');
@@ -73,34 +78,81 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
 
   const permissoesDoCargo = cargos.find(r => r.id === formData.customRoleId)?.permissions || [];
 
+  // A escolha "mesma pessoa / outra pessoa" só aparece quando o CPF de quem já tem um está mudando para um válido.
+  const cpfPrevia = cpfDaEdicao(formData.cpf, usuario.cpf ?? null);
+  const trocandoCpfExistente = Boolean(usuario.cpf) && !('erro' in cpfPrevia) && cpfPrevia.mudou;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
 
     try {
-      // CPF validado antes de gravar qualquer coisa; vai no mesmo UPDATE do perfil, abaixo.
-      // Ao ganhar CPF, o trigger do perfil cria (ou vincula) o colaborador do RH; o banco
-      // recusa um CPF que diverge do colaborador já ligado ou que é de outra pessoa
-      // (user_profiles_cpf_igual_ao_do_rh).
+      // CPF validado antes de gravar qualquer coisa.
       const cpfEditado = cpfDaEdicao(formData.cpf, usuario.cpf ?? null);
       if ('erro' in cpfEditado) {
         showError(cpfEditado.erro);
         return;
       }
 
-      // O e-mail vive em auth.users (login) e em user_profiles (exibição e
-      // destino das notificações). A RPC troca os dois no mesmo commit — vale na
-      // hora, sem e-mail de confirmação. Precisa vir antes do update abaixo, que
-      // falharia deixando o login já apontando para o endereço novo.
+      // Trocar um CPF por outro (não só preencher um vazio) exige dizer qual é a troca: corrigir a mesma
+      // pessoa ou passar a conta para outra. A RPC não tem como adivinhar, e o erro entrega a ficha e os
+      // holerites de uma pessoa a quem entra na conta.
+      if (cpfEditado.mudou && usuario.cpf && !tipoTrocaCpf) {
+        showError('Escolha o que é a troca de CPF: corrigir o CPF da mesma pessoa ou passar a conta para outra pessoa.');
+        return;
+      }
+      const passaParaOutraPessoa = Boolean(usuario.cpf) && tipoTrocaCpf === 'outra';
+
       const novoEmail = formData.email.trim().toLowerCase();
       const emailAlterado = novoEmail !== usuario.email.trim().toLowerCase();
+
+      // A confirmação vem antes de qualquer gravação: cancelar não deixa o CPF trocado pela metade.
       if (emailAlterado) {
         const confirmado = window.confirm(
           `Alterar o e-mail de login de ${usuario.email} para ${novoEmail}?\n\n` +
           'A troca vale imediatamente: o acesso pelo endereço antigo deixa de funcionar. A senha não muda.'
         );
         if (!confirmado) return;
+      }
 
+      // O CPF vive na conta (user_profiles) e no colaborador do RH; é o que liga os dois. Um UPDATE
+      // direto em user_profiles.cpf é recusado pelo banco para quem já tem colaborador
+      // (user_profiles_cpf_igual_ao_do_rh), então a troca passa pela RPC. "Mesma pessoa" muda conta e
+      // colaborador no mesmo commit; "outra pessoa" desvincula o colaborador antigo, encerra as sessões
+      // da conta e o sync cria o novo. Vem antes do e-mail: é a que mais recusa (CPF de outra pessoa), e a
+      // troca de e-mail derruba o acesso antigo na hora.
+      if (cpfEditado.mudou) {
+        const { error: cpfError } = await supabase.rpc('usuario_trocar_cpf', {
+          p_user_id: usuario.id,
+          p_cpf: cpfEditado.cpf,
+          p_mesma_pessoa: !passaParaOutraPessoa,
+          // Vai junto: se a conta fica sem colaborador, o sync cria o novo logo após o CPF, com o nome da conta.
+          p_nome: formData.name,
+        });
+
+        if (cpfError) {
+          // As mensagens do RAISE EXCEPTION já são escritas para o usuário final.
+          const recusadoPeloBanco = ['42501', '22023', '23514', 'P0002'].includes(cpfError.code);
+          if (!recusadoPeloBanco) console.error('Erro ao alterar o CPF:', cpfError);
+          showError(recusadoPeloBanco ? cpfError.message : 'Erro ao alterar o CPF. Tente novamente.');
+          return;
+        }
+
+        if (passaParaOutraPessoa) {
+          // Já gravado: aparece mesmo que um passo seguinte falhe. As sessões abertas foram encerradas, mas a
+          // senha segue sendo a da pessoa anterior, que ainda entraria e leria os dados do colaborador novo.
+          showWarning(
+            'Conta passada para outra pessoa',
+            'As sessões abertas foram encerradas, mas a SENHA continua a da pessoa anterior: redefina-a agora (a nova pessoa pode usar "Esqueci minha senha" com o e-mail da conta, ou troque o e-mail nesta mesma edição). O colaborador anterior continua no RH, sem conta. Pedidos, chamados, alçada e cargo ficam com a conta, e os acessos dela no apLIS e no LabPoints não mudam: confira.'
+          );
+        }
+      }
+
+      // O e-mail vive em auth.users (login) e em user_profiles (exibição e
+      // destino das notificações). A RPC troca os dois no mesmo commit — vale na
+      // hora, sem e-mail de confirmação. Precisa vir antes do update abaixo, que
+      // falharia deixando o login já apontando para o endereço novo.
+      if (emailAlterado) {
         const { error: emailError } = await supabase.rpc('change_user_email', {
           p_user_id: usuario.id,
           p_new_email: novoEmail,
@@ -144,21 +196,20 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
         }
       }
 
+      // O departamento só vai quando foi mudado na tela: ao ganhar colaborador (troca de CPF acima), o
+      // departamento do RH passa para a conta pelo trigger colaboradores_seguir_departamento, e regravar
+      // o valor antigo do formulário desfaria isso. Quando muda, definirDepartamentoDoUsuario (abaixo)
+      // leva a troca para o colaborador.
       const { error } = await supabase
         .from('user_profiles')
         .update({
           name: formData.name,
           custom_role_id: formData.customRoleId || null,
-          department: formData.department,
-          ...(cpfEditado.mudou ? { cpf: cpfEditado.cpf } : {}),
+          ...(formData.department !== usuario.department ? { department: formData.department } : {}),
           updated_at: new Date().toISOString()
         })
         .eq('id', usuario.id);
 
-      if (error && cpfEditado.mudou && (error.code === '23514' || error.message.includes('user_profiles_cpf_key'))) {
-        showError(error.code === '23514' ? error.message : 'Este CPF já está cadastrado em outro usuário.');
-        return;
-      }
       if (error) throw error;
 
       // custom_max_amount é opcional: sem ele, vale o valor padrão do nível.
@@ -309,6 +360,39 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
           <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
             Liga a conta ao colaborador do RH. Contas de setor podem ficar sem CPF.
           </p>
+          {trocandoCpfExistente && (
+            <fieldset className="mt-3 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-slate-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-slate-300">
+              <legend className="px-1 text-xs font-medium text-amber-800 dark:text-amber-300">
+                O que é esta troca de CPF? *
+              </legend>
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="tipo-troca-cpf"
+                  value="mesma"
+                  checked={tipoTrocaCpf === 'mesma'}
+                  onChange={() => setTipoTrocaCpf('mesma')}
+                  className="mt-1"
+                />
+                <span>
+                  <strong className="text-slate-800 dark:text-slate-100">Corrigir o CPF da mesma pessoa</strong> (estava digitado errado). O CPF do colaborador no RH muda junto.
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="tipo-troca-cpf"
+                  value="outra"
+                  checked={tipoTrocaCpf === 'outra'}
+                  onChange={() => setTipoTrocaCpf('outra')}
+                  className="mt-1"
+                />
+                <span>
+                  <strong className="text-slate-800 dark:text-slate-100">Passar a conta para outra pessoa.</strong> O colaborador atual é desvinculado e continua no RH com o histórico dele; o da nova pessoa é criado (ou vinculado, se o RH já o cadastrou). As sessões abertas da conta são encerradas. A senha não muda: redefina-a depois.
+                </span>
+              </label>
+            </fieldset>
+          )}
         </div>
 
         <div>
