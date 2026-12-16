@@ -6,7 +6,6 @@ import ColaboradorResumoCard from './ColaboradorResumoCard';
 import EditarCadastroSection from './sections/EditarCadastroSection';
 import DadosPessoaisSection from './sections/DadosPessoaisSection';
 import VinculoUsuarioSection from './sections/VinculoUsuarioSection';
-import GestorSection from './sections/GestorSection';
 import RecibosPagamentoLista from './recibos/RecibosPagamentoLista';
 import DocumentosAssinadosCard from './documentos/DocumentosAssinadosCard';
 import { useRecibosColaborador } from '../hooks/useRecibosColaborador';
@@ -14,7 +13,6 @@ import type { AtualizarCadastroInput, Colaborador, Departamento } from '../types
 
 interface ColaboradorDetalheModalProps {
   colaborador: Colaborador;
-  colaboradores: Colaborador[];
   departamentos: Departamento[];
   /** canManageColaboradores: sem ela a ficha é só leitura. */
   podeGerenciar: boolean;
@@ -25,12 +23,11 @@ interface ColaboradorDetalheModalProps {
   atualizarCadastro: (id: string, dados: AtualizarCadastroInput) => Promise<string | null>;
   vincularUsuario: (colaboradorId: string, userProfileId: string) => Promise<string | null>;
   desvincularUsuario: (colaboradorId: string) => Promise<string | null>;
-  definirGestor: (colaboradorId: string, gestorId: string | null) => Promise<string | null>;
 }
 
 type Aba = 'dados' | 'documentos';
 /** Seção da aba Dados pessoais em edição — uma por vez. */
-type SecaoEditavel = 'cadastrais' | 'pessoais' | 'gestor';
+type SecaoEditavel = 'cadastrais' | 'pessoais';
 
 const STATUS_BADGE: Record<Colaborador['status'], { label: string; className: string }> = {
   ativo: { label: 'Ativo', className: 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300' },
@@ -62,11 +59,10 @@ const RecibosAba: React.FC<{ colaboradorId: string }> = ({ colaboradorId }) => {
 /**
  * Ficha do colaborador (protótipo: modal variação A + card variação B).
  * Coluna esquerda com o card de resumo; direita com as abas Dados pessoais
- * (quatro seções empilhadas) e Documentos (documentos assinados e recibos).
+ * (três seções empilhadas) e Documentos (documentos assinados e recibos).
  */
 const ColaboradorDetalheModal: React.FC<ColaboradorDetalheModalProps> = ({
   colaborador,
-  colaboradores,
   departamentos,
   podeGerenciar,
   podeMudarDepartamento,
@@ -75,7 +71,6 @@ const ColaboradorDetalheModal: React.FC<ColaboradorDetalheModalProps> = ({
   atualizarCadastro,
   vincularUsuario,
   desvincularUsuario,
-  definirGestor,
 }) => {
   const [aba, setAba] = useState<Aba>('dados');
   const [secaoEmEdicao, setSecaoEmEdicao] = useState<SecaoEditavel | null>(null);
@@ -194,13 +189,6 @@ const ColaboradorDetalheModal: React.FC<ColaboradorDetalheModalProps> = ({
                     onDesvincular={desvincularUsuario}
                     podeEditar={podeGerenciar}
                     bloqueada={emEdicao}
-                  />
-                  <GestorSection
-                    colaborador={colaborador}
-                    colaboradores={colaboradores}
-                    onDefinirGestor={definirGestor}
-                    podeEditar={podeGerenciar}
-                    {...controleEdicao('gestor')}
                   />
                 </div>
               ) : (

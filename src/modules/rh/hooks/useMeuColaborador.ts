@@ -15,8 +15,8 @@ interface MeuPerfilRow {
   data_admissao: string | null;
   data_desligamento: string | null;
   status: Colaborador['status'];
-  gestor_id: string | null;
-  gestor_nome: string | null;
+  /** Nomes dos gestores do departamento (20261216150000); ausente antes dessa migration. */
+  gestores?: string[] | null;
   matricula: string | null;
   created_at: string;
   updated_at: string;
@@ -34,13 +34,12 @@ const mapMeuPerfil = (row: MeuPerfilRow): Colaborador => ({
   dataAdmissao: row.data_admissao,
   dataDesligamento: row.data_desligamento,
   status: row.status,
-  gestorId: row.gestor_id,
   matricula: row.matricula,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   // O próprio usuário é quem está vinculado; o card do Meu perfil não mostra o vínculo.
   usuarioVinculado: null,
-  gestor: row.gestor_id && row.gestor_nome ? { id: row.gestor_id, nome: row.gestor_nome } : null,
+  gestores: row.gestores ?? [],
 });
 
 interface UseMeuColaboradorResult {
@@ -52,7 +51,7 @@ interface UseMeuColaboradorResult {
   refetch: () => Promise<void>;
 }
 
-/** Colaborador do usuário logado, via RPC rh_meu_perfil (traz gestor e departamento sem ampliar a RLS). */
+/** Colaborador do usuário logado, via RPC rh_meu_perfil (traz os gestores e o departamento sem ampliar a RLS). */
 export function useMeuColaborador(): UseMeuColaboradorResult {
   const { user } = useAuth();
   const [colaborador, setColaborador] = useState<Colaborador | null>(null);

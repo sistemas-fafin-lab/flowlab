@@ -14,12 +14,11 @@ interface ColaboradorRow {
   data_admissao: string | null;
   data_desligamento: string | null;
   status: Colaborador['status'];
-  gestor_id: string | null;
   matricula: string | null;
   created_at: string;
   updated_at: string;
   user_profiles: { name: string; email: string } | null;
-  departamento_ref: { nome: string } | null;
+  departamento_ref: { nome: string; departamento_responsaveis: { colaborador_id: string }[] | null } | null;
 }
 
 const mapColaborador = (row: ColaboradorRow): Colaborador => ({
@@ -34,26 +33,26 @@ const mapColaborador = (row: ColaboradorRow): Colaborador => ({
   dataAdmissao: row.data_admissao,
   dataDesligamento: row.data_desligamento,
   status: row.status,
-  gestorId: row.gestor_id,
   matricula: row.matricula,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   usuarioVinculado: row.user_profiles ? { nome: row.user_profiles.name, email: row.user_profiles.email } : null,
-  gestor: null,
+  gestores: [],
 });
 
 /**
- * Preenche `gestor` a partir da própria lista (gestor_id aponta para outro
- * colaborador já carregado). O embed `colaboradores!gestor_id` do PostgREST
- * resolvia a auto-referência no sentido inverso (devolvia os subordinados num
- * array), e a ficha mostrava "Sem gestor" para quem tinha gestor.
+ * Preenche `gestores` com os gestores do departamento de cada um, pelo nome que
+ * já está na própria lista (os responsáveis são colaboradores).
  */
-const resolverGestores = (colaboradores: Colaborador[]): Colaborador[] => {
-  const porId = new Map(colaboradores.map((c) => [c.id, c]));
-  return colaboradores.map((c) => {
-    const gestor = c.gestorId ? porId.get(c.gestorId) : undefined;
-    return { ...c, gestor: gestor ? { id: gestor.id, nome: gestor.nome } : null };
-  });
+const resolverGestores = (rows: ColaboradorRow[]): Colaborador[] => {
+  const nomePorId = new Map(rows.map((r) => [r.id, r.nome]));
+  return rows.map((row) => ({
+    ...mapColaborador(row),
+    gestores: (row.departamento_ref?.departamento_responsaveis ?? [])
+      .map((r) => nomePorId.get(r.colaborador_id))
+      .filter((nome): nome is string => !!nome)
+      .sort((a, b) => a.localeCompare(b, 'pt-BR')),
+  }));
 };
 
 interface UseColaboradoresResult {
@@ -69,8 +68,6 @@ interface UseColaboradoresResult {
   desvincularUsuario: (colaboradorId: string) => Promise<string | null>;
   /** Coloca o colaborador num departamento (ou tira, com null). Pede canManageDepartamentos (trigger do banco). */
   definirDepartamento: (colaboradorId: string, departamentoId: string | null) => Promise<string | null>;
-  /** Issue 04 — define (ou remove, com null) o gestor. Auto-referência e ciclos são bloqueados pelo trigger do banco. */
-  definirGestor: (colaboradorId: string, gestorId: string | null) => Promise<string | null>;
 }
 
 export function useColaboradores(): UseColaboradoresResult {
@@ -86,14 +83,16 @@ export function useColaboradores(): UseColaboradoresResult {
     try {
       const { data, error: fetchError } = await supabase
         .from('colaboradores')
-        // Gestor sai de resolverGestores (auto-referência), não de embed.
-        .select('*, user_profiles(name, email), departamento_ref:departamentos!departamento_id(nome)')
+        // Gestores do departamento: ids pelo embed, nomes em resolverGestores.
+        .select(
+          '*, user_profiles(name, email), departamento_ref:departamentos!departamento_id(nome, departamento_responsaveis(colaborador_id))',
+        )
         .order('nome', { ascending: true });
 
       if (fetchError) throw fetchError;
       if (requestIdRef.current !== requestId) return;
 
-      setColaboradores(resolverGestores((data as ColaboradorRow[] | null ?? []).map(mapColaborador)));
+      setColaboradores(resolverGestores((data as ColaboradorRow[] | null) ?? []));
     } catch (err) {
       if (requestIdRef.current !== requestId) return;
       console.error('Erro ao carregar colaboradores:', err);
@@ -181,22 +180,6 @@ export function useColaboradores(): UseColaboradoresResult {
     }
   }, [fetchColaboradores]);
 
-  const definirGestor = useCallback(async (colaboradorId: string, gestorId: string | null): Promise<string | null> => {
-    try {
-      const { error: erro } = await supabase
-        .from('colaboradores')
-        .update({ gestor_id: gestorId })
-        .eq('id', colaboradorId);
-      // Mensagens do trigger rh_colaboradores_validar_gestor (auto-referência/ciclo,
-      // ver 20260915120000) já nascem em português e prontas para o usuário final.
-      if (erro) throw new Error(erro.message);
-      await fetchColaboradores();
-      return null;
-    } catch (err) {
-      return err instanceof Error ? err.message : 'Não foi possível definir o gestor.';
-    }
-  }, [fetchColaboradores]);
-
   return {
     colaboradores,
     loading,
@@ -206,6 +189,5 @@ export function useColaboradores(): UseColaboradoresResult {
     vincularUsuario,
     desvincularUsuario,
     definirDepartamento,
-    definirGestor,
   };
 }
