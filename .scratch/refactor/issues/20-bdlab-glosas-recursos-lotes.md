@@ -84,8 +84,19 @@
   - Contas a Receber: Total das requisições R$ 4.073.644,18 / 13.085; saldo por operadora;
     "Conferir baixas com o apLIS" em 200.
   - Glosas e Recursos: Dashboard, Glosas recentes, Acompanhamento dos recursos e Calendário de
-    recursos (342 atrasados). Não cliquei em "Atualizar", que grava a foto; a foto foi coberta
-    pela comparação acima.
+    recursos (342 atrasados).
   - Indicadores de nov/2026: R$ 1.232.142,54 e 4.017 requisições; Pontuação em 200.
   - Calendário de envios: 19 atrasados.
   - Recebimento de guias e Situação das guias.
+
+**16/Dez/2026 — "Atualizar" de Glosas e Recursos.** Liberado pelo usuário, porque o banco de
+teste existe para isso. Rodei no `npm run dev`, logado como administrador:
+- Dezembro/2026: `glosas-recursos-sincronizar` em 200. Vieram 0 requisições e 0 lotes de
+  recurso, porque ainda não há glosa nos lotes do mês.
+- Outubro/2026: 507 requisições e 10 lotes de recurso sincronizados, apLIS até 15/12/2026. A
+  sincronização anterior era de 13/11.
+  - O Dashboard continua com R$ 3.878,52 glosados em 19 requisições.
+  - Glosas sem recurso com prazo vencido foi de R$ 146.994,88 (2.025 requisições) para
+    R$ 147.283,77 (2.029), porque o backup é mais novo.
+  - Aging e Saldo por operadora (CASSI, AMIL) foram preenchidos.
+- Sem erro no console nem no log do dev.
