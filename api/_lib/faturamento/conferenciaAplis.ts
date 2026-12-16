@@ -2,12 +2,12 @@
 // Conferência das baixas dos títulos com o apLIS
 // (.scratch/faturamento-conferencia-baixas-aplis/spec.md): compara o recebido
 // no sistema (`notas.valor_recebido`) com o recebido no apLIS dos lotes do título
-// (`recebidosDosLotes` em bdLab.ts). Puro — o handler busca os dois lados.
+// (`recebidosDosLotes` em bdLab/lotesTitulos.ts). Puro — o handler busca os dois lados.
 //
 // Glosa fica fora da regra: o apLIS não tem o mesmo conceito por lote. O
 // `glosadoSistema` só vai junto para o operador avaliar um `sistema-maior`.
 
-import type { RecebidoLoteAplis } from './bdLab.js';
+import type { RecebidoLoteAplis } from './bdLab/lotesTitulos.js';
 
 export type { RecebidoLoteAplis };
 

@@ -24,7 +24,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { saldosAplisDosLotes } from '../faturamento/bdLab.js';
+import { saldosAplisDosLotes } from '../faturamento/bdLab/lotesTitulos.js';
 import { compararSaldos, filtrarUniverso } from '../faturamento/saldoOperadoras.js';
 import { ErroSupabase, titulosParaSaldo } from '../faturamento/titulosConferencia.js';
 import { getSupabaseUserClient } from '../supabase.js';

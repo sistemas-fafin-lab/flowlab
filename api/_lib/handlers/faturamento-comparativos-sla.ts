@@ -17,7 +17,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarMarcosSla } from '../faturamento/bdLab.js';
+import { listarMarcosSla } from '../faturamento/bdLab/comparativos.js';
 import { periodosComparativos } from '../../../src/modules/faturamento/utils/comparativos.js';
 import { FONTES_MARCOS, montarSlaFaturamento } from '../../../src/modules/faturamento/utils/slaFaturamento.js';
 

@@ -67,7 +67,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarLotesEnviadosDoMes } from '../faturamento/bdLab.js';
+import { listarLotesEnviadosDoMes } from '../faturamento/bdLab/lotesEnviados.js';
 import {
   casarLotes,
   classificarAgendamento,

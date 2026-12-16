@@ -12,10 +12,10 @@
 // este script busca ao vivo no apLIS e grava direto no Supabase, sem nunca
 // persistir nome de paciente em nenhum arquivo do repositório.
 //
-// Reaproveita `detalharVariosLotes` de api/_lib/faturamento/bdLab.ts — a
+// Reaproveita `detalharVariosLotes` de api/_lib/faturamento/bdLab/lotes.ts — a
 // mesma função que a tela ao vivo (/faturamento/faturas) usa para o
 // drill-down lote → requisições → procedimentos — em vez de duplicar a
-// query. Ver bdLab.ts para as armadilhas de schema já documentadas
+// query. Ver bdLab/conexao.ts e bdLab/lotes.ts para as armadilhas de schema já documentadas
 // (guia por subconsulta, não JOIN; DECIMAL como string; etc).
 //
 // Idempotente: upsert em `requisicoes` por `aplis_id` (IdRequisicao do
@@ -24,7 +24,7 @@
 // Variáveis de ambiente necessárias:
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY   (escrita no Supabase)
 //   DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME   (leitura no apLIS/MySQL,
-//     mesmas usadas por api/_lib/faturamento/bdLab.ts)
+//     mesmas usadas por api/_lib/faturamento/bdLab/conexao.ts)
 //
 // Uso:
 //   npx tsx supabase/scripts/backfill-requisicoes-contas-receber-q3-2026.ts [--dry-run]
@@ -37,7 +37,7 @@
 
 import 'dotenv/config';
 import { getSupabaseAdminClient } from '../../api/_lib/supabase.js';
-import { detalharVariosLotes, type RequisicaoLote } from '../../api/_lib/faturamento/bdLab.js';
+import { detalharVariosLotes, type RequisicaoLote } from '../../api/_lib/faturamento/bdLab/lotes.js';
 
 const dryRun = process.argv.includes('--dry-run');
 
@@ -219,7 +219,7 @@ async function main() {
   if (dryRun) console.log('\n(--dry-run: nenhuma escrita foi feita no banco)');
 }
 
-// exit explícito: o pool MySQL de bdLab.ts segura o event loop aberto.
+// exit explícito: o pool MySQL de bdLab/conexao.ts segura o event loop aberto.
 main().then(() => process.exit(0)).catch(err => {
   console.error(err);
   process.exit(1);

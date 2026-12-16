@@ -65,7 +65,7 @@ export interface GlosasViewFiltros {
 // ============================================================================
 // Contrato de GET /api/faturamento/lotes e GET /api/faturamento/lote-detalhe, que
 // consultam o MySQL de backup do laboratório ao vivo — nada disso é persistido no
-// Supabase. Espelha api/_lib/faturamento/bdLab.ts (fonte da verdade); sincronizado à
+// Supabase. Espelha api/_lib/faturamento/bdLab/lotes.ts (fonte da verdade); sincronizado à
 // mão, porque o SPA e as functions não compartilham pacote de tipos.
 //
 // A normalização acontece no servidor: `valor` chega número (o MySQL manda DECIMAL
@@ -343,7 +343,7 @@ export interface LotesMeta {
 // Contrato de GET /api/faturamento/envios-por-convenio — uma linha por fonte
 // pagadora com o total de lotes enviados a ela no período, já agregado no MySQL
 // de backup (não paginado/somado no cliente). Regra completa em
-// api/_lib/faturamento/bdLab.ts (listarEnviosPorConvenio).
+// api/_lib/faturamento/bdLab/comparativos.ts (listarEnviosPorConvenio).
 
 export interface ConvenioEnvioResumo {
   fontePagadoraId: number | null;
@@ -361,7 +361,7 @@ export interface ConvenioEnvioResumo {
 }
 
 /** "Enviados" — status default da aba Envios: Conciliação + Faturado. Espelha
- *  STATUS_ENVIADOS_PADRAO de api/_lib/faturamento/bdLab.ts. */
+ *  STATUS_ENVIADOS_PADRAO de api/_lib/faturamento/bdLab/sql.ts. */
 export const STATUS_ENVIADOS_PADRAO = [2, 3] as const;
 
 export interface EnviosPorConvenioFiltros {
@@ -384,10 +384,10 @@ export interface EnviosPorConvenioMeta {
 // Contrato de GET /api/faturamento/pendencias-nao-faturadas e
 // GET /api/faturamento/pendencia-lote-detalhe — lotes do MySQL de backup sem NF/RPS
 // vinculado e fora da janela normal de fechamento. Regra completa em
-// api/_lib/faturamento/bdLab.ts (listarLotesPendentes).
+// api/_lib/faturamento/bdLab/pendencias.ts (listarLotesPendentes).
 
 /** Códigos STLOT que ainda podem virar uma NF — espelha STATUS_PENDENCIA de
- *  api/_lib/faturamento/bdLab.ts (listarLotesPendentes já filtra por eles; o
+ *  api/_lib/faturamento/bdLab/pendencias.ts (listarLotesPendentes já filtra por eles; o
  *  filtro de status da tela só pode restringir dentro deste conjunto). */
 export const STATUS_PENDENCIA = [1, 2, 3, 6, 7] as const;
 
@@ -496,7 +496,7 @@ export interface NaoFaturaveisResumo {
 // Contrato de GET /api/faturamento/pendencias-particulares — requisições da
 // fonte pagadora PARTICULAR (1102) sem NF, solicitadas até hoje, ao nível de
 // requisição (não de lote — a maioria nunca entra num lote do apLIS). Regra
-// completa em api/_lib/faturamento/bdLab.ts (listarParticularesPendentes).
+// completa em api/_lib/faturamento/bdLab/pendenciasParticulares.ts (listarParticularesPendentes).
 
 export interface RequisicaoParticularPendencia {
   idRequisicao: number;
@@ -568,7 +568,7 @@ export interface ParticularesPendentesMeta {
 // Contrato de GET /api/faturamento/pendencias-sem-lote — requisições de convênio
 // (excluindo Particular/Cortesia) com `requisicao.Lote IS NULL`, solicitadas
 // até hoje, ao nível de requisição. Regra completa em
-// api/_lib/faturamento/bdLab.ts (listarRequisicoesSemLote) — issue 21 do feedback.
+// api/_lib/faturamento/bdLab/pendenciasSemLote.ts (listarRequisicoesSemLote) — issue 21 do feedback.
 
 export interface RequisicaoSemLotePendencia {
   idRequisicao: number;

@@ -6,7 +6,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type mysql from 'mysql2/promise';
-import { comConexao } from '../faturamento/bdLab.js';
+import { comConexao } from '../faturamento/bdLab/conexao.js';
 
 const LOTE = 500;
 

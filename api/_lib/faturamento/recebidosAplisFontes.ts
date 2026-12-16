@@ -6,8 +6,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describeError } from '../errors.js';
-import { recebidosDosLotes, recebidosPorDataDosLotes } from './bdLab.js';
-import type { RecebidoLoteAplis, RecebidoLoteNaData } from './bdLab.js';
+import { recebidosDosLotes, recebidosPorDataDosLotes } from './bdLab/lotesTitulos.js';
+import type { RecebidoLoteAplis, RecebidoLoteNaData } from './bdLab/lotesTitulos.js';
 import { combinarRecebidos, porDataDoRetrato } from './recebidosAplis.js';
 import type { RetratoLote } from './recebidosAplis.js';
 import { retratoDosLotes, ultimaCaptura } from './recebidosAplisSite.js';

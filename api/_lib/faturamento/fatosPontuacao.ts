@@ -3,7 +3,11 @@
 // Só lê e achata; a regra de pontos é de pontuacaoSetor.ts.
 
 import { getSupabaseAdminClient, getSupabaseUserClient } from '../supabase.js';
-import { guiasSemLotePorConvenio, recebidosComGlosaPorConvenio, tarefasPendentesNoFimDoMes } from './bdLab.js';
+import {
+  guiasSemLotePorConvenio,
+  recebidosComGlosaPorConvenio,
+  tarefasPendentesNoFimDoMes,
+} from './bdLab/pontuacao.js';
 import { listarFontesConsideradasMeta } from './fontesConsideradas.js';
 import type {
   ChaveCriterio,

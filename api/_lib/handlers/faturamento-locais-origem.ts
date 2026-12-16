@@ -3,7 +3,7 @@
  *
  * Busca de locais de origem do apLIS por nome, para o modal "Clínicas sem NF" da
  * aba Faturamento → Contas a Receber → Pendências → Particulares. Regra da
- * consulta em api/_lib/faturamento/bdLab.ts (buscarLocaisOrigem).
+ * consulta em api/_lib/faturamento/bdLab/lotes.ts (buscarLocaisOrigem).
  *
  * Autorização: header `Authorization: Bearer <access_token>` da SESSÃO do operador
  * (exige canViewBilling, canManageBilling ou canViewContasReceber). A escrita na lista de clínicas sem NF
@@ -19,7 +19,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { buscarLocaisOrigem, MAX_BUSCA } from '../faturamento/bdLab.js';
+import { buscarLocaisOrigem } from '../faturamento/bdLab/lotes.js';
+import { MAX_BUSCA } from '../faturamento/bdLab/sql.js';
 
 /** Com um caractere só, o LIKE '%x%' casa quase todos os locais. */
 const MIN_BUSCA = 2;

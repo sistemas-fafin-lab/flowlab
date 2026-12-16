@@ -1,6 +1,6 @@
 // Cache em localStorage das listagens "legado" (MySQL de backup do laboratório).
 // O dado só muda no dia seguinte (o backup atrasa ~1 dia e roda uma vez por dia —
-// ver nota em api/_lib/faturamento/bdLab.ts), mas o cache em memória (`cacheSessao`
+// ver nota em api/_lib/faturamento/bdLab/conexao.ts), mas o cache em memória (`cacheSessao`
 // de cada hook) é um Map de módulo e se perde a cada F5. Persistir aqui evita
 // reconsultar o túnel MySQL só porque a página foi recarregada — a consulta só
 // roda de novo quando o dia (local do navegador) muda ou o operador força

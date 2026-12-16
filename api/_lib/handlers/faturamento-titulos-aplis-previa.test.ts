@@ -4,13 +4,13 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
+vi.mock('../faturamento/bdLab/lotes.js', () => ({
   listarLotesFechadosDesde: vi.fn(),
 }));
 
 import { getSupabaseAdminClient } from '../supabase.js';
-import { listarLotesFechadosDesde } from '../faturamento/bdLab.js';
-import type { LoteFaturamento } from '../faturamento/bdLab.js';
+import { listarLotesFechadosDesde } from '../faturamento/bdLab/lotes.js';
+import type { LoteFaturamento } from '../faturamento/bdLab/lotes.js';
 import handler from './faturamento-titulos-aplis-previa.js';
 
 const getSupabaseAdminClientMock = getSupabaseAdminClient as ReturnType<typeof vi.fn>;

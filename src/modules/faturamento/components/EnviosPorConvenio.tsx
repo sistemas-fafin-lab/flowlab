@@ -15,7 +15,7 @@ import DatePicker from '../../../components/DatePicker';
 // pagadora) com o total de lotes enviados a ele no período, sem precisar
 // selecionar um convênio antes nem abrir um título — visão macro de todos os
 // convênios com movimentação, agregada no MySQL de backup (ver
-// useEnviosPorConvenio/api/_lib/faturamento/bdLab.ts, listarEnviosPorConvenio).
+// useEnviosPorConvenio/api/_lib/faturamento/bdLab/comparativos.ts, listarEnviosPorConvenio).
 
 const CAMPO = 'mt-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm text-gray-900 dark:text-gray-100';
 

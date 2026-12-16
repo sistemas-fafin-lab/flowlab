@@ -23,7 +23,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { detalheRecursoRequisicao } from '../faturamento/bdLab.js';
+import { detalheRecursoRequisicao } from '../faturamento/bdLab/glosasRecursos.js';
 import { edicoesDaFoto, instanciaDoRecurso, valorRecebidoGlosa } from '../faturamento/recursoGlosa.js';
 import type { InstanciaRecurso } from '../faturamento/recursoGlosa.js';
 import { getSupabaseAdminClient, getSupabaseUserClient } from '../supabase.js';

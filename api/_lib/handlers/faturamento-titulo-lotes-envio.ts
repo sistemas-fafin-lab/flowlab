@@ -27,7 +27,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarLotes, MAX_LOTES_TITULO, MAX_TAMANHO } from '../faturamento/bdLab.js';
+import { listarLotes, MAX_LOTES_TITULO, MAX_TAMANHO } from '../faturamento/bdLab/lotes.js';
 
 function primeiro(valor: string | string[] | undefined): string | undefined {
   if (Array.isArray(valor)) return valor[0];

@@ -17,8 +17,9 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { STLOT_LABELS, dadosDosLotes } from './bdLab.js';
-import type { DadosLoteTitulo } from './bdLab.js';
+import { dadosDosLotes } from './bdLab/lotesTitulos.js';
+import { STLOT_LABELS } from './bdLab/sql.js';
+import type { DadosLoteTitulo } from './bdLab/lotesTitulos.js';
 
 /** Teto de linhas por resposta do PostgREST. */
 const PAGINA = 1000;

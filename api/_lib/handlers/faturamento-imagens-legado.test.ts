@@ -14,7 +14,7 @@ vi.mock('../faturamento/autorizacao.js', () => ({
   autorizarFaturamento: vi.fn(async () => null),
   tokenDoHeader: (h: string | undefined) => (h?.startsWith('Bearer ') ? h.slice(7) : null),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
+vi.mock('../faturamento/bdLab/tarefasImagensRequisicao.js', () => ({
   listarImagensRequisicaoLegado: vi.fn(),
   buscarImagemRequisicaoLegado: vi.fn(),
 }));
@@ -24,7 +24,10 @@ vi.mock('../faturamento/s3Aplis.js', () => ({
 }));
 
 import { getSupabaseUserClient } from '../supabase.js';
-import { buscarImagemRequisicaoLegado, listarImagensRequisicaoLegado } from '../faturamento/bdLab.js';
+import {
+  buscarImagemRequisicaoLegado,
+  listarImagensRequisicaoLegado,
+} from '../faturamento/bdLab/tarefasImagensRequisicao.js';
 import handlerLista from './faturamento-imagens-legado.js';
 import handlerArquivo from './faturamento-imagem-legado-arquivo.js';
 

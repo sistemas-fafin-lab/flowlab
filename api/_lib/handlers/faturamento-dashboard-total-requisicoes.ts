@@ -22,7 +22,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { totalRequisicoesDoPeriodo } from '../faturamento/bdLab.js';
+import { totalRequisicoesDoPeriodo } from '../faturamento/bdLab/recebidos.js';
 import { getSupabaseUserClient } from '../supabase.js';
 
 const DATA_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;

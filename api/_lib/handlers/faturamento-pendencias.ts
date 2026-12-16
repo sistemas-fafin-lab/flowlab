@@ -3,7 +3,7 @@
  *
  * Devolve à aba Faturamento → Contas a Receber → Pendências os lotes de faturamento
  * sem NF/RPS vinculado e fora da janela normal de fechamento (mês corrente).
- * Regra completa em api/_lib/faturamento/bdLab.ts (listarLotesPendentes).
+ * Regra completa em api/_lib/faturamento/bdLab/pendencias.ts (listarLotesPendentes).
  *
  * Autorização: header `Authorization: Bearer <access_token>` da SESSÃO do operador
  * (exige canViewBilling ou a chave da tela), mesmo padrão de /api/faturamento/lotes.
@@ -13,7 +13,7 @@
  *   ate           YYYY-MM-DD — limite superior (nunca ultrapassa o cutoff de M-1)
  *   mesSolicitacao YYYY-MM — só requisições solicitadas nesse mês (lista e valor)
  *   operadoraId   fatinstituicao.IdInstituicao
- *   status        Código STLOT — precisa estar em STATUS_PENDENCIA (bdLab.ts)
+ *   status        Código STLOT — precisa estar em STATUS_PENDENCIA (bdLab/pendencias.ts)
  *   codEventoFatur  "Status Faturamento" (eventofatur.CodEvento) — lotes com ao
  *                 menos uma requisição nesse status
  *   pagina        default 1
@@ -26,7 +26,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarLotesPendentes, MAX_TAMANHO, STATUS_PENDENCIA, TAMANHO_PADRAO } from '../faturamento/bdLab.js';
+import { MAX_TAMANHO } from '../faturamento/bdLab/lotes.js';
+import { listarLotesPendentes, STATUS_PENDENCIA } from '../faturamento/bdLab/pendencias.js';
+import { TAMANHO_PADRAO } from '../faturamento/bdLab/sql.js';
 import { listarFontesConsideradasMeta } from '../faturamento/fontesConsideradas.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 

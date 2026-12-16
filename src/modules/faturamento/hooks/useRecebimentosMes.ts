@@ -5,7 +5,7 @@ import { useLegadoListagem } from './legado/useLegadoListagem';
 // Widget "Recebido no mês" do Dashboard de Contas a Receber: o que o apLIS
 // registra como recebido no mês escolhido — "Data Rec. / Valor Rec." da tela de
 // recebimento de lá, pelo recebimento MAIS NOVO de cada requisição (regra e
-// fonte em listarRecebidosMes, api/_lib/faturamento/bdLab.ts).
+// fonte em listarRecebidosMes, api/_lib/faturamento/bdLab/recebidos.ts).
 //
 // Pedido do setor: as baixas lançadas no FlowLab ficam muito atrás do apLIS
 // (setembro/2026: ~R$ 50 mil em baixas contra ~R$ 900 mil no apLIS), então o

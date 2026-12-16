@@ -1,8 +1,39 @@
 // api/_lib/faturamento/bdLab/conexao.ts
 // Núcleo das consultas do Faturamento ao MySQL de backup do laboratório: o pool de
 // conexões (`comConexao`), a "data do dado mais recente" (`dadoAte`), a conversão
-// dos valores que o mysql2 devolve e o cache em memória das consultas. As
-// peculiaridades do banco estão no cabeçalho de ../bdLab.ts.
+// dos valores que o mysql2 devolve e o cache em memória das consultas.
+//
+// O MySQL de backup é o mesmo banco de api/_lib/apoio/bdLab.ts (envs DB_HOST/DB_PORT/
+// DB_USER/DB_PASSWORD/DB_NAME). Cada assunto mora num módulo desta pasta
+// (lotes, lotesTitulos, pendencias, glosasRecursos, comparativos...), e os pedaços de
+// SQL e as constantes compartilhadas ficam em ./sql.ts.
+//
+// Por que não a API do apLIS: o comando `faturamentoLoteListar` devolve os
+// procedimentos já AGREGADOS por lote, sem nenhum identificador de requisição, e o
+// `requisicaoListar` ignora um filtro por lote. Não existe caminho na API que ligue
+// lote → requisições. No banco esse elo é a coluna `requisicao.Lote`, o que permite
+// a estrutura que a tela precisa: lote → requisições → procedimentos.
+//
+// Equivalência conferida contra a API real (lotes 6423 / 6427 / 6428): o `VlrLote` do
+// apLIS é exatamente `SUM(fatrequisicaoprocedimento.ValorLiquido)` das requisições do
+// lote — 9.320,79 / 3.729,91 / 3.588,65 nos dois lados. E `COUNT(fatlote)` de
+// julho/2026 = 211, igual ao `registros` que a API devolvia.
+//
+// Peculiaridades do banco, que valem para todos os módulos desta pasta:
+//   - DECIMAL volta como string ("9320.7900") no mysql2 → converter com Number();
+//   - datas são DATETIME e o mysql2 as converte usando o fuso do processo; como o
+//     Vercel roda em UTC e a máquina de dev em America/Sao_Paulo, o MESMO registro
+//     viraria dias diferentes. Por isso todas as datas saem formatadas pelo próprio
+//     MySQL (DATE_FORMAT → 'YYYY-MM-DD'), sem passar por Date;
+//   - `ValorCobrado`/`ValorRecebido` são esparsos (só preenchem depois do retorno da
+//     operadora); `ValorLiquido` é o que está sempre lá e é o que a API espelha;
+//   - a NF/RPS mora em `fatrps`, ligada por `fatlote.IdRPS` (NÃO por `fatrps.IdLote`,
+//     que veio nulo nos lotes conferidos). `IdPreFatura` está sempre nulo neste cliente;
+//   - `fattabelaprocedimento` tem uma linha por (tabela de preço, código), então a
+//     descrição do mesmo código varia conforme o convênio da requisição. A descrição
+//     é lida pelo caminho do convênio, que é o que o apLIS também faz;
+//   - o backup atrasa ~1 dia (maior DtaCriacao em 04/08 com hoje em 05/08), então
+//     lotes abertos hoje ainda não aparecem. A tela avisa a data do dado mais recente.
 
 import mysql from 'mysql2/promise';
 

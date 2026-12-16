@@ -2,7 +2,7 @@
  * API Route: GET /api/faturamento/tarefas-requisicao?idRequisicao=<n>
  *
  * Tarefas do apLIS de uma requisição, de qualquer setor, da mais recente para a
- * mais antiga — ver `listarTarefasRequisicao` em bdLab.ts. Carregado sob demanda
+ * mais antiga — ver `listarTarefasRequisicao` em bdLab/tarefasImagensRequisicao.ts. Carregado sob demanda
  * pelo modal do ícone de tarefas da aba Contas a Receber → Pendências.
  *
  * Autorização: `Authorization: Bearer <access_token>` da sessão do operador
@@ -15,7 +15,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarTarefasRequisicao } from '../faturamento/bdLab.js';
+import { listarTarefasRequisicao } from '../faturamento/bdLab/tarefasImagensRequisicao.js';
 
 function primeiro(valor: string | string[] | undefined): string | undefined {
   if (Array.isArray(valor)) return valor[0];

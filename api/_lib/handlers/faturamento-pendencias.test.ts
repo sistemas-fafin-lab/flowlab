@@ -4,10 +4,14 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
-  listarLotesPendentes: vi.fn(),
+vi.mock('../faturamento/bdLab/lotes.js', () => ({
   MAX_TAMANHO: 200,
+}));
+vi.mock('../faturamento/bdLab/pendencias.js', () => ({
+  listarLotesPendentes: vi.fn(),
   STATUS_PENDENCIA: [3, 4],
+}));
+vi.mock('../faturamento/bdLab/sql.js', () => ({
   TAMANHO_PADRAO: 50,
 }));
 vi.mock('../faturamento/fontesConsideradas.js', () => ({
@@ -15,7 +19,7 @@ vi.mock('../faturamento/fontesConsideradas.js', () => ({
 }));
 
 import { getSupabaseAdminClient } from '../supabase.js';
-import { listarLotesPendentes } from '../faturamento/bdLab.js';
+import { listarLotesPendentes } from '../faturamento/bdLab/pendencias.js';
 import handler from './faturamento-pendencias.js';
 
 const getSupabaseAdminClientMock = getSupabaseAdminClient as ReturnType<typeof vi.fn>;

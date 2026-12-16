@@ -5,7 +5,7 @@
  * no mês" do Dashboard de Contas a Receber: soma de `VlrRecebido` das
  * requisições cujo recebimento mais novo (`DtaRecebido`) cai no mês, agregado
  * por fonte pagadora e lote. Regra e armadilhas em `listarRecebidosMes`
- * (api/_lib/faturamento/bdLab.ts).
+ * (api/_lib/faturamento/bdLab/recebidos.ts).
  *
  * Devolve TODAS as fontes pagadoras: o recorte pela whitelist da meta e pelo
  * filtro de operadora da tela é feito no cliente, que conhece o mapeamento
@@ -18,7 +18,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarRecebidosMes } from '../faturamento/bdLab.js';
+import { listarRecebidosMes } from '../faturamento/bdLab/recebidos.js';
 
 const COMPETENCIA_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 

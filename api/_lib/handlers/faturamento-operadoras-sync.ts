@@ -18,7 +18,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarFontesPagadoras } from '../faturamento/bdLab.js';
+import { listarFontesPagadoras } from '../faturamento/bdLab/lotes.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {

@@ -32,9 +32,9 @@ import {
   listarLotes,
   MAX_LOTES_TITULO,
   MAX_TAMANHO,
-  responsaveisFechamento,
-} from '../faturamento/bdLab.js';
-import type { LoteFaturamento, RequisicaoLote } from '../faturamento/bdLab.js';
+} from '../faturamento/bdLab/lotes.js';
+import { responsaveisFechamento } from '../faturamento/bdLab/lotesTitulos.js';
+import type { LoteFaturamento, RequisicaoLote } from '../faturamento/bdLab/lotes.js';
 import { texto } from '../faturamento/texto.js';
 import { getSupabaseAdminClient, getSupabaseUserClient } from '../supabase.js';
 

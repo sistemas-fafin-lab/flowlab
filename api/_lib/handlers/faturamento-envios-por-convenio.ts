@@ -18,7 +18,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarEnviosPorConvenio, STATUS_ENVIADOS_PADRAO, STLOT_LABELS } from '../faturamento/bdLab.js';
+import { listarEnviosPorConvenio } from '../faturamento/bdLab/comparativos.js';
+import { STATUS_ENVIADOS_PADRAO, STLOT_LABELS } from '../faturamento/bdLab/sql.js';
 
 const DATA_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 

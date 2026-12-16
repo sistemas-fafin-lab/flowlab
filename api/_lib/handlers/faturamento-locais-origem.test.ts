@@ -4,13 +4,15 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
+vi.mock('../faturamento/bdLab/lotes.js', () => ({
   buscarLocaisOrigem: vi.fn(),
+}));
+vi.mock('../faturamento/bdLab/sql.js', () => ({
   MAX_BUSCA: 100,
 }));
 
 import { getSupabaseAdminClient } from '../supabase.js';
-import { buscarLocaisOrigem } from '../faturamento/bdLab.js';
+import { buscarLocaisOrigem } from '../faturamento/bdLab/lotes.js';
 import handler from './faturamento-locais-origem.js';
 
 const getSupabaseAdminClientMock = getSupabaseAdminClient as ReturnType<typeof vi.fn>;

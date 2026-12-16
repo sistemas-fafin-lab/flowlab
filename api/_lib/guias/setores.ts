@@ -9,7 +9,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type mysql from 'mysql2/promise';
 import { semAcento, setorDoCargo, setorDoUsuario, type SetorGuia } from '../../../src/modules/guias/utils/dominio.js';
-import { comConexao } from '../faturamento/bdLab.js';
+import { comConexao } from '../faturamento/bdLab/conexao.js';
 import { lerAutoresAdmissao } from './bancoAdmissao.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 

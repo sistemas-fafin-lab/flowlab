@@ -4,12 +4,12 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
+vi.mock('../faturamento/bdLab/comparativos.js', () => ({
   listarGlosaPorMesSolicitacao: vi.fn(),
 }));
 
 import { getSupabaseAdminClient } from '../supabase.js';
-import { listarGlosaPorMesSolicitacao } from '../faturamento/bdLab.js';
+import { listarGlosaPorMesSolicitacao } from '../faturamento/bdLab/comparativos.js';
 import handler from './faturamento-comparativos-glosa-por-mes.js';
 
 const getSupabaseAdminClientMock = getSupabaseAdminClient as ReturnType<typeof vi.fn>;

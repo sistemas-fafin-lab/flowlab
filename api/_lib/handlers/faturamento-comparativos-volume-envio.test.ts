@@ -4,13 +4,15 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
+vi.mock('../faturamento/bdLab/comparativos.js', () => ({
   listarVolumeEnvioMensal: vi.fn(),
+}));
+vi.mock('../faturamento/bdLab/sql.js', () => ({
   STATUS_ENVIADOS_PADRAO: [2, 3],
 }));
 
 import { getSupabaseAdminClient } from '../supabase.js';
-import { listarVolumeEnvioMensal } from '../faturamento/bdLab.js';
+import { listarVolumeEnvioMensal } from '../faturamento/bdLab/comparativos.js';
 import handler from './faturamento-comparativos-volume-envio.js';
 
 const getSupabaseAdminClientMock = getSupabaseAdminClient as ReturnType<typeof vi.fn>;

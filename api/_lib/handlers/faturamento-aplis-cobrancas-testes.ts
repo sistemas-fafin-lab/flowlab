@@ -4,7 +4,7 @@
  * Cobranças do apLIS (`fatexametipo`) com os testes de cada uma, para os campos
  * "Cobrança no apLIS" e "Teste no apLIS" do formulário de exame do Controle de
  * Custos (.scratch/controle-custos-vinculo-aplis-tuss/spec.md). Regra da
- * consulta em api/_lib/faturamento/bdLab.ts (listarCobrancasTestesAplis).
+ * consulta em api/_lib/faturamento/bdLab/lotes.ts (listarCobrancasTestesAplis).
  *
  * Autorização: header `Authorization: Bearer <access_token>` da SESSÃO do operador
  * (exige canViewControleCustos ou canManageControleCustos — o gate da rota /cost-control). A
@@ -18,7 +18,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarCobrancasTestesAplis } from '../faturamento/bdLab.js';
+import { listarCobrancasTestesAplis } from '../faturamento/bdLab/lotes.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== 'GET') {

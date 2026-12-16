@@ -1,7 +1,7 @@
 /**
  * Whitelist de fontes pagadoras consideradas para meta (feedback do setor de
  * faturamento, 03/09) — lista fechada gerenciada em `operadoras.is_considerada_meta`,
- * usada para filtrar as consultas ao MySQL de backup (bdLab.ts) em cada handler
+ * usada para filtrar as consultas ao MySQL de backup (faturamento/bdLab/) em cada handler
  * do módulo Faturamento.
  */
 
@@ -13,7 +13,7 @@ const TTL = 60_000;
 
 /**
  * `aplis_id` (numérico) das operadoras marcadas `is_considerada_meta = true`.
- * Cache de 60s em memória — mesma razão de ser do cache de bdLab.ts (a
+ * Cache de 60s em memória — mesma razão de ser do cache de bdLab/conexao.ts (a
  * instância Vercel Serverless sobrevive entre requisições enquanto está
  * quente): evita bater no Supabase a cada página/paginação da mesma tela.
  */

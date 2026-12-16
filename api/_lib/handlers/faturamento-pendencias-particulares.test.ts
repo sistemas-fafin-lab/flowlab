@@ -5,14 +5,18 @@ vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
   getSupabaseUserClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
-  listarParticularesPendentes: vi.fn(),
+vi.mock('../faturamento/bdLab/lotes.js', () => ({
   MAX_TAMANHO: 200,
+}));
+vi.mock('../faturamento/bdLab/pendenciasParticulares.js', () => ({
+  listarParticularesPendentes: vi.fn(),
+}));
+vi.mock('../faturamento/bdLab/sql.js', () => ({
   TAMANHO_PADRAO: 50,
 }));
 
 import { getSupabaseAdminClient, getSupabaseUserClient } from '../supabase.js';
-import { listarParticularesPendentes } from '../faturamento/bdLab.js';
+import { listarParticularesPendentes } from '../faturamento/bdLab/pendenciasParticulares.js';
 import { limparCacheClinicasSemNf } from '../faturamento/clinicasSemNf.js';
 import handler from './faturamento-pendencias-particulares.js';
 

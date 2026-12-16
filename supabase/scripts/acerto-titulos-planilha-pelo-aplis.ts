@@ -35,7 +35,11 @@ import 'dotenv/config';
 import { writeFileSync } from 'node:fs';
 import mysql from 'mysql2/promise';
 import { getSupabaseAdminClient } from '../../api/_lib/supabase.js';
-import { diferencasDosLotes, recebidosDosLotes, recebidosPorDataDosLotes } from '../../api/_lib/faturamento/bdLab.js';
+import {
+  diferencasDosLotes,
+  recebidosDosLotes,
+  recebidosPorDataDosLotes,
+} from '../../api/_lib/faturamento/bdLab/lotesTitulos.js';
 import { baixasSugeridas } from '../../api/_lib/faturamento/baixasAplis.js';
 import type { BaixaSugerida, RecebidoAplisNaData } from '../../api/_lib/faturamento/baixasAplis.js';
 import { centavos, classificarDivergencia, somaCentavos } from '../../api/_lib/faturamento/conferenciaAplis.js';

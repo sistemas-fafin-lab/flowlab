@@ -1,7 +1,7 @@
 /**
  * Locais de origem (clínicas) para os quais o laboratório não emite NF —
  * lista gerenciada em `clinicas_sem_nf` (migration 20261019170000), usada para
- * tirar essas requisições de Pendências → Particulares (bdLab.ts,
+ * tirar essas requisições de Pendências → Particulares (bdLab/pendenciasParticulares.ts,
  * listarParticularesPendentes). Mesmo padrão de fontesConsideradas.ts.
  */
 
@@ -32,7 +32,7 @@ export async function listarClinicasSemNf(
   const ids = (data ?? [])
     .map((linha) => Number((linha as { aplis_id: number | string }).aplis_id))
     .filter((n) => Number.isInteger(n))
-    // Ordem estável: os ids entram na chave do cache de bdLab.ts.
+    // Ordem estável: os ids entram na chave do cache das consultas de bdLab/.
     .sort((a, b) => a - b);
 
   cache = { ids, ts: Date.now() };

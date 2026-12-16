@@ -5,12 +5,12 @@ vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
   getSupabaseUserClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
+vi.mock('../faturamento/bdLab/glosa.js', () => ({
   glosasDasRequisicoes: vi.fn(),
 }));
 
 import { getSupabaseAdminClient, getSupabaseUserClient } from '../supabase.js';
-import { glosasDasRequisicoes } from '../faturamento/bdLab.js';
+import { glosasDasRequisicoes } from '../faturamento/bdLab/glosa.js';
 import handler from './faturamento-comparativos-ranking-glosa.js';
 
 const getSupabaseAdminClientMock = getSupabaseAdminClient as ReturnType<typeof vi.fn>;

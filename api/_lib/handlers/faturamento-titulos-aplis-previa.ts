@@ -29,8 +29,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarLotesFechadosDesde } from '../faturamento/bdLab.js';
-import type { LoteFaturamento } from '../faturamento/bdLab.js';
+import { listarLotesFechadosDesde } from '../faturamento/bdLab/lotes.js';
+import type { LoteFaturamento } from '../faturamento/bdLab/lotes.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 
 /** Lotes fechados antes disso foram tratados pelo backfill. Mesmo piso do campo

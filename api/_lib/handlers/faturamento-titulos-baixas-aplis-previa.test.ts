@@ -5,14 +5,14 @@ vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
   getSupabaseUserClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
+vi.mock('../faturamento/bdLab/lotesTitulos.js', () => ({
   recebidosDosLotes: vi.fn(),
   recebidosPorDataDosLotes: vi.fn(),
 }));
 
 import { getSupabaseAdminClient, getSupabaseUserClient } from '../supabase.js';
-import { recebidosDosLotes, recebidosPorDataDosLotes } from '../faturamento/bdLab.js';
-import type { RecebidoLoteAplis, RecebidoLoteNaData } from '../faturamento/bdLab.js';
+import { recebidosDosLotes, recebidosPorDataDosLotes } from '../faturamento/bdLab/lotesTitulos.js';
+import type { RecebidoLoteAplis, RecebidoLoteNaData } from '../faturamento/bdLab/lotesTitulos.js';
 import handler from './faturamento-titulos-baixas-aplis-previa.js';
 
 const getSupabaseAdminClientMock = getSupabaseAdminClient as ReturnType<typeof vi.fn>;

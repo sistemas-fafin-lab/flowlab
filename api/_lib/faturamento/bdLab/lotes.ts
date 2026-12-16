@@ -4,7 +4,7 @@
 // "Atualizar do apLIS", as fontes pagadoras, os locais de origem e as cobranças
 // com testes do Controle de Custos. As peculiaridades do banco (DECIMAL como
 // string, datas formatadas pelo MySQL, atraso do backup) estão no cabeçalho de
-// ../bdLab.ts.
+// ./conexao.ts.
 
 import mysql from 'mysql2/promise';
 import { cobrancasComTestes } from '../cobrancasTestesAplis.js';

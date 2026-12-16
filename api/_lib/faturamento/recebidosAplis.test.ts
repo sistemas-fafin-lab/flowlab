@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { RecebidoLoteAplis } from './bdLab.js';
+import type { RecebidoLoteAplis } from './bdLab/lotesTitulos.js';
 import { combinarRecebidos, diaEmBrasilia, porDataDoRetrato, recebidoDoRetrato, retratoVale } from './recebidosAplis.js';
 import type { RetratoLote } from './recebidosAplis.js';
 
