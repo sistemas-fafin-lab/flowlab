@@ -8,7 +8,7 @@
 
 - [x] Validações com teste; a de CPF continua rejeitando sequências repetidas (conferir se a comum já rejeita).
 - [ ] Roteiro: listar por posto, criar agendamento no LAB-HUB, editar, editar coleta, anexar documento.
-- [ ] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
+- [x] Verificação do plano (§4): typecheck sem erro novo, lint nos arquivos tocados, suíte completa e as telas tocadas abertas logado no `npm run dev`, contra o banco de teste.
 
 ## Comments
 
@@ -44,4 +44,22 @@
   feito nesta sessão. Além disso, "criar agendamento" e "anexar documento" gravam no LAB-HUB, e o
   `LABHUB_API_URL` não está nos `.env*.local` de dev, então precisam de confirmação sobre qual
   LAB-HUB recebe a gravação.
+
+**16/Dez/2026 — roteiro no dev, sem o LAB-HUB (combinado com o usuário).** Feito em
+`localhost:5173`, logado, contra o banco de teste:
+- Listar por posto: Todos (7), Unidade Centro (7) e Unidade Asa Sul (0, "Nenhum agendamento").
+  O telefone na lista sai formatado: `(61) 9999-9999`.
+- Detalhe de um "Recebido" e de um "Coletado": os dados, o resumo da coleta e as observações
+  aparecem.
+- Editar agendamento: a máscara do telefone é progressiva. Telefone incompleto dá "Telefone
+  inválido — inclua o DDD". O valor válido foi salvo, a lista mostrou `(46) 1 9876-5321`, e depois
+  voltei o telefone para vazio, como estava.
+- Editar coleta: telefone incompleto é recusado. Uma observação foi salva, apareceu no detalhe e
+  depois foi apagada. O nome não foi alterado, então nada foi enviado ao LAB-HUB.
+- Criar agendamento: o modal abre, mas não foi enviado. CPF `111.111.111-11`, nascimento em 2030 e
+  telefone `(61) 98` ficam com borda vermelha. CPF válido, nascimento em 1985 e celular completo
+  ficam verdes com o ✓.
+- **Fora deste teste:** criar agendamento e anexar documento, porque ambos gravam no LAB-HUB. A
+  lista de documentos do detalhe dá 504 em `/api/analises-clinicas/get-documentos`, porque o
+  LAB-HUB não respondeu no dev. Os únicos erros no console são esses.
 
