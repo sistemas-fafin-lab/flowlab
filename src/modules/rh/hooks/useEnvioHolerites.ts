@@ -5,7 +5,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { chamarRhApi } from '../rhApi';
-import { enviarHoleriteTemporario, removerHoleriteTemporario } from '../holeritesStorage';
+import { enviarHoleriteTemporario, limparHoleritesTemporariosAntigos, removerHoleriteTemporario } from '../holeritesStorage';
 import type { HoleriteConfirmarResultado, HoleritePreview } from '../types';
 
 /** Prefixo dos holerites gravados. HoleritesEnviadosList ainda lê sem react-query
@@ -20,14 +20,23 @@ export interface PreviewHolerites {
 }
 
 async function enviarEPreVisualizar(arquivo: File): Promise<PreviewHolerites> {
+  // O PDF consolidado tem salários e CPFs de toda a folha: nenhum caminho o deixa
+  // largado em `_tmp/` (issue 36). Antes de subir, some com os abandonados.
+  await limparHoleritesTemporariosAntigos();
   const { path, erro } = await enviarHoleriteTemporario(arquivo);
   if (!path) throw new Error(erro ?? 'Falha ao enviar o PDF.');
-  const preview = await chamarRhApi<HoleritePreview>(
-    'holerites-preview',
-    { tempPath: path },
-    'Falha ao processar o PDF consolidado.',
-  );
-  return { tempPath: path, preview };
+  try {
+    const preview = await chamarRhApi<HoleritePreview>(
+      'holerites-preview',
+      { tempPath: path },
+      'Falha ao processar o PDF consolidado.',
+    );
+    return { tempPath: path, preview };
+  } catch (err) {
+    // O servidor já apaga quando falha; aqui cobre a queda da rede e o timeout.
+    await removerHoleriteTemporario(path);
+    throw err;
+  }
 }
 
 /** Sobe o PDF consolidado em `_tmp/` e devolve a conferência montada pelo servidor. */

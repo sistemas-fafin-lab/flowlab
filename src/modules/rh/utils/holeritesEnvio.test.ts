@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { competenciaDivergente, contarCpfsNaoGuardados, montarTempPath, temProblemas } from './holeritesEnvio';
+import { competenciaDivergente, contarCpfsNaoGuardados, montarTempPath, temProblemas, temporariosAntigos } from './holeritesEnvio';
 import type { HoleritePreview } from '../types';
 
 describe('montarTempPath', () => {
@@ -61,5 +61,26 @@ describe('contarCpfsNaoGuardados', () => {
       ]),
     ).toBe(2);
     expect(contarCpfsNaoGuardados([])).toBe(0);
+  });
+});
+
+describe('temporariosAntigos (issue 36)', () => {
+  const agora = new Date('2026-12-16T12:00:00Z');
+
+  it('devolve o caminho dos PDFs de _tmp/ com mais de 24 horas', () => {
+    const arquivos = [
+      { name: 'velho.pdf', created_at: '2026-12-15T11:59:59Z' },
+      { name: 'recente.pdf', created_at: '2026-12-15T12:00:01Z' },
+      { name: 'de-setembro.pdf', created_at: '2026-09-17T17:59:43Z' },
+    ];
+    expect(temporariosAntigos(arquivos, agora)).toEqual(['_tmp/velho.pdf', '_tmp/de-setembro.pdf']);
+  });
+
+  it('ignora o que não é PDF temporário e o que vem sem data', () => {
+    const arquivos = [
+      { name: '.emptyFolderPlaceholder', created_at: '2026-01-01T00:00:00Z' },
+      { name: 'sem-data.pdf', created_at: null },
+    ];
+    expect(temporariosAntigos(arquivos, agora)).toEqual([]);
   });
 });

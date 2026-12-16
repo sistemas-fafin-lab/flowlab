@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileUp, Loader2, RefreshCcw, Upload } from 'lucide-react';
 import DatePicker from '../../../../components/DatePicker';
 import { formatCPF } from '../../../../utils/cpf';
@@ -27,6 +27,20 @@ const EnviarHoleritesSection: React.FC<EnviarHoleritesSectionProps> = ({ onConcl
   const cancelarEnvio = useCancelarEnvioHolerites();
   const confirmarHolerites = useConfirmarHolerites();
 
+  // Sair da tela na conferência (outra página, outra aba do RH) apaga o PDF consolidado,
+  // como o Cancelar. Na confirmação não: o servidor ainda o está lendo (issue 36).
+  const etapaRef = useRef(etapa);
+  etapaRef.current = etapa;
+  const cancelarEnvioRef = useRef(cancelarEnvio.mutate);
+  cancelarEnvioRef.current = cancelarEnvio.mutate;
+  useEffect(
+    () => () => {
+      const atual = etapaRef.current;
+      if (atual.tipo === 'conferencia') cancelarEnvioRef.current(atual.tempPath);
+    },
+    [],
+  );
+
   const resetar = () => {
     setEtapa({ tipo: 'form' });
     setErro(null);
@@ -51,6 +65,8 @@ const EnviarHoleritesSection: React.FC<EnviarHoleritesSectionProps> = ({ onConcl
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Falha ao enviar o PDF.');
       setEtapa({ tipo: 'form' });
+      // Sem isso, escolher o mesmo arquivo de novo não dispara o onChange.
+      if (inputArquivoRef.current) inputArquivoRef.current.value = '';
     }
   };
 

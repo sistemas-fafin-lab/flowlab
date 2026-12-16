@@ -5,7 +5,7 @@
 // consolidado (useEnvioHolerites), pra não espalhar a mesma string mágica.
 
 import { supabase } from '../../lib/supabase';
-import { montarTempPath } from './utils/holeritesEnvio';
+import { montarTempPath, temporariosAntigos } from './utils/holeritesEnvio';
 
 export const BUCKET_HOLERITES = 'colaborador-holerites';
 
@@ -39,6 +39,22 @@ export async function enviarHoleriteTemporario(arquivo: File): Promise<{ path: s
     return { path: null, erro: error.message };
   }
   return { path, erro: null };
+}
+
+/**
+ * Apaga os PDFs de `_tmp/` abandonados há mais de um dia (aba fechada na conferência).
+ * Best-effort, antes de cada envio: falha aqui não impede o envio novo.
+ */
+export async function limparHoleritesTemporariosAntigos(agora = new Date()): Promise<void> {
+  const { data, error } = await supabase.storage.from(BUCKET_HOLERITES).list('_tmp', { limit: 1000 });
+  if (error) {
+    console.error('Erro ao listar os PDFs temporários de holerites:', error);
+    return;
+  }
+  const antigos = temporariosAntigos(data ?? [], agora);
+  if (antigos.length === 0) return;
+  const { error: erroRemover } = await supabase.storage.from(BUCKET_HOLERITES).remove(antigos);
+  if (erroRemover) console.error('Erro ao apagar PDFs temporários antigos de holerites:', erroRemover);
 }
 
 /** Remove o PDF consolidado temporário; devolve a mensagem de erro, ou `null` em sucesso. */

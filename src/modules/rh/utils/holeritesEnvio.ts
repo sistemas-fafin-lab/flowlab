@@ -9,6 +9,24 @@ export function montarTempPath(id: string): string {
   return `_tmp/${id}.pdf`;
 }
 
+/** Idade a partir da qual um PDF de `_tmp/` é dado como abandonado. */
+export const HORAS_TEMPORARIO_ABANDONADO = 24;
+
+/**
+ * Os PDFs de `_tmp/` abandonados (aba fechada na conferência, queda da rede), pelo nome que
+ * a listagem do Storage devolve. Um envio em andamento tem minutos, nunca um dia (issue 36).
+ */
+export function temporariosAntigos(
+  arquivos: { name: string; created_at: string | null }[],
+  agora: Date,
+  horas = HORAS_TEMPORARIO_ABANDONADO,
+): string[] {
+  const limite = agora.getTime() - horas * 60 * 60 * 1000;
+  return arquivos
+    .filter((a) => a.name.endsWith('.pdf') && a.created_at && new Date(a.created_at).getTime() < limite)
+    .map((a) => `_tmp/${a.name}`);
+}
+
 /** A competência impressa no bloco ("Ref.:") difere da escolhida pelo RH para
  *  conferência? Compara ano e mês; sem competência escolhida, nada diverge. */
 export function competenciaDivergente(competenciaBloco: string, competenciaSelecionada: string): boolean {
