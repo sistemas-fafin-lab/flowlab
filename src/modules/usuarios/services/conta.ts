@@ -264,7 +264,11 @@ export async function salvarEdicaoUsuario(
 
     if (error) throw error;
     if (!data?.length) {
-      throw new ErroContaUsuario('O usuário não foi alterado: sem permissão, ou ele não existe mais. Recarregue a página.');
+      // CPF, e-mail e login do apLIS (etapas 1 a 3) já foram gravados a esta altura.
+      throw new ErroContaUsuario(
+        'Nome, cargo e departamento não foram salvos: sem permissão, ou o usuário não existe mais. ' +
+          'CPF, e-mail e login do apLIS, se mudaram, já foram salvos. Recarregue a página e confira.',
+      );
     }
   } else if (entrada.nome.trim() !== entrada.nomeAtual.trim()) {
     const { error } = await supabase.rpc('usuario_definir_nome', {

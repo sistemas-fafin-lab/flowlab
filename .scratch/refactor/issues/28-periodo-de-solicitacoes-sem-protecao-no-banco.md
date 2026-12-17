@@ -6,7 +6,7 @@ Técnica deixa de ter duas linhas.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human — código pronto e aplicado no teste (migration `20261217150000`); falta produção e o teste logado.
+**Status:** ready-for-human — código pronto e aplicado no teste (migrations `20261217150000` e `20261217170000`); falta produção e o teste logado.
 
 - [x] Conferir na **produção**, só leitura, as políticas da tabela de períodos e as linhas
       que existem: iguais ao teste (09/12).
@@ -90,3 +90,13 @@ o mês passa a valer (25 a 5 = do dia 25 ao fim do mês e do 1 ao 5).
   do período, abre SC, não grava em nome de outro e não altera o período; quem configura
   altera; quem aprova abre SM fora do período; com o período aberto, o comum abre SM.
 - **Falta:** produção e o teste logado (configurar o período e abrir SM dentro e fora dele).
+
+**17/Dez/2026 — revisão de código.**
+- "Em nome próprio" só conferia `requested_by_user_id`; nome (`requested_by`), departamento e
+  data aceitavam qualquer valor. A migration `20261217170000_solicitacao_dados_do_solicitante.sql`
+  preenche os três no INSERT a partir do perfil de quem grava e do dia de hoje em São Paulo (o app
+  mandava a data UTC, que depois das 21h já era o dia seguinte). Ensaiada (nome, departamento e
+  data falsos viraram os do perfil e o de hoje) e aplicada/registrada no teste.
+- Trocar SC por SM depois de gravar, para fugir do período, já era recusado pelo
+  `requests_proteger_decisao_sc` (20261020230000): achado da revisão descartado.
+- **Produção:** `20261217150000` e depois `20261217170000`.
