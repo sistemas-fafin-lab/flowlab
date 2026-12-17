@@ -1,7 +1,7 @@
 // Regras de "convênio cobrável" do Faturamento, compartilhadas pelo SQL das Pendências
-// (api/_lib/faturamento/bdLab.ts) e pela conversão da aba Comparativos
+// (api/_lib/faturamento/bdLab/sql.ts) e pela conversão da aba Comparativos
 // (conversaoRequisicoes.ts), para as telas não terem duas verdades. Os motivos de cada
-// código estão comentados em bdLab.ts, junto das listas que os usam.
+// código estão comentados em bdLab/sql.ts, junto das listas que os usam.
 
 /** Fonte pagadora PARTICULAR ativa (a 101 é a mesma razão social, inativa no apLIS). */
 export const ID_FONTE_PAGADORA_PARTICULAR = 1102;

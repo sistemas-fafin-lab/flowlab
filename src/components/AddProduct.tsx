@@ -1,11 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Plus, Package, Save, X } from 'lucide-react';
 import { useInventory } from '../hooks/useInventory';
 import { useAuth } from '../hooks/useAuth';
 import { Product } from '../types';
 import { useLocation } from 'react-router-dom';
-import { supabase} from '../lib/supabase.ts';
 import { useNotification } from '../hooks/useNotification';
+import { chavesContadoresDaHome } from '../modules/home';
+import {
+  categoriasParaCadastro,
+  chavesCategoriasDeProduto,
+  useCategoriasDeProduto,
+} from '../modules/produtos';
 import Notification from './Notification';
 import UnitSelect from './UnitSelect';
 import Select from './Select';
@@ -16,41 +22,22 @@ import { hasPermission } from '../utils/permissions';
 const EPI_VAZIO: CamposEpi = { isEpi: false, epiTipo: '', epiNumero: '', epiValidade: '' };
 
 const AddProduct: React.FC = () => {
-  const { addProduct, locations, receiveStock, products } = useInventory();
+  const queryClient = useQueryClient();
+  const { addProduct, locations, receiveStock, products, suppliers } = useInventory();
   const { userProfile } = useAuth();
   const location = useLocation();
   const podeGerirEpi = hasPermission(userProfile?.permissions ?? [], 'canManageEpi');
   const prefilledData = location.state?.prefilledData;
   const { notification, showSuccess, showError, hideNotification } = useNotification();
 
-  const [suppliers, setSuppliers] = useState<any[]>([]);
-  const [categories, setCategories] = useState<string[]>(['general']);
+  const { data: categoriasDoCatalogo = [] } = useCategoriasDeProduto();
+  const [categoriasLocais, setCategoriasLocais] = useState<string[]>([]);
+  const categories = useMemo(
+    () => categoriasParaCadastro(categoriasDoCatalogo, categoriasLocais),
+    [categoriasDoCatalogo, categoriasLocais],
+  );
   const [showNewCategoryInput, setShowNewCategoryInput] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
-
-  useEffect(() => {
-    const fetchSuppliers = async () => {
-      const { data, error } = await supabase.from('suppliers').select('*');
-      if (!error && data) setSuppliers(data);
-    };
-    
-    const fetchCategories = async () => {
-      // Buscar categorias únicas dos produtos existentes
-      const { data, error } = await supabase
-        .from('products')
-        .select('category')
-        .order('category');
-      
-      if (!error && data) {
-        const uniqueCategories = [...new Set(data.map(item => item.category))];
-        const allCategories = [...new Set([...categories, ...uniqueCategories])];
-        setCategories(allCategories);
-      }
-    };
-    
-    fetchSuppliers();
-    fetchCategories();
-  }, []);
 
   // Unidades já em uso no catálogo — junto com as padrão, alimentam o select de
   // unidade e evitam cadastrar "caixa" de novo como "cx" ou "Caixas".
@@ -114,7 +101,7 @@ const AddProduct: React.FC = () => {
       return;
     }
 
-    setCategories(prev => [...prev, categoryKey]);
+    setCategoriasLocais(prev => [...prev, categoryKey]);
     setFormData(prev => ({ ...prev, category: categoryKey }));
     setNewCategoryName('');
     setShowNewCategoryInput(false);
@@ -186,6 +173,9 @@ const AddProduct: React.FC = () => {
           notes,
         });
       }
+
+      queryClient.invalidateQueries({ queryKey: chavesCategoriasDeProduto.lista });
+      queryClient.invalidateQueries({ queryKey: chavesContadoresDaHome.todos });
 
       showSuccess('Produto adicionado com sucesso!');
       setFormData({

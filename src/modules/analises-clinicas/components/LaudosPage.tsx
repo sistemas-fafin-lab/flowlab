@@ -18,7 +18,12 @@ import {
   ClipboardCheck,
 } from 'lucide-react';
 import { useLaudos, type LaudoPatch, type LaudoCreateInput } from '../hooks/useLaudos';
-import { supabase } from '../../../lib/supabase';
+import {
+  useAgendamentosParaNovoLaudo,
+  useAlternarExameConcluido,
+  useExamesDoAgendamento,
+  useInvalidarAgendamentosParaNovoLaudo,
+} from '../hooks/useLaudoExames';
 import { useAuth } from '../../../hooks/useAuth';
 import { hasPermission } from '../../../utils/permissions';
 import { useDialog } from '../../../hooks/useDialog';
@@ -26,6 +31,16 @@ import ConfirmDialog from '../../../components/ConfirmDialog';
 import type { AcLaudo, LaudoStatus } from '../types';
 import { LAUDO_STATUS_KEY, STATUS_LAUDO } from '../types';
 import { rotuloStatus } from '../domain/status';
+import {
+  filtrarAgendamentosParaLaudo,
+  filtrarEOrdenarLaudos,
+  postosDosLaudos,
+  progressoExames,
+  validarContagemManualLaudo,
+  validarExamesTotalOpcional,
+  type AgendamentoParaLaudo,
+  type ExameDoAgendamento,
+} from '../domain/laudos';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const fmtData = (iso: string) =>
@@ -65,7 +80,7 @@ const Kpi: React.FC<{ icon: React.ReactNode; label: string; valor: React.ReactNo
 
 // ─── Barra de progresso de exames ───────────────────────────────────────────────
 const ProgressoExames: React.FC<{ concluidos: number; total: number }> = ({ concluidos, total }) => {
-  const pct = total > 0 ? Math.round((concluidos / total) * 100) : 0;
+  const pct = progressoExames(concluidos, total);
   return (
     <div className="space-y-1">
       <div className="flex items-center justify-between text-xs">
@@ -92,59 +107,32 @@ const ProgressoExames: React.FC<{ concluidos: number; total: number }> = ({ conc
 // Já foram dois modais (um só de exames, outro só de edição). Com a marcação exame
 // a exame, quase tudo que o "Editar" oferecia passou a ser consequência da lista —
 // manter duas telas obrigava a fechar uma para mexer na outra.
-interface ExameRow {
-  id: string;
-  exame_nome: string;
-  is_cultura: boolean;
-  concluido: boolean;
-}
-
 const LaudoModal: React.FC<{
   laudo: AcLaudo;
   paciente: string;
   podeEditar: boolean;
-  onClose: (houveMudanca: boolean) => void;
+  onClose: () => void;
+  onRefetch: () => void | Promise<void>;
   onSave: (patch: LaudoPatch) => Promise<string | null>;
-}> = ({ laudo, paciente, podeEditar, onClose, onSave }) => {
-  const [exames, setExames] = useState<ExameRow[] | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const [marcando, setMarcando] = useState<string | null>(null);
-  const [mudou, setMudou] = useState(false);
+}> = ({ laudo, paciente, podeEditar, onClose, onRefetch, onSave }) => {
+  const {
+    data: examesData,
+    isLoading: carregandoExames,
+    error: erroCarregarExames,
+  } = useExamesDoAgendamento(laudo.agendamento_id);
+  const alternarExame = useAlternarExameConcluido(laudo.agendamento_id, { onRefetch });
 
+  const [erro, setErro] = useState<string | null>(null);
   const [status, setStatus] = useState<LaudoStatus>(laudo.status);
   const [nota, setNota] = useState(laudo.nota ?? '');
   const [examesConcluidos, setExamesConcluidos] = useState<string>(String(laudo.exames_concluidos));
   const [examesTotal, setExamesTotal] = useState<string>(String(laudo.exames_total));
   const [salvando, setSalvando] = useState(false);
 
-  // Os exames vivem em ac_agendamento_exames (preenchida no recebimento). Carregar
-  // aqui, sob demanda, evita puxar os exames de TODOS os laudos na listagem — e
-  // com isso o teto de 1000 linhas do PostgREST, que cortaria exames em silêncio.
-  useEffect(() => {
-    let ativo = true;
-    void (async () => {
-      const { data, error } = await supabase
-        .from('ac_agendamento_exames')
-        .select('id, exame_nome, is_cultura, concluido')
-        // created_at empata (a RPC insere todos na mesma transação); o nome
-        // desempata para a lista não dançar a cada abertura.
-        .order('created_at', { ascending: true })
-        .order('exame_nome', { ascending: true })
-        .eq('agendamento_id', laudo.agendamento_id);
-      if (!ativo) return;
-      if (error) {
-        setErro(error.message);
-        setExames([]);
-        return;
-      }
-      setExames((data ?? []) as ExameRow[]);
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, [laudo.agendamento_id]);
-
+  const exames = carregandoExames ? null : (examesData ?? []);
   const temExames = (exames?.length ?? 0) > 0;
+  const marcando = alternarExame.isPending ? (alternarExame.variables?.exameId ?? null) : null;
+  const erroExibido = erro ?? (erroCarregarExames instanceof Error ? erroCarregarExames.message : null);
 
   // Marca/desmarca um exame, na hora — é uma linha independente, e segurar isso
   // até o "Salvar" só criaria um estado intermediário para o operador perder.
@@ -152,57 +140,44 @@ const LaudoModal: React.FC<{
   // coluna a partir das linhas marcadas (migration 20260806130000). Assim o número
   // do card não depende de duas escritas do cliente darem certo — e não há como
   // ficar "4 de 5" com 3 marcados.
-  const alternar = async (ex: ExameRow) => {
-    if (!podeEditar || marcando) return;
-    const novo = !ex.concluido;
-    setMarcando(ex.id);
+  const alternar = async (ex: ExameDoAgendamento) => {
+    if (!podeEditar || alternarExame.isPending) return;
     setErro(null);
-    const { error } = await supabase
-      .from('ac_agendamento_exames')
-      .update({ concluido: novo, concluido_em: novo ? new Date().toISOString() : null })
-      .eq('id', ex.id);
-    setMarcando(null);
-    if (error) {
-      setErro(error.message);
-      return;
+    try {
+      await alternarExame.mutateAsync({ exameId: ex.id, concluido: !ex.concluido });
+    } catch (err) {
+      setErro(err instanceof Error ? err.message : 'Erro ao atualizar exame.');
     }
-    setExames((atual) => (atual ?? []).map((e) => (e.id === ex.id ? { ...e, concluido: novo } : e)));
-    setMudou(true);
   };
 
   const handleSave = async () => {
     setErro(null);
-    const concl = Number(examesConcluidos);
-    const total = Number(examesTotal);
+    let contagemPatch: { examesConcluidos?: number; examesTotal?: number } = {};
     // Os campos numéricos só existem quando NÃO há exames marcáveis; com exames,
     // quem manda é o trigger e o número nem é reenviado.
     if (!temExames) {
-      if (Number.isNaN(concl) || concl < 0) {
-        setErro('Informe um número válido de exames concluídos.');
+      const validacao = validarContagemManualLaudo(examesConcluidos, examesTotal);
+      if ('erro' in validacao) {
+        setErro(validacao.erro);
         return;
       }
-      if (Number.isNaN(total) || total < 0) {
-        setErro('Informe um número válido de exames total.');
-        return;
-      }
-      if (concl > total) {
-        setErro('Exames concluídos não pode ser maior que o total.');
-        return;
-      }
+      contagemPatch = {
+        examesConcluidos: validacao.concluidos,
+        examesTotal: validacao.total,
+      };
     }
     setSalvando(true);
     const msg = await onSave({
       status,
       nota: nota.trim(),
-      ...(temExames ? {} : { examesConcluidos: concl, examesTotal: total }),
+      ...contagemPatch,
     });
     setSalvando(false);
     if (msg) setErro(msg);
-    else onClose(false); // onSave já recarrega a lista
+    else onClose(); // onSave já recarrega a lista
   };
 
-  // O progresso sai da lista local — o laudo em memória fica desatualizado assim
-  // que o operador marca o primeiro exame, e só é recarregado ao fechar.
+  // O progresso sai da lista de exames carregada para refletir cada marcação.
   const concluidos = (exames ?? []).filter((e) => e.concluido).length;
   const divergente = temExames && (exames?.length ?? 0) !== laudo.exames_total;
   const alterouCampos = status !== laudo.status || nota.trim() !== (laudo.nota ?? '');
@@ -217,15 +192,15 @@ const LaudoModal: React.FC<{
               Agendamento · {laudo.agendamento_id.slice(0, 8)}…
             </p>
           </div>
-          <button onClick={() => onClose(mudou)} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
             <X className="w-5 h-5 text-gray-500" />
           </button>
         </div>
 
         <div className="px-6 py-5 overflow-y-auto space-y-4">
-          {erro && (
+          {erroExibido && (
             <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 text-sm">
-              {erro}
+              {erroExibido}
             </div>
           )}
 
@@ -378,7 +353,7 @@ const LaudoModal: React.FC<{
 
         <div className="px-6 py-4 bg-gray-50 dark:bg-gray-900/50 rounded-b-2xl flex justify-end gap-2">
           <button
-            onClick={() => onClose(mudou)}
+            onClick={onClose}
             className="px-4 py-2 text-sm font-medium text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100"
           >
             Fechar
@@ -401,89 +376,29 @@ const LaudoModal: React.FC<{
 };
 
 // ─── Modal de criação (vincula a agendamento sem laudo) ─────────────────────────
-interface AgOpt {
-  id: string;
-  paciente_nome: string;
-  local_posto: string;
-  data_hora: string;
-  status: string;
-  exames_count: number;
-}
-
-// Status do agendamento que já passaram pelo check-in (liberados na recepção).
-const AGENDAMENTO_STATUS_CHECKIN = ['em_coleta', 'coletado'];
-
 const NovoLaudoModal: React.FC<{
   onClose: () => void;
   onCreate: (input: LaudoCreateInput, criadoPor: string) => Promise<string | null>;
 }> = ({ onClose, onCreate }) => {
   const { userProfile } = useAuth();
-  const [agendamentos, setAgendamentos] = useState<AgOpt[]>([]);
-  const [loadingAg, setLoadingAg] = useState(true);
+  const {
+    data: agendamentos = [],
+    isLoading: loadingAg,
+    error: erroAg,
+  } = useAgendamentosParaNovoLaudo();
   const [busca, setBusca] = useState('');
-  const [selecionado, setSelecionado] = useState<AgOpt | null>(null);
+  const [selecionado, setSelecionado] = useState<AgendamentoParaLaudo | null>(null);
   const [examesTotalManual, setExamesTotalManual] = useState('');
   const [nota, setNota] = useState('');
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  // Busca agendamentos que já passaram pelo check-in e ainda não têm laudo.
-  useEffect(() => {
-    let ativo = true;
-    (async () => {
-      setLoadingAg(true);
-      // Só agendamentos liberados na recepção (em_coleta ou coletado) e não cancelados.
-      const { data, error } = await supabase
-        .from('ac_agendamentos')
-        .select('id, paciente_nome, local_posto, data_hora, status')
-        .in('status', AGENDAMENTO_STATUS_CHECKIN)
-        .order('data_hora', { ascending: false });
-      if (!ativo) return;
-      if (error) {
-        setLoadingAg(false);
-        return;
-      }
-      const todos = (data ?? []) as Omit<AgOpt, 'exames_count'>[];
-      if (todos.length === 0) {
-        setAgendamentos([]);
-        setLoadingAg(false);
-        return;
-      }
-      // Filtra os que já têm laudo.
-      const ids = todos.map((a) => a.id);
-      const [{ data: laudosExistentes }, { data: examesRows }] = await Promise.all([
-        supabase.from('ac_laudos').select('agendamento_id').in('agendamento_id', ids),
-        supabase.from('ac_agendamento_exames').select('agendamento_id').in('agendamento_id', ids),
-      ]);
-      const comLaudo = new Set((laudosExistentes ?? []).map((l: { agendamento_id: string }) => l.agendamento_id));
-      // Conta exames por agendamento.
-      const examesCountMap = new Map<string, number>();
-      for (const row of (examesRows ?? []) as { agendamento_id: string }[]) {
-        examesCountMap.set(row.agendamento_id, (examesCountMap.get(row.agendamento_id) ?? 0) + 1);
-      }
-      const semLaudo: AgOpt[] = todos
-        .filter((a) => !comLaudo.has(a.id))
-        .map((a) => ({ ...a, exames_count: examesCountMap.get(a.id) ?? 0 }));
-      setAgendamentos(semLaudo);
-      setLoadingAg(false);
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, []);
+  const resultados = useMemo(
+    () => filtrarAgendamentosParaLaudo(agendamentos, busca),
+    [busca, agendamentos],
+  );
 
-  const resultados = useMemo(() => {
-    const q = busca.trim().toLowerCase();
-    if (!q) return agendamentos.slice(0, 20);
-    return agendamentos
-      .filter(
-        (a) =>
-          a.paciente_nome.toLowerCase().includes(q) ||
-          a.local_posto.toLowerCase().includes(q) ||
-          a.id.toLowerCase().includes(q),
-      )
-      .slice(0, 20);
-  }, [busca, agendamentos]);
+  const erroExibido = erro ?? (erroAg instanceof Error ? erroAg.message : null);
 
   const handleSave = async () => {
     setErro(null);
@@ -491,16 +406,16 @@ const NovoLaudoModal: React.FC<{
       setErro('Selecione um agendamento.');
       return;
     }
-    const totalManual = examesTotalManual.trim() ? Number(examesTotalManual) : undefined;
-    if (examesTotalManual.trim() && (Number.isNaN(totalManual as number) || (totalManual as number) < 0)) {
-      setErro('Informe um número válido para exames total.');
+    const validacaoTotal = validarExamesTotalOpcional(examesTotalManual);
+    if ('erro' in validacaoTotal) {
+      setErro(validacaoTotal.erro);
       return;
     }
     setSaving(true);
     const msg = await onCreate(
       {
         agendamentoId: selecionado.id,
-        examesTotal: totalManual,
+        examesTotal: validacaoTotal.total,
         nota: nota.trim() || null,
       },
       userProfile?.name || 'Sistema',
@@ -524,9 +439,9 @@ const NovoLaudoModal: React.FC<{
         </div>
 
         <div className="px-6 py-5 overflow-y-auto space-y-4">
-          {erro && (
+          {erroExibido && (
             <div className="p-3 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 text-sm">
-              {erro}
+              {erroExibido}
             </div>
           )}
           <div>
@@ -678,6 +593,7 @@ const LaudosPage: React.FC = () => {
     updateLaudo,
     deleteLaudo,
   } = useLaudos();
+  const invalidarAgendamentosParaLaudo = useInvalidarAgendamentosParaNovoLaudo();
   const { userProfile } = useAuth();
   const canManage = hasPermission(userProfile?.permissions || [], 'canManageColetas');
   const { confirmDialog, showConfirmDialog, hideConfirmDialog, handleConfirmDialogConfirm } = useDialog();
@@ -701,45 +617,15 @@ const LaudosPage: React.FC = () => {
   const errorAba = aba === 'andamento' ? error : errorLiberados;
 
   // Agendamentos presentes nos laudos da aba ativa, para o filtro de posto.
-  const postosDisponiveis = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const l of laudosAba) {
-      const ag = agendamentosAba.find((a) => a.id === l.agendamento_id);
-      const key = ag?.posto_id ?? ag?.local_posto ?? '';
-      if (key && !m.has(key)) m.set(key, ag?.local_posto ?? '—');
-    }
-    return [...m.entries()].map(([id, nome]) => ({ id, nome }));
-  }, [laudosAba, agendamentosAba]);
+  const postosDisponiveis = useMemo(
+    () => postosDosLaudos(laudosAba, agendamentosAba),
+    [laudosAba, agendamentosAba],
+  );
 
-  const filtradas = useMemo(() => {
-    let resultado = laudosAba;
-    // Filtro por posto
-    if (postoSel) {
-      resultado = resultado.filter((l) => {
-        const ag = agendamentosAba.find((a) => a.id === l.agendamento_id);
-        return (ag?.posto_id ?? ag?.local_posto ?? '') === postoSel;
-      });
-    }
-    // Filtro por busca textual
-    const q = busca.trim().toLowerCase();
-    if (q) {
-      resultado = resultado.filter((l) => {
-        const ag = agendamentosAba.find((a) => a.id === l.agendamento_id);
-        const nome = ag?.paciente_nome?.toLowerCase() ?? '';
-        const posto = ag?.local_posto?.toLowerCase() ?? '';
-        const idAg = l.agendamento_id.toLowerCase();
-        const nota = l.nota?.toLowerCase() ?? '';
-        return nome.includes(q) || posto.includes(q) || idAg.includes(q) || nota.includes(q);
-      });
-    }
-    // Ordena alfabeticamente pelo nome do paciente.
-    resultado = [...resultado].sort((a, b) => {
-      const nomeA = agendamentosAba.find((ag) => ag.id === a.agendamento_id)?.paciente_nome ?? '';
-      const nomeB = agendamentosAba.find((ag) => ag.id === b.agendamento_id)?.paciente_nome ?? '';
-      return nomeA.localeCompare(nomeB, 'pt-BR', { sensitivity: 'base' });
-    });
-    return resultado;
-  }, [laudosAba, agendamentosAba, postoSel, busca]);
+  const filtradas = useMemo(
+    () => filtrarEOrdenarLaudos(laudosAba, agendamentosAba, { postoSel, busca }),
+    [laudosAba, agendamentosAba, postoSel, busca],
+  );
 
   // "Aguarda"/"parcial" respeitam o filtro de busca/posto ativo na aba "Em
   // andamento" (mesmo cálculo de sempre). "Completo" vem de `totalLiberados`
@@ -769,6 +655,7 @@ const LaudosPage: React.FC = () => {
       async () => {
         const msg = await deleteLaudo(l.id);
         if (msg) window.alert(`Não foi possível remover: ${msg}`);
+        else void invalidarAgendamentosParaLaudo();
       },
       { type: 'danger', confirmText: 'Remover' },
     );
@@ -995,16 +882,21 @@ const LaudosPage: React.FC = () => {
           paciente={agendamentosAba.find((a) => a.id === aberto.agendamento_id)?.paciente_nome ?? ''}
           podeEditar={canManage}
           onSave={(patch) => updateLaudo(aberto.id, patch)}
-          onClose={(houveMudanca) => {
-            setAberto(null);
-            // Quem recontou exames_concluidos foi o trigger, no banco — o laudo em
-            // memória está desatualizado. Só recarrega se algo foi realmente marcado.
-            if (houveMudanca) void (aba === 'andamento' ? refetch() : fetchLaudosLiberados());
-          }}
+          onRefetch={() => (aba === 'andamento' ? refetch() : fetchLaudosLiberados())}
+          onClose={() => setAberto(null)}
         />
       )}
 
-      {criando && <NovoLaudoModal onClose={() => setCriando(false)} onCreate={createLaudo} />}
+      {criando && (
+        <NovoLaudoModal
+          onClose={() => setCriando(false)}
+          onCreate={async (input, criadoPor) => {
+            const msg = await createLaudo(input, criadoPor);
+            if (!msg) void invalidarAgendamentosParaLaudo();
+            return msg;
+          }}
+        />
+      )}
 
       <ConfirmDialog
         isOpen={confirmDialog.isOpen}

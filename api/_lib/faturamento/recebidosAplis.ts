@@ -9,7 +9,7 @@
 // Status e fechamento do lote vêm sempre do banco — o site não traz.
 
 import { centavos } from './conferenciaAplis.js';
-import type { RecebidoLoteAplis, RecebidoLoteNaData } from './bdLab.js';
+import type { RecebidoLoteAplis, RecebidoLoteNaData } from './bdLab/lotesTitulos.js';
 
 /** Uma requisição do lote como a tela de Baixa do apLIS mostrou. */
 export interface RequisicaoRetrato {

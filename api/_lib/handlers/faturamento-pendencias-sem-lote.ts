@@ -4,7 +4,7 @@
  * Devolve à aba Faturamento → Contas a Receber → Pendências → Sem lote as
  * requisições de convênio (excluindo Particular e Cortesia) sem NENHUM lote
  * vinculado (`requisicao.Lote IS NULL`), solicitadas até hoje. Regra completa
- * em api/_lib/faturamento/bdLab.ts (listarRequisicoesSemLote) — issue 21 do
+ * em api/_lib/faturamento/bdLab/pendenciasSemLote.ts (listarRequisicoesSemLote) — issue 21 do
  * feedback do setor.
  *
  * Autorização: header `Authorization: Bearer <access_token>` da SESSÃO do operador
@@ -25,7 +25,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarRequisicoesSemLote, MAX_TAMANHO, TAMANHO_PADRAO } from '../faturamento/bdLab.js';
+import { MAX_TAMANHO } from '../faturamento/bdLab/lotes.js';
+import { listarRequisicoesSemLote } from '../faturamento/bdLab/pendenciasSemLote.js';
+import { TAMANHO_PADRAO } from '../faturamento/bdLab/sql.js';
 import { listarFontesConsideradasMeta } from '../faturamento/fontesConsideradas.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 

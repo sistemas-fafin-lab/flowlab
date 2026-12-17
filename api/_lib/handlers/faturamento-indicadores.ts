@@ -5,7 +5,7 @@
  * total faturado, requisições e exames faturados do período, com a variação
  * sobre o período anterior, e o Top 10 de exames, de convênios e de clínicas
  * (nas ordens R$ e Qtd).
- * Lê do MySQL de backup do laboratório (bdLab.ts → listarLinhasFaturadas) as
+ * Lê do MySQL de backup do laboratório (bdLab/indicadores.ts → listarLinhasFaturadas) as
  * linhas das duas janelas numa consulta só; a regra é de
  * faturamento/indicadoresFaturamento.ts.
  *
@@ -22,7 +22,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarLinhasFaturadas } from '../faturamento/bdLab.js';
+import { listarLinhasFaturadas } from '../faturamento/bdLab/indicadores.js';
 import { erroDoPeriodo, janelasDoPeriodo, mesValido, resumirIndicadores } from '../faturamento/indicadoresFaturamento.js';
 import type { PeriodoIndicadores } from '../faturamento/indicadoresFaturamento.js';
 

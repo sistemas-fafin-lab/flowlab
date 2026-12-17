@@ -22,7 +22,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarImagensRequisicaoLegado } from '../faturamento/bdLab.js';
+import { listarImagensRequisicaoLegado } from '../faturamento/bdLab/tarefasImagensRequisicao.js';
 import { ERRO_LEITURA_FOTO, FORA_DA_FOTO, requisicaoNaFotoDeGlosas } from '../faturamento/fotoGlosas.js';
 import { s3AplisConfigurado } from '../faturamento/s3Aplis.js';
 

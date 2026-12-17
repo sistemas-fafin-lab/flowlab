@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../../hooks/useAuth';
 import { useNotificationCenter } from '../../../hooks/useNotificationCenter';
-import { IT_REQUESTS_PATH, itRequestUrl } from '../../../utils/itRequestLink';
-import type { ITRequest } from '../../../components/IT/ITKanbanBoard';
+import { montarAvisoStatusChamado, type ITRequest } from '../../ti';
 import { evaService, type DadosInicio } from '../services/evaService';
 import { hojeSP, pluralDias } from '../domain/datas';
 import { estaConcluido, type CardTI, type ColunaKanban, type StatusChamado } from '../domain/demandas';
@@ -53,8 +52,6 @@ const SEM_SPRINTS: SprintTI[] = [];
 
 /** Janela para desfazer a conclusão de uma task do dia. */
 export const JANELA_DESFAZER_MS = 5000;
-/** Mesmo intervalo mínimo entre e-mails de status do Board (ITKanbanBoard). */
-const INTERVALO_EMAIL_STATUS_MS = 5 * 60 * 1000;
 
 interface Pendente {
   timer: ReturnType<typeof setTimeout>;
@@ -205,32 +202,19 @@ export function useEvaHome(defaultView: EvaView = 'team', opcoes: OpcoesInicio =
   const notificarResolucao = useCallback(
     async (completo: ITRequest) => {
       if (!completo.requested_by) return;
-      const ultimoEmail = completo.last_status_email_at ? new Date(completo.last_status_email_at).getTime() : 0;
-      const enviarEmail = !!completo.requester_email && Date.now() - ultimoEmail >= INTERVALO_EMAIL_STATUS_MS;
+      const aviso = montarAvisoStatusChamado({
+        chamadoId: completo.id,
+        codigo: completo.codigo,
+        titulo: completo.title,
+        solicitanteId: completo.requested_by,
+        solicitanteNome: completo.requester_name,
+        solicitanteEmail: completo.requester_email,
+        novoStatus: 'resolved',
+        lastStatusEmailAt: completo.last_status_email_at,
+      });
       try {
-        await sendNotification({
-          userId: completo.requested_by,
-          title: 'Chamado de TI resolvido',
-          content: `O chamado ${completo.codigo} foi concluído e marcado como resolvido.`,
-          module: 'IT',
-          type: 'success',
-          link: IT_REQUESTS_PATH,
-          sendEmail: enviarEmail,
-          emailData: enviarEmail
-            ? {
-                to: completo.requester_email!,
-                templateSlug: 'it_ticket_resolved',
-                variables: {
-                  user_name: completo.requester_name || 'Usuário',
-                  ticket_code: completo.codigo,
-                  ticket_title: completo.title,
-                  status_label: 'Resolvido',
-                  action_url: itRequestUrl(completo.id),
-                },
-              }
-            : undefined,
-        });
-        if (enviarEmail) await evaService.registrarEmailDeStatus(completo.id);
+        await sendNotification(aviso);
+        if (aviso.sendEmail) await evaService.registrarEmailDeStatus(completo.id);
       } catch (e) {
         console.error('[EVA] Falha ao notificar o solicitante:', e);
       }

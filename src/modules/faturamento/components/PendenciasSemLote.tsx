@@ -12,7 +12,7 @@ import { BotaoTarefas, StatusRequisicao, TarefasRequisicaoModal, type Requisicao
 // (excluindo Particular/Cortesia) com `requisicao.Lote IS NULL` — nunca
 // entraram em nenhum lote do apLIS, portanto invisíveis para "Sem NF (Lotes)".
 // Issue 21 do feedback. Regra completa em
-// api/_lib/faturamento/bdLab.ts (listarRequisicoesSemLote).
+// api/_lib/faturamento/bdLab/pendenciasSemLote.ts (listarRequisicoesSemLote).
 //
 // Mesmo esqueleto de PendenciasParticulares (requisição já é a unidade da
 // lista, sem expansão), mas com filtro de fonte pagadora — diferente do
@@ -26,7 +26,7 @@ const CAMPO = 'mt-1 px-3 py-2 rounded-lg border border-gray-200 dark:border-gray
 
 const TAMANHO_PADRAO = 50;
 
-// A consulta (listarRequisicoesSemLote em bdLab.ts) exclui sempre estas duas
+// A consulta (listarRequisicoesSemLote em bdLab/pendenciasSemLote.ts) exclui sempre estas duas
 // fontes pagadoras — Particular tem lista própria e Cortesia não é cobrável —
 // então oferecê-las no filtro só resultaria numa lista vazia sem explicação.
 const ID_FONTE_PAGADORA_PARTICULAR = '1102';

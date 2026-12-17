@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import { CustomRole } from '../../types';
 import { ALL_PERMISSION_KEYS } from '../../utils/permissions';
+import { useCriarCargo, useEditarCargo } from '../../modules/usuarios';
 import { ModalAmplo } from '../ui/ModalAmplo';
 import { formularioAlterado } from './formularioAlterado';
 import { RodapeFormularioModal } from './RodapeFormularioModal';
@@ -15,8 +15,6 @@ interface CargoFormModalProps {
   boards: { id: string; label: string }[];
   notificar: Notificar;
   aoFechar: () => void;
-  /** Recarrega a lista depois de salvar; o modal fecha em seguida. */
-  aoSalvar: () => Promise<void>;
 }
 
 const FORM_ID = 'form-cargo';
@@ -30,7 +28,11 @@ const PERMISSOES_POR_GRUPO = Object.entries(
 
 const inputClasse = 'w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100';
 
-const CargoFormModal: React.FC<CargoFormModalProps> = ({ cargo, boards, notificar, aoFechar, aoSalvar }) => {
+const CargoFormModal: React.FC<CargoFormModalProps> = ({ cargo, boards, notificar, aoFechar }) => {
+  const criarCargoMutation = useCriarCargo();
+  const editarCargoMutation = useEditarCargo();
+  const salvando = criarCargoMutation.isPending || editarCargoMutation.isPending;
+
   const [inicial] = useState(() => ({
     name: cargo?.name ?? '',
     description: cargo?.description || '',
@@ -38,7 +40,6 @@ const CargoFormModal: React.FC<CargoFormModalProps> = ({ cargo, boards, notifica
     boardId: cargo?.boardId || '',
   }));
   const [dados, setDados] = useState(inicial);
-  const [salvando, setSalvando] = useState(false);
   const { confirmandoDescarte, tentarFechar, continuarEditando, descartar } =
     useFecharComDescarte(formularioAlterado(inicial, dados), salvando, aoFechar);
 
@@ -62,40 +63,24 @@ const CargoFormModal: React.FC<CargoFormModalProps> = ({ cargo, boards, notifica
   const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!dados.name.trim()) return;
-    setSalvando(true);
 
     try {
-      const campos = {
-        name: dados.name.trim(),
-        description: dados.description.trim() || null,
-        permissions: dados.permissions,
-        board_id: dados.boardId || null,
-      };
       if (cargo) {
-        const { error } = await supabase
-          .from('custom_roles')
-          .update({ ...campos, updated_at: new Date().toISOString() })
-          .eq('id', cargo.id);
-
-        if (error) throw error;
+        await editarCargoMutation.mutateAsync({ id: cargo.id, dados });
         notificar.showSuccess('Cargo atualizado com sucesso!');
       } else {
-        const { error } = await supabase
-          .from('custom_roles')
-          .insert({ ...campos, is_system: false });
-
-        if (error) throw error;
+        await criarCargoMutation.mutateAsync(dados);
         notificar.showSuccess('Cargo criado com sucesso!');
       }
 
-      await aoSalvar();
       aoFechar();
     } catch (error) {
       console.error('Erro ao salvar cargo:', error);
-      const mensagem = (error as { message?: string } | null)?.message ?? '';
+      const mensagem =
+        error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+          ? error.message
+          : '';
       notificar.showError(mensagem.includes('unique') ? 'Já existe um cargo com este nome.' : 'Erro ao salvar cargo.');
-    } finally {
-      setSalvando(false);
     }
   };
 

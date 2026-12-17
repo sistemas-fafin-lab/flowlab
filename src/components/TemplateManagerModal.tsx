@@ -29,20 +29,18 @@ import {
   ChevronRight,
   LayoutTemplate,
 } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import {
+  useTemplatesDeNotificacao,
+  useCriarTemplateDeNotificacao,
+  useEditarTemplateDeNotificacao,
+  useExcluirTemplateDeNotificacao,
+  type CamposDoTemplate,
+  type TemplateDeNotificacao,
+} from '../modules/notificacoes';
 
 // ─── Tipos ─────────────────────────────────────────────────────────────────────
 
-interface NotificationTemplate {
-  id: string;
-  slug: string;
-  name: string;
-  subject_template: string;
-  body_html: string;
-  created_at: string;
-}
-
-type UpsertPayload = Omit<NotificationTemplate, 'id' | 'created_at'> & { id?: string };
+type UpsertPayload = CamposDoTemplate & { id?: string };
 
 interface ToastState {
   visible: boolean;
@@ -90,14 +88,19 @@ const BLANK_TEMPLATE: UpsertPayload = {
 // ─── Componente principal ──────────────────────────────────────────────────────
 
 const TemplateManagerModal: React.FC<TemplateManagerModalProps> = ({ onClose }) => {
-  const [templates, setTemplates] = useState<NotificationTemplate[]>([]);
-  const [loadingList, setLoadingList] = useState(true);
+  const listaDeTemplates = useTemplatesDeNotificacao();
+  const templates = listaDeTemplates.data ?? [];
+  const loadingList = listaDeTemplates.isLoading;
+  const refreshingList = listaDeTemplates.isFetching;
+  const criarTemplate = useCriarTemplateDeNotificacao();
+  const editarTemplate = useEditarTemplateDeNotificacao();
+  const excluirTemplate = useExcluirTemplateDeNotificacao();
   const [search, setSearch] = useState('');
 
   const [selected, setSelected] = useState<UpsertPayload | null>(null);
   const [isNew, setIsNew] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const isSaving = criarTemplate.isPending || editarTemplate.isPending;
+  const isDeleting = excluirTemplate.isPending;
   const [isDirty, setIsDirty] = useState(false);
   const [previewMock, setPreviewMock] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -116,23 +119,10 @@ const TemplateManagerModal: React.FC<TemplateManagerModalProps> = ({ onClose }) 
 
   // ─── Buscar templates ───────────────────────────────────────────────────────
 
-  const fetchTemplates = useCallback(async () => {
-    setLoadingList(true);
-    try {
-      const { data, error } = await supabase
-        .from('notification_templates')
-        .select('*')
-        .order('name');
-      if (error) throw error;
-      setTemplates(data ?? []);
-    } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Erro ao carregar templates');
-    } finally {
-      setLoadingList(false);
-    }
-  }, [showToast]);
-
-  useEffect(() => { fetchTemplates(); }, [fetchTemplates]);
+  const erroAoCarregar = listaDeTemplates.error;
+  useEffect(() => {
+    if (erroAoCarregar) showToast('error', erroAoCarregar.message || 'Erro ao carregar templates');
+  }, [erroAoCarregar, showToast]);
 
   // ─── Fechar com ESC ─────────────────────────────────────────────────────────
 
@@ -144,7 +134,7 @@ const TemplateManagerModal: React.FC<TemplateManagerModalProps> = ({ onClose }) 
 
   // ─── Selecionar template ────────────────────────────────────────────────────
 
-  const selectTemplate = (t: NotificationTemplate) => {
+  const selectTemplate = (t: TemplateDeNotificacao) => {
     setSelected({ id: t.id, slug: t.slug, name: t.name, subject_template: t.subject_template, body_html: t.body_html });
     setIsNew(false);
     setIsDirty(false);
@@ -187,30 +177,19 @@ const TemplateManagerModal: React.FC<TemplateManagerModalProps> = ({ onClose }) 
       return;
     }
 
-    setIsSaving(true);
     try {
       if (isNew) {
-        const { error } = await supabase
-          .from('notification_templates')
-          .insert({ slug, name, subject_template, body_html });
-        if (error) throw error;
+        await criarTemplate.mutateAsync({ slug, name, subject_template, body_html });
         showToast('success', 'Template criado com sucesso!');
       } else {
-        const { error } = await supabase
-          .from('notification_templates')
-          .update({ slug, name, subject_template, body_html })
-          .eq('id', selected.id!);
-        if (error) throw error;
+        await editarTemplate.mutateAsync({ id: selected.id!, slug, name, subject_template, body_html });
         showToast('success', 'Template atualizado com sucesso!');
       }
 
       setIsDirty(false);
       setIsNew(false);
-      await fetchTemplates();
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Erro ao salvar template');
-    } finally {
-      setIsSaving(false);
     }
   };
 
@@ -218,21 +197,13 @@ const TemplateManagerModal: React.FC<TemplateManagerModalProps> = ({ onClose }) 
 
   const handleDelete = async () => {
     if (!selected?.id) return;
-    setIsDeleting(true);
     try {
-      const { error } = await supabase
-        .from('notification_templates')
-        .delete()
-        .eq('id', selected.id);
-      if (error) throw error;
+      await excluirTemplate.mutateAsync(selected.id);
       showToast('success', 'Template excluído.');
       setSelected(null);
       setShowDeleteConfirm(false);
-      await fetchTemplates();
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Erro ao excluir template');
-    } finally {
-      setIsDeleting(false);
     }
   };
 
@@ -426,13 +397,13 @@ const TemplateManagerModal: React.FC<TemplateManagerModalProps> = ({ onClose }) 
               <div className="flex-shrink-0 p-3 border-t border-slate-200/70 dark:border-slate-700/60">
                 <button
                   type="button"
-                  onClick={fetchTemplates}
-                  disabled={loadingList}
+                  onClick={() => listaDeTemplates.refetch()}
+                  disabled={refreshingList}
                   className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs text-slate-400 dark:text-slate-500
                              hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800
                              rounded-lg transition-colors disabled:opacity-50"
                 >
-                  <RefreshCw className={`w-3 h-3 ${loadingList ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-3 h-3 ${refreshingList ? 'animate-spin' : ''}`} />
                   Atualizar lista
                 </button>
               </div>

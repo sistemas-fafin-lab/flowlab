@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  calcularPendenciaProcedimento,
-  idLoteDaBusca,
-  procedimentoTemGlosa,
-  protocoloEhData,
-  resolverCodigoGlosa,
-  textoDaMensagemTarefa,
-} from './bdLab.js';
+import { calcularPendenciaProcedimento, procedimentoTemGlosa, resolverCodigoGlosa } from './bdLab/glosa.js';
+import { idLoteDaBusca, protocoloEhData } from './bdLab/lotes.js';
+import { textoDaMensagemTarefa } from './bdLab/tarefasImagensRequisicao.js';
 
 // Casos vêm da issue 10 (.scratch/faturamento-feedback-usuario/issues/10-lotes-protocolo-duplicado.md):
 // achados reais do banco em 2026-08-18.

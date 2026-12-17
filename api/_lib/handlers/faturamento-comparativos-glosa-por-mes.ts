@@ -17,7 +17,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarGlosaPorMesSolicitacao } from '../faturamento/bdLab.js';
+import { listarGlosaPorMesSolicitacao } from '../faturamento/bdLab/comparativos.js';
 import { periodosDoAnoAte, montarGlosaPorMes } from '../../../src/modules/faturamento/utils/glosaPorMes.js';
 
 function primeiro(valor: string | string[] | undefined): string | undefined {

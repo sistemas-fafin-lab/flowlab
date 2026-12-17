@@ -4,7 +4,7 @@
  * Devolve à aba Faturamento → Contas a Receber → Pendências → Particulares as
  * requisições da fonte pagadora PARTICULAR (IdFontePagadora 1102) sem NF
  * emitida, solicitadas até hoje. Regra completa em
- * api/_lib/faturamento/bdLab.ts (listarParticularesPendentes).
+ * api/_lib/faturamento/bdLab/pendenciasParticulares.ts (listarParticularesPendentes).
  *
  * Autorização: header `Authorization: Bearer <access_token>` da SESSÃO do operador
  * (exige canViewBilling ou a chave da tela), mesmo padrão de /api/faturamento/lotes.
@@ -25,7 +25,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarParticularesPendentes, MAX_TAMANHO, TAMANHO_PADRAO } from '../faturamento/bdLab.js';
+import { MAX_TAMANHO } from '../faturamento/bdLab/lotes.js';
+import { listarParticularesPendentes } from '../faturamento/bdLab/pendenciasParticulares.js';
+import { TAMANHO_PADRAO } from '../faturamento/bdLab/sql.js';
 import { listarClinicasSemNf } from '../faturamento/clinicasSemNf.js';
 import { getSupabaseUserClient } from '../supabase.js';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DadosLoteTitulo } from './bdLab.js';
+import type { DadosLoteTitulo } from './bdLab/lotesTitulos.js';
 import { idAplisNumerico, lotesParaSincronizar } from './sincronizarTitulosAplis.js';
 
 const dados = (sobre: Partial<DadosLoteTitulo> = {}): DadosLoteTitulo => ({

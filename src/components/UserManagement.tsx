@@ -1,33 +1,63 @@
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Users, Edit, Shield, Plus, X, UserCog, User, ShieldCheck, DollarSign, Settings, Check, Trash2, Lock, Search, SlidersHorizontal, UserPlus, KanbanSquare, Ban, UserCheck, Building2 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useNotification } from '../hooks/useNotification';
 import { useDialog } from '../hooks/useDialog';
-import { supabase } from '../lib/supabase';
 import { UserProfile, CustomRole } from '../types';
 import { DEPARTMENTS, getDepartmentLabel, ALL_PERMISSION_KEYS, hasPermission } from '../utils/permissions';
+import { mensagemDoErro } from '../utils/mensagemDoErro';
 import { useBoards } from '../modules/board';
 import Notification from './Notification';
 import ConfirmDialog from './ConfirmDialog';
 import NewUserForm from './NewUserForm';
 import DepartamentosPage from '../modules/rh/components/DepartamentosPage';
+import {
+  cargosQuePodeDar,
+  chavesUsuarios,
+  ErroContaUsuario,
+  useAlcadas,
+  useCargos,
+  useDesativarUsuario,
+  useExcluirCargo,
+  useExcluirUsuario,
+  useNiveisDeAlcada,
+  useReativarUsuario,
+  useSalvarNiveisDeAlcada,
+  useUsuarios,
+  type NivelAlcada,
+} from '../modules/usuarios';
 import UsuarioEdicaoModal from './usuarios/UsuarioEdicaoModal';
 import CargoFormModal from './usuarios/CargoFormModal';
-import { GROUP_COLORS, type ApprovalLevelConfig, type UserApprovalLimit } from './usuarios/tipos';
+import { GROUP_COLORS } from './usuarios/tipos';
 
 const UserManagement: React.FC = () => {
+  const queryClient = useQueryClient();
   const { userProfile } = useAuth();
   const { notification, showSuccess, showError, showWarning, hideNotification } = useNotification();
   const { confirmDialog, showConfirmDialog, hideConfirmDialog, handleConfirmDialogConfirm } = useDialog();
   const notificar = { showSuccess, showError, showWarning };
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [userApprovalLimits, setUserApprovalLimits] = useState<Record<string, UserApprovalLimit>>({});
-  const [approvalLevels, setApprovalLevels] = useState<ApprovalLevelConfig[]>([]);
-  const [loading, setLoading] = useState(true);
+  const usersQuery = useUsuarios();
+  const users = usersQuery.data ?? [];
+  const loading = usersQuery.isLoading;
+  const cargosQuery = useCargos();
+  const customRoles = cargosQuery.data ?? [];
+  const loadingRoles = cargosQuery.isLoading;
+  const alcadasQuery = useAlcadas();
+  const userApprovalLimits = alcadasQuery.data ?? {};
+  const niveisQuery = useNiveisDeAlcada();
+  const approvalLevels = niveisQuery.data ?? [];
+
+  const desativarUsuarioMutation = useDesativarUsuario();
+  const reativarUsuarioMutation = useReativarUsuario();
+  const excluirUsuarioMutation = useExcluirUsuario();
+  const excluirCargoMutation = useExcluirCargo();
+  const salvarNiveisMutation = useSalvarNiveisDeAlcada();
+
   const [usuarioEmEdicao, setUsuarioEmEdicao] = useState<UserProfile | null>(null);
   const [showNewUserForm, setShowNewUserForm] = useState(false);
   const [showLevelConfig, setShowLevelConfig] = useState(false);
-  const [isSavingLevels, setIsSavingLevels] = useState(false);
+  const isSavingLevels = salvarNiveisMutation.isPending;
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
   const [togglingUserId, setTogglingUserId] = useState<string | null>(null);
 
@@ -42,202 +72,44 @@ const UserManagement: React.FC = () => {
   const [filterRole, setFilterRole] = useState<string>('all');
 
   // ─── Custom roles state ─────────────────────────────────────────────────────
-  const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
   // Cadastro: sem Gerenciar cargos, só cargos sem permissão acima das de quem cadastra
   // (a rota /api/users/create aplica a mesma regra).
-  const minhasPermissoes = userProfile?.permissions || [];
-  const cargosQuePodeDar = hasPermission(minhasPermissoes, 'canManageRoles')
-    ? customRoles
-    : customRoles.filter((cargo) => (cargo.permissions || []).every((p) => minhasPermissoes.includes(p)));
-  const [loadingRoles, setLoadingRoles] = useState(true);
+  const cargosPermitidosNoCadastro = cargosQuePodeDar(customRoles, userProfile?.permissions || []);
   // Modal de cargo: 'novo' = criar.
   const [cargoEmEdicao, setCargoEmEdicao] = useState<CustomRole | 'novo' | null>(null);
   const { boards } = useBoards();
 
-  // State for editing approval level configs
-  const [editingLevels, setEditingLevels] = useState<ApprovalLevelConfig[]>([]);
+  // State for editing approval level configs (`null` = ainda sem alteração local; usa `approvalLevels`).
+  const [editingLevels, setEditingLevels] = useState<NivelAlcada[] | null>(null);
+  const niveisEmEdicao = editingLevels ?? approvalLevels;
 
   useEffect(() => {
-    fetchUsers();
-    fetchApprovalLimits();
-    fetchApprovalLevelConfig();
-    fetchCustomRoles();
-  }, []);
+    if (!usersQuery.error) return;
+    console.error('Erro ao carregar usuários:', usersQuery.error);
+    showError('Erro ao carregar usuários');
+  }, [usersQuery.error, showError]);
 
-  const fetchCustomRoles = async () => {
-    setLoadingRoles(true);
-    try {
-      const { data, error } = await supabase
-        .from('custom_roles')
-        .select('*')
-        .order('is_system', { ascending: false })
-        .order('name', { ascending: true });
+  useEffect(() => {
+    if (cargosQuery.error) console.error('Erro ao carregar cargos:', cargosQuery.error);
+  }, [cargosQuery.error]);
 
-      if (error) throw error;
+  useEffect(() => {
+    if (alcadasQuery.error) console.error('Erro ao carregar alçadas:', alcadasQuery.error);
+  }, [alcadasQuery.error]);
 
-      const roles: CustomRole[] = (data || []).map((r: any) => ({
-        id: r.id,
-        name: r.name,
-        description: r.description,
-        permissions: r.permissions || [],
-        isSystem: r.is_system,
-        createdAt: r.created_at,
-        updatedAt: r.updated_at,
-        boardId: r.board_id ?? null,
-      }));
-
-      setCustomRoles(roles);
-    } catch (error) {
-      console.error('Erro ao carregar cargos:', error);
-    } finally {
-      setLoadingRoles(false);
-    }
-  };
-
-  const fetchUsers = async () => {
-    try {
-      // cpf não é legível por authenticated (20261202190000_user_profiles_sem_cpf_para_todos):
-      // vem da RPC usuarios_cpfs, que exige canManageUsers, a mesma permissão desta tela.
-      const [{ data, error }, cpfs] = await Promise.all([
-        supabase
-          .from('user_profiles')
-          .select('id, email, name, department, created_at, updated_at, custom_role_id, disabled_at, deleted_at, custom_roles(id, name, permissions)')
-          .order('created_at', { ascending: false }),
-        supabase.rpc('usuarios_cpfs'),
-      ]);
-
-      if (error) throw error;
-      if (cpfs.error) console.error('Erro ao carregar CPFs dos usuários:', cpfs.error);
-      const cpfPorId = new Map<string, string | null>(
-        ((cpfs.data ?? []) as { id: string; cpf: string | null }[]).map((c) => [c.id, c.cpf]),
-      );
-
-      const formattedUsers: UserProfile[] = data.map((user: any) => {
-        const customRole = user.custom_roles;
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          department: user.department,
-          createdAt: user.created_at,
-          updatedAt: user.updated_at,
-          customRoleId: user.custom_role_id,
-          permissions: customRole?.permissions || [],
-          roleName: customRole?.name,
-          disabledAt: user.disabled_at,
-          deletedAt: user.deleted_at,
-          cpf: cpfPorId.get(user.id) ?? null,
-        };
-      });
-
-      setUsers(formattedUsers);
-    } catch (error) {
-      console.error('Erro ao carregar usuários:', error);
-      showError('Erro ao carregar usuários');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchApprovalLimits = async () => {
-    try {
-      // Try to use the view first, fallback to direct table
-      let data, error;
-      
-      const viewResult = await supabase
-        .from('user_approval_limits_with_details')
-        .select('*');
-      
-      if (viewResult.error) {
-        // Fallback to direct table query
-        const tableResult = await supabase
-          .from('user_approval_limits')
-          .select('user_id, approval_level, custom_max_amount, can_approve');
-        
-        data = tableResult.data;
-        error = tableResult.error;
-      } else {
-        data = viewResult.data;
-        error = viewResult.error;
-      }
-
-      if (error) {
-        console.log('Approval limits not available yet:', error.message);
-        return;
-      }
-
-      const limitsMap: Record<string, UserApprovalLimit> = {};
-      (data || []).forEach((limit: any) => {
-        limitsMap[limit.user_id] = {
-          userId: limit.user_id,
-          approvalLevel: limit.approval_level,
-          customMaxAmount: limit.custom_max_amount,
-          effectiveMaxAmount: limit.effective_max_amount || limit.custom_max_amount || 0,
-          canApprove: limit.can_approve,
-        };
-      });
-
-      setUserApprovalLimits(limitsMap);
-    } catch (error) {
-      console.error('Erro ao carregar alçadas:', error);
-    }
-  };
-
-  const fetchApprovalLevelConfig = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('approval_level_config')
-        .select('*')
-        .order('display_order', { ascending: true });
-
-      if (error) {
-        console.log('Approval level config not available yet:', error.message);
-        return;
-      }
-
-      const levels: ApprovalLevelConfig[] = (data || []).map((level: any) => ({
-        id: level.id,
-        level: level.level,
-        label: level.label,
-        maxAmount: parseFloat(level.max_amount),
-        description: level.description,
-        color: level.color,
-        displayOrder: level.display_order,
-        isActive: level.is_active,
-      }));
-
-      setApprovalLevels(levels);
-      setEditingLevels(levels);
-    } catch (error) {
-      console.error('Erro ao carregar configuração de alçadas:', error);
-    }
-  };
+  useEffect(() => {
+    if (niveisQuery.error) console.error('Erro ao carregar configuração de alçadas:', niveisQuery.error);
+  }, [niveisQuery.error]);
 
   const handleSaveLevelConfig = async () => {
-    setIsSavingLevels(true);
     try {
-      for (const level of editingLevels) {
-        const { error } = await supabase
-          .from('approval_level_config')
-          .update({
-            label: level.label,
-            max_amount: level.maxAmount,
-            description: level.description,
-          })
-          .eq('id', level.id);
-
-        if (error) throw error;
-      }
-
-      await fetchApprovalLevelConfig();
-      await fetchApprovalLimits();
+      await salvarNiveisMutation.mutateAsync(niveisEmEdicao);
       showSuccess('Configuração de alçadas atualizada com sucesso!');
+      setEditingLevels(null);
       setShowLevelConfig(false);
     } catch (error) {
       console.error('Erro ao salvar configuração:', error);
       showError('Erro ao salvar configuração de alçadas');
-    } finally {
-      setIsSavingLevels(false);
     }
   };
 
@@ -258,16 +130,13 @@ const UserManagement: React.FC = () => {
       async () => {
         setTogglingUserId(user.id);
         try {
-          const { data, error } = await supabase.rpc('deactivate_user', { p_user_id: user.id });
-
-          if (error) {
-            showError(error.message || 'Erro ao desativar usuário.');
+          const mensagem = await desativarUsuarioMutation.mutateAsync(user.id);
+          showSuccess(mensagem);
+        } catch (error) {
+          if (error instanceof ErroContaUsuario) {
+            showError(error.message);
             return;
           }
-
-          showSuccess(data || 'Usuário desativado com sucesso!');
-          await fetchUsers();
-        } catch (error) {
           console.error('Erro ao desativar usuário:', error);
           showError('Erro ao desativar usuário. Tente novamente.');
         } finally {
@@ -281,16 +150,13 @@ const UserManagement: React.FC = () => {
   const handleReactivateUser = async (user: UserProfile) => {
     setTogglingUserId(user.id);
     try {
-      const { data, error } = await supabase.rpc('reactivate_user', { p_user_id: user.id });
-
-      if (error) {
-        showError(error.message || 'Erro ao reativar usuário.');
+      const mensagem = await reativarUsuarioMutation.mutateAsync(user.id);
+      showSuccess(mensagem);
+    } catch (error) {
+      if (error instanceof ErroContaUsuario) {
+        showError(error.message);
         return;
       }
-
-      showSuccess(data || 'Usuário reativado com sucesso!');
-      await fetchUsers();
-    } catch (error) {
       console.error('Erro ao reativar usuário:', error);
       showError('Erro ao reativar usuário. Tente novamente.');
     } finally {
@@ -315,16 +181,13 @@ const UserManagement: React.FC = () => {
       async () => {
         setDeletingUserId(user.id);
         try {
-          const { data, error } = await supabase.rpc('soft_delete_user', { p_user_id: user.id });
-
-          if (error) {
-            showError(error.message || 'Erro ao excluir usuário.');
+          const mensagem = await excluirUsuarioMutation.mutateAsync(user.id);
+          showSuccess(mensagem);
+        } catch (error) {
+          if (error instanceof ErroContaUsuario) {
+            showError(error.message);
             return;
           }
-
-          showSuccess(data || 'Usuário removido com sucesso!');
-          await fetchUsers();
-        } catch (error) {
           console.error('Erro ao excluir usuário:', error);
           showError('Erro ao excluir usuário. Tente novamente.');
         } finally {
@@ -339,7 +202,7 @@ const UserManagement: React.FC = () => {
   // `semFlow`: só o apLIS e/ou o LabPoints foram criados, sem conta nova no Flow nem e-mail de boas-vindas dele.
   const handleUserCreated = async (warnings: string[], aplisCriado?: string | null, semFlow?: boolean) => {
     setShowNewUserForm(false);
-    await fetchUsers();
+    await queryClient.invalidateQueries({ queryKey: chavesUsuarios.lista });
     const aplis = aplisCriado ? ` ${aplisCriado}` : '';
     if (semFlow) {
       showSuccess(
@@ -355,25 +218,20 @@ const UserManagement: React.FC = () => {
   };
 
   // ─── Roles CRUD helpers ─────────────────────────────────────────────────────
+  // Cargos: o banco só deixa gravar com canManageRoles; sem ela a aba é só leitura.
+  const podeGerirCargos = hasPermission(userProfile?.permissions || [], 'canManageRoles');
   const handleEditRole = (role: CustomRole) => setCargoEmEdicao(role);
 
   const handleDeleteRole = async (role: CustomRole) => {
-    if (role.isSystem) return;
+    if (role.isSystem || !podeGerirCargos) return;
     if (!window.confirm(`Deseja realmente excluir o cargo "${role.name}"? Usuários vinculados ficarão sem cargo.`)) return;
 
     try {
-      const { error } = await supabase
-        .from('custom_roles')
-        .delete()
-        .eq('id', role.id);
-
-      if (error) throw error;
+      await excluirCargoMutation.mutateAsync(role.id);
       showSuccess('Cargo excluído com sucesso!');
-      await fetchCustomRoles();
-      await fetchUsers();
     } catch (error) {
       console.error('Erro ao excluir cargo:', error);
-      showError('Erro ao excluir cargo.');
+      showError(mensagemDoErro(error, 'Erro ao excluir cargo.'));
     }
   };
 
@@ -436,7 +294,7 @@ const UserManagement: React.FC = () => {
 
       {showNewUserForm && (
         <NewUserForm
-          customRoles={cargosQuePodeDar}
+          customRoles={cargosPermitidosNoCadastro}
           onClose={() => setShowNewUserForm(false)}
           onCreated={handleUserCreated}
         />
@@ -458,7 +316,10 @@ const UserManagement: React.FC = () => {
               Novo Usuário
             </button>
             <button
-              onClick={() => setShowLevelConfig(!showLevelConfig)}
+              onClick={() => {
+                setEditingLevels(null);
+                setShowLevelConfig(!showLevelConfig);
+              }}
               className="flex items-center px-4 py-2 bg-gradient-to-r from-purple-500 to-indigo-500 text-white rounded-xl hover:from-purple-600 hover:to-indigo-600 transition-all duration-200 shadow-md"
             >
               <Settings className="w-4 h-4 mr-2" />
@@ -524,7 +385,7 @@ const UserManagement: React.FC = () => {
             </div>
             <button
               onClick={() => {
-                setEditingLevels(approvalLevels);
+                setEditingLevels(null);
                 setShowLevelConfig(false);
               }}
               className="text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-xl transition-all duration-200"
@@ -534,7 +395,7 @@ const UserManagement: React.FC = () => {
           </div>
 
           <div className="space-y-4">
-            {editingLevels
+            {niveisEmEdicao
               .filter(level => level.level !== 'none')
               .map((level, index) => (
               <div key={level.id} className="flex items-center gap-4 p-4 bg-gray-50 dark:bg-gray-700/50 rounded-xl">
@@ -546,7 +407,7 @@ const UserManagement: React.FC = () => {
                     type="text"
                     value={level.label}
                     onChange={(e) => {
-                      const updated = [...editingLevels];
+                      const updated = [...niveisEmEdicao];
                       updated[index + 1] = { ...level, label: e.target.value };
                       setEditingLevels(updated);
                     }}
@@ -570,8 +431,8 @@ const UserManagement: React.FC = () => {
                       type="number"
                       value={level.maxAmount}
                       onChange={(e) => {
-                        const updated = [...editingLevels];
-                        const levelIndex = editingLevels.findIndex(l => l.id === level.id);
+                        const updated = [...niveisEmEdicao];
+                        const levelIndex = niveisEmEdicao.findIndex(l => l.id === level.id);
                         updated[levelIndex] = { ...level, maxAmount: parseFloat(e.target.value) || 0 };
                         setEditingLevels(updated);
                       }}
@@ -589,7 +450,7 @@ const UserManagement: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setEditingLevels(approvalLevels);
+                setEditingLevels(null);
                 setShowLevelConfig(false);
               }}
               className="px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 rounded-xl hover:bg-gray-200 dark:hover:bg-gray-600 transition-all duration-200"
@@ -627,7 +488,6 @@ const UserManagement: React.FC = () => {
           rotuloNivel={getApprovalLevelLabel}
           notificar={notificar}
           aoFechar={() => setUsuarioEmEdicao(null)}
-          aoSalvar={async () => { await fetchUsers(); await fetchApprovalLimits(); }}
         />
       )}
 
@@ -638,7 +498,6 @@ const UserManagement: React.FC = () => {
           boards={boards}
           notificar={notificar}
           aoFechar={() => setCargoEmEdicao(null)}
-          aoSalvar={fetchCustomRoles}
         />
       )}
 
@@ -747,8 +606,6 @@ const UserManagement: React.FC = () => {
 
                 // Get approval limit info
                 const userLimit = userApprovalLimits[user.id];
-                const levelConfig = approvalLevels.find(l => l.level === userLimit?.approvalLevel);
-                const effectiveAmount = userLimit?.customMaxAmount || levelConfig?.maxAmount || 0;
                 const isDeleted = !!user.deletedAt;
 
                 return (
@@ -793,13 +650,13 @@ const UserManagement: React.FC = () => {
                         <div className="flex items-center">
                           <DollarSign className="w-4 h-4 text-green-600 dark:text-green-400 mr-1" />
                           <span className="text-sm text-gray-700 dark:text-gray-300">
-                            {userLimit?.approvalLevel === 'level_4' 
-                              ? 'Ilimitado' 
-                              : `Até R$ ${effectiveAmount.toLocaleString('pt-BR')}`
+                            {userLimit.ilimitado
+                              ? 'Ilimitado'
+                              : `Até R$ ${userLimit.effectiveMaxAmount.toLocaleString('pt-BR')}`
                             }
                           </span>
                         </div>
-                        {userLimit?.customMaxAmount && (
+                        {userLimit.customMaxAmount != null && (
                           <span className="text-xs text-purple-600 dark:text-purple-400 ml-5">(personalizado)</span>
                         )}
                       </div>
@@ -889,6 +746,12 @@ const UserManagement: React.FC = () => {
       {/* ─── Aba: Cargos e Permissões ─────────────────────────────────────── */}
       {activeTab === 'roles' && (
         <div className="space-y-6 animate-fade-in-up">
+          {!podeGerirCargos && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Só leitura: criar, editar e excluir cargos é para quem gerencia cargos.
+            </p>
+          )}
+          {podeGerirCargos && (
           <div className="flex justify-end">
             <button
               onClick={() => setCargoEmEdicao('novo')}
@@ -898,6 +761,7 @@ const UserManagement: React.FC = () => {
               Novo Cargo
             </button>
           </div>
+          )}
 
           {/* Roles List */}
           {loadingRoles ? (
@@ -946,6 +810,7 @@ const UserManagement: React.FC = () => {
                             }
                           </div>
                         </div>
+                        {podeGerirCargos && (
                         <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
                           <button
                             onClick={() => handleEditRole(role)}
@@ -964,6 +829,7 @@ const UserManagement: React.FC = () => {
                             </button>
                           )}
                         </div>
+                        )}
                       </div>
 
                       {/* Description */}

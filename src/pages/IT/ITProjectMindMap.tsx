@@ -14,8 +14,17 @@ import {
   MarkerType,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../hooks/useAuth';
+import { hasPermission } from '../../utils/permissions';
+import {
+  montarRegistroVisao,
+  ordenarProjetosPorNome,
+  useProjetosTI,
+  useSalvarVisaoProjetoTI,
+  useVisaoProjetoTI,
+  type ITProject,
+  type ITProjectVision,
+} from '../../modules/ti';
 import {
   Brain,
   FolderOpen,
@@ -33,7 +42,6 @@ import {
   ShieldCheck,
   Server,
   Users,
-  Layers,
   ChevronRight,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -47,30 +55,6 @@ import {
   type BoundaryNodeData,
   type OperationalNodeData,
 } from '../../components/IT/MindMapNodes';
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// TYPES
-// ═══════════════════════════════════════════════════════════════════════════════
-
-interface ITProject {
-  id: string;
-  name: string;
-  color: string;
-  description: string | null;
-}
-
-interface ProjectVisionRow {
-  id: string;
-  project_id: string;
-  mission: string;
-  vision: string;
-  in_scope: string[];
-  out_of_scope: string[];
-  infra_details: Record<string, unknown>;
-  team_details: Record<string, unknown>;
-  nodes: unknown;
-  edges: unknown;
-}
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // NODE TYPES REGISTRY
@@ -89,7 +73,7 @@ const nodeTypes = {
 
 function generateGraphData(
   project: ITProject,
-  vision: ProjectVisionRow,
+  vision: ITProjectVision,
   onNavigate: () => void,
 ): { nodes: Node[]; edges: Edge[] } {
   const status =
@@ -148,13 +132,10 @@ function generateGraphData(
 
 interface MindMapFormProps {
   project: ITProject;
-  existingVision: ProjectVisionRow | null;
+  existingVision: ITProjectVision | null;
   onSave: () => void;
   onClose: () => void;
 }
-
-const emptyInfra = { vps: '', os: '', automation: '' };
-const emptyTeam = { licenses_allocated: 0, collaborators: [] };
 
 const MindMapFormModal: React.FC<MindMapFormProps> = ({ project, existingVision, onSave, onClose }) => {
   const [mission, setMission] = useState(existingVision?.mission ?? '');
@@ -170,7 +151,8 @@ const MindMapFormModal: React.FC<MindMapFormProps> = ({ project, existingVision,
       ? (existingVision!.team_details!.collaborators as string[]).join('\n')
       : ''
   );
-  const [saving, setSaving] = useState(false);
+  const salvarVisao = useSalvarVisaoProjetoTI();
+  const saving = salvarVisao.isPending;
   const [error, setError] = useState<string | null>(null);
   const firstInputRef = useRef<HTMLInputElement>(null);
 
@@ -183,40 +165,29 @@ const MindMapFormModal: React.FC<MindMapFormProps> = ({ project, existingVision,
       setError('Missão e Visão são obrigatórios.');
       return;
     }
-    setSaving(true);
     setError(null);
     try {
-      const payload = {
-        project_id: project.id,
-        mission: mission.trim(),
-        vision: vision.trim(),
-        in_scope: inScope.split('\n').map(s => s.trim()).filter(Boolean),
-        out_of_scope: outOfScope.split('\n').map(s => s.trim()).filter(Boolean),
-        infra_details: { vps: vps.trim(), os: os.trim(), automation: automation.trim() },
-        team_details: {
-          licenses_allocated: Number(licenses) || 0,
-          collaborators: collaborators.split('\n').map(s => s.trim()).filter(Boolean),
-        },
-      };
+      const dados = montarRegistroVisao({
+        projectId: project.id,
+        mission,
+        vision,
+        inScopeText: inScope,
+        outOfScopeText: outOfScope,
+        vps,
+        os,
+        automation,
+        licenses,
+        collaboratorsText: collaborators,
+      });
 
-      if (existingVision) {
-        const { error: err } = await supabase
-          .from('it_project_visions')
-          .update(payload)
-          .eq('id', existingVision.id);
-        if (err) throw err;
-      } else {
-        const { error: err } = await supabase
-          .from('it_project_visions')
-          .insert(payload);
-        if (err) throw err;
-      }
+      await salvarVisao.mutateAsync({
+        id: existingVision?.id ?? null,
+        dados,
+      });
       onSave();
     } catch (err) {
       console.error('[MindMapForm] save error:', err);
       setError('Erro ao salvar. Tente novamente.');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -411,13 +382,27 @@ const ITProjectMindMap: React.FC = () => {
   const { userProfile } = useAuth();
   const navigate = useNavigate();
 
-  const [projects, setProjects] = useState<ITProject[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [visionData, setVisionData] = useState<ProjectVisionRow | null>(null);
-  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
-  const [isLoadingVision, setIsLoadingVision] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
+
+  const {
+    data: projetosBrutos = [],
+    isLoading: isLoadingProjects,
+    isError: isErrorProjects,
+  } = useProjetosTI();
+  const projects = useMemo(() => ordenarProjetosPorNome(projetosBrutos), [projetosBrutos]);
+
+  const {
+    data: visionData = null,
+    isLoading: isLoadingVision,
+    isError: isErrorVision,
+  } = useVisaoProjetoTI(selectedProjectId);
+
+  const error = isErrorProjects
+    ? 'Erro ao carregar projetos.'
+    : isErrorVision
+      ? 'Erro ao carregar visão do projeto.'
+      : null;
 
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
@@ -445,48 +430,7 @@ const ITProjectMindMap: React.FC = () => {
   }, [visionData, selectedProjectId]);
 
   // Criar e editar o mapa: a mesma chave da policy de it_project_visions (20261015180000).
-  const isManager = (userProfile?.permissions ?? []).includes('canManageIT');
-
-  // Fetch projects
-  useEffect(() => {
-    let cancelled = false;
-    const fetchProjects = async () => {
-      setIsLoadingProjects(true);
-      setError(null);
-      try {
-        const { data, error: err } = await supabase.from('it_projects').select('id, name, color, description').order('name');
-        if (err) throw err;
-        if (!cancelled) setProjects(data ?? []);
-      } catch (err) {
-        if (!cancelled) { setError('Erro ao carregar projetos.'); }
-      } finally {
-        if (!cancelled) setIsLoadingProjects(false);
-      }
-    };
-    fetchProjects();
-    return () => { cancelled = true; };
-  }, []);
-
-  // Fetch vision
-  useEffect(() => {
-    if (!selectedProjectId) { setVisionData(null); setNodes([]); setEdges([]); return; }
-    let cancelled = false;
-    const fetchVision = async () => {
-      setIsLoadingVision(true);
-      setError(null);
-      try {
-        const { data, error: err } = await supabase.from('it_project_visions').select('*').eq('project_id', selectedProjectId).maybeSingle();
-        if (err) throw err;
-        if (!cancelled) setVisionData(data);
-      } catch (err) {
-        if (!cancelled) setError('Erro ao carregar visão do projeto.');
-      } finally {
-        if (!cancelled) setIsLoadingVision(false);
-      }
-    };
-    fetchVision();
-    return () => { cancelled = true; };
-  }, [selectedProjectId]);
+  const isManager = hasPermission(userProfile?.permissions ?? [], 'canManageIT');
 
   // Build graph
   const handleNavigate = useCallback(() => {
@@ -494,7 +438,11 @@ const ITProjectMindMap: React.FC = () => {
   }, [selectedProjectId, navigate]);
 
   useEffect(() => {
-    if (!visionData || !selectedProjectId) return;
+    if (!visionData || !selectedProjectId) {
+      setNodes([]);
+      setEdges([]);
+      return;
+    }
     const project = projects.find(p => p.id === selectedProjectId);
     if (!project) return;
     const { nodes: newNodes, edges: newEdges } = generateGraphData(project, visionData, handleNavigate);
@@ -511,16 +459,7 @@ const ITProjectMindMap: React.FC = () => {
 
   const handleFormSave = useCallback(() => {
     setIsFormOpen(false);
-    // Refetch vision
-    if (selectedProjectId) {
-      setVisionData(null);
-      setIsLoadingVision(true);
-      supabase.from('it_project_visions').select('*').eq('project_id', selectedProjectId).maybeSingle().then(({ data, error: err }) => {
-        if (!err) setVisionData(data);
-        setIsLoadingVision(false);
-      });
-    }
-  }, [selectedProjectId]);
+  }, []);
 
   // ── Loading ─────────────────────────────────────────────────────────────
   if (isLoadingProjects) {
@@ -582,7 +521,7 @@ const ITProjectMindMap: React.FC = () => {
             {/* Back to projects */}
             {selectedProjectId && (
               <button
-                onClick={() => { setSelectedProjectId(null); setVisionData(null); }}
+                onClick={() => setSelectedProjectId(null)}
                 className="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 bg-white/60 dark:bg-slate-800/60 border border-slate-200/50 dark:border-slate-700/50 rounded-xl hover:border-violet-400 dark:hover:border-violet-500 transition-all"
               >
                 <ChevronRight className="w-4 h-4 rotate-180" />

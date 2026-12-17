@@ -4,7 +4,7 @@ import ReactDOM from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { hasPermission } from '../utils/permissions';
-import { supabase } from '../lib/supabase';
+import { CONTADORES_DA_HOME_VAZIOS, useContadoresDaHome } from '../modules/home';
 import { useQuotationsAwaitingApprovalCount } from '../modules/quotations/hooks/useQuotationsAwaitingApprovalCount';
 import { useQuotationsAwaitingManagerApprovalCount } from '../modules/quotations/hooks/useQuotationsAwaitingManagerApprovalCount';
 import { buildQuotationManagerApprovalsUrl, buildQuotationsUrl } from '../modules/quotations/routes';
@@ -935,18 +935,11 @@ const Home: React.FC = () => {
   const userPermissions = userProfile?.permissions || [];
   const userId = userProfile?.id || '';
 
-  // Stats state (as contagens de cotações vêm dos hooks do módulo de cotações,
-  // mescladas só na hora de renderizar os widgets — ver `statsForWidgets` abaixo)
-  const [stats, setStats] = useState<
-    Omit<QuickStats, 'quotationsAwaitingApprovalCount' | 'quotationsAwaitingManagerApprovalCount' | 'scsAwaitingMyApprovalCount'>
-  >({
-    pendingRequests: 0,
-    approvedRequests: 0,
-    lowStockCount: 0,
-    expiringCount: 0,
-    myPendingRequests: 0,
-  });
-  const [loading, setLoading] = useState(true);
+  // Contadores de solicitações e estoque vêm do react-query; os de cotações e SCs
+  // dos hooks dos módulos — mesclados só na hora de renderizar os widgets (`statsForWidgets`).
+  const { data: stats = CONTADORES_DA_HOME_VAZIOS, isLoading: loading } = useContadoresDaHome(
+    userProfile?.department,
+  );
 
   // Cotações aguardando aprovação: contagem já filtrada pela alçada do
   // usuário logado — a query só roda para quem tem acesso ao módulo.
@@ -1026,70 +1019,6 @@ const Home: React.FC = () => {
     () => ({ ...stats, quotationsAwaitingApprovalCount, quotationsAwaitingManagerApprovalCount, scsAwaitingMyApprovalCount }),
     [stats, quotationsAwaitingApprovalCount, quotationsAwaitingManagerApprovalCount, scsAwaitingMyApprovalCount],
   );
-
-  // Fetch stats
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        // Pending requests (global)
-        const { count: pending } = await supabase
-          .from('requests')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'pending');
-
-        // Approved requests (last 30 days)
-        const thirtyDaysAgo = new Date();
-        thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-
-        const { count: approved } = await supabase
-          .from('requests')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'approved')
-          .gte('created_at', thirtyDaysAgo.toISOString());
-
-        // Low stock products
-        const { count: lowStock } = await supabase
-          .from('products')
-          .select('id', { count: 'exact', head: true })
-          .eq('status', 'low-stock');
-
-        // Expiring products (next 30 days)
-        const inThirtyDays = new Date();
-        inThirtyDays.setDate(inThirtyDays.getDate() + 30);
-
-        const { count: expiring } = await supabase
-          .from('products')
-          .select('id', { count: 'exact', head: true })
-          .lte('expiration_date', inThirtyDays.toISOString())
-          .gt('expiration_date', new Date().toISOString());
-
-        // My pending requests (for current user's department)
-        let myPending = 0;
-        if (userProfile?.department) {
-          const { count } = await supabase
-            .from('requests')
-            .select('id', { count: 'exact', head: true })
-            .eq('status', 'pending')
-            .eq('department', userProfile.department);
-          myPending = count || 0;
-        }
-
-        setStats({
-          pendingRequests: pending || 0,
-          approvedRequests: approved || 0,
-          lowStockCount: lowStock || 0,
-          expiringCount: expiring || 0,
-          myPendingRequests: myPending,
-        });
-      } catch (error) {
-        console.error('Error fetching stats:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchStats();
-  }, [userProfile?.department]);
 
   return (
     <div className="min-h-[calc(100vh-120px)] w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12 bg-gradient-to-br from-slate-50 via-gray-50 to-blue-50/30 dark:from-gray-900 dark:via-gray-900 dark:to-gray-800">

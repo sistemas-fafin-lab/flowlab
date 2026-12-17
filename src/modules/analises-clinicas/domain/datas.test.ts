@@ -3,6 +3,7 @@ import {
   dataHoraLocalDeIso,
   dataKeyDeIso,
   diaSeguinteISO,
+  diasDecorridos,
   ehSlotRetroativo,
   fimDaSemanaISO,
   fmtDiaSemana,
@@ -190,5 +191,23 @@ describe('dataHoraLocalDeIso', () => {
   it('faz ida e volta com new Date', () => {
     const iso = new Date(2026, 0, 2, 23, 59).toISOString();
     expect(new Date(dataHoraLocalDeIso(iso)).toISOString()).toBe(iso);
+  });
+});
+
+describe('diasDecorridos', () => {
+  const agora = new Date('2026-12-10T15:00:00.000Z');
+
+  it('devolve 0 quando passaram menos de 24 horas', () => {
+    expect(diasDecorridos('2026-12-09T15:00:01.000Z', agora)).toBe(0);
+  });
+
+  it('devolve dias inteiros completos (floor)', () => {
+    expect(diasDecorridos('2026-12-07T14:59:59.000Z', agora)).toBe(3);
+    expect(diasDecorridos('2026-12-07T15:00:00.000Z', agora)).toBe(3);
+    expect(diasDecorridos('2026-12-07T15:00:01.000Z', agora)).toBe(2);
+  });
+
+  it('devolve negativo para datas no futuro', () => {
+    expect(diasDecorridos('2026-12-12T15:00:00.000Z', agora)).toBe(-2);
   });
 });

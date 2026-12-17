@@ -17,7 +17,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarElegiveisPorMes } from '../faturamento/bdLab.js';
+import { listarElegiveisPorMes } from '../faturamento/bdLab/metaSugerida.js';
 import { listarFontesConsideradasMeta } from '../faturamento/fontesConsideradas.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 import { anoEMes, periodoDoMes } from '../../../src/modules/faturamento/utils/comparativos.js';

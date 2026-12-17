@@ -26,7 +26,7 @@ describe('erro do banco do laboratório devolvido ao navegador', () => {
   });
 
   it('Faturamento: comConexao devolve mensagem genérica e registra o detalhe no log', async () => {
-    const { comConexao } = await import('./bdLab.js');
+    const { comConexao } = await import('./bdLab/conexao.js');
     const r = await comConexao('teste', async () => 'nunca');
     expect(r).toEqual({ erro: { status: 502, mensagem: 'Não foi possível consultar o banco do laboratório.' } });
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('Unknown column'));

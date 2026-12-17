@@ -21,6 +21,19 @@ export { useDocumentosAgendamento } from './hooks/useDocumentosAgendamento';
 export { useApoioFila } from './hooks/useApoioFila';
 export { useApoioCatalogo } from './hooks/useApoioCatalogo';
 export { useCorrecaoIdentidade } from './hooks/useCorrecaoIdentidade';
+export { chavesExamesAtivos, useExamesAtivos } from './hooks/useExamesAtivos';
+export {
+  chavesLaudoExames,
+  useExamesDoAgendamento,
+  useAlternarExameConcluido,
+  useAgendamentosParaNovoLaudo,
+  useInvalidarAgendamentosParaNovoLaudo,
+} from './hooks/useLaudoExames';
+export {
+  chavesAgendamentosLabhub,
+  useAgendamentosLabhubRecentes,
+  useAgendamentosApoioResumo,
+} from './hooks/useAgendamentosLabhub';
 export {
   CHECKLIST_RECEPCAO,
   TIPOS_NO_CHECKLIST,

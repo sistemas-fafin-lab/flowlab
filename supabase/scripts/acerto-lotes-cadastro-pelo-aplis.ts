@@ -24,7 +24,7 @@ import 'dotenv/config';
 import { writeFileSync } from 'node:fs';
 import mysql from 'mysql2/promise';
 import { getSupabaseAdminClient } from '../../api/_lib/supabase.js';
-import { STLOT_LABELS } from '../../api/_lib/faturamento/bdLab.js';
+import { STLOT_LABELS } from '../../api/_lib/faturamento/bdLab/sql.js';
 import { centavos } from '../../api/_lib/faturamento/conferenciaAplis.js';
 
 const [arquivoSql] = process.argv.slice(2);

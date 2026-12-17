@@ -1,78 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Search, X } from 'lucide-react';
 import Select from '../../../components/Select';
-import { supabase } from '../../../lib/supabase';
-import {
-  diasDeAtraso,
-  faixaAgingParaRange,
-  formatCurrency,
-  formatData,
-  idsOperadorasConsideradasMeta,
-} from '../utils/formato';
+import { formatCurrency, formatData, idsOperadorasConsideradasMeta } from '../utils/formato';
+import { opcoesOperadoraAging, rotuloAtraso, saldoTotal } from '../utils/agingDetalhe';
+import { useAgingDetalhe } from '../hooks/useAgingDetalhe';
 import { LoadingSpinner } from '../../../components/PageLoadingSkeleton';
-import type { AgingSelecao, OperadoraResumo, TituloStatus } from '../types';
+import type { AgingSelecao, OperadoraResumo } from '../types';
 
 // Drill-down do widget "Aging da carteira" (issue 41): clicar numa faixa
 // abre este modal com a lista de títulos por trás do agregado, de todas as
 // operadoras da faixa — "não pode ser só gráfico", pedido explícito da
-// usuária. Consulta própria, direto ao Supabase: NÃO reaproveita
-// useContasReceber, porque aquele hook filtra por `data_vencimento` como um
-// range livre (issue 40) e pagina no servidor — aqui o range é derivado da
-// faixa clicada (faixaAgingParaRange) e a lista não precisa de paginação de
-// UI, só de um teto de linhas.
+// usuária. A consulta mora em useAgingDetalhe (react-query, ADR 0002), com o
+// recorte de "título em aberto" e o teto de linhas; as regras de exibição em
+// utils/agingDetalhe.ts.
 //
 // Para a cobrança, a lista filtra por operadora e busca pelo número da nota.
 // Os dois filtros vão para a consulta (não recortam só as linhas já carregadas),
 // então o teto de linhas e a contagem valem para o recorte filtrado.
-
-interface ItemAging {
-  id: string;
-  numeroNota: string | null;
-  /** Códigos dos lotes do título (nota_lote é N:N), na ordem que vieram. */
-  lotes: string[];
-  operadoraNome: string | null;
-  dataVencimento: string | null;
-  valorSaldo: number;
-  diasAtraso: number | null;
-}
-
-// Formato cru devolvido pelo PostgREST.
-interface LinhaAging {
-  id_nota: string;
-  numero_nota: string | null;
-  data_vencimento: string | null;
-  valor_saldo_cobravel: number | string;
-  operadoras: { nome: string } | null;
-  nota_lote: { lotes: { codigo_lote: string } | null }[] | null;
-}
-
-// Mesmo recorte de "título em aberto" que a RPC fat_dashboard_receber usa
-// para montar o aging (20260903120000_aging_por_operadora.sql): fora
-// cancelada/recebida/liquidada/parcialmente recebida, com saldo cobrável positivo (saldo sem a
-// glosa em disputa no apLIS — 20261119160000_fat_saldo_em_recurso.sql). Tipado em cima de
-// TituloStatus (não uma string PostgREST solta) para um nome de status errado
-// virar erro de compilação em vez de silenciosamente não excluir nada.
-// Parcialmente recebido também sai: o que faltou é glosa, não atraso
-// (20261123120000_fat_aging_sem_parcial.sql).
-const STATUS_FORA_DO_AGING: readonly TituloStatus[] = ['cancelada', 'recebida', 'liquidada', 'parcialmente_recebida'];
-
-// Teto de linhas: o widget agrega a carteira inteira, e uma operadora com
-// centenas de títulos atrasados não precisa carregar tudo de uma vez só para
-// a usuária ver "quais operadoras, quais títulos" por trás do agregado.
-const LIMITE_LINHAS = 300;
 
 /** Espera de digitação antes de consultar a busca por nota. */
 const ESPERA_BUSCA_MS = 300;
 
 const CAMPO_FILTRO =
   'px-3 py-2 rounded-lg border border-gray-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-sm text-gray-900 dark:text-gray-100';
-
-const rotuloAtraso = (dias: number | null): string => {
-  if (dias === null) return '—';
-  if (dias > 0) return `${dias}d em atraso`;
-  if (dias === 0) return 'vence hoje';
-  return `vence em ${Math.abs(dias)}d`;
-};
 
 interface Props extends AgingSelecao {
   /** Whitelist de operadoras consideradas na meta — mesmo recorte que o
@@ -87,10 +37,6 @@ const AgingDetalheModal: React.FC<Props> = ({
   operadoras,
   onFechar,
 }) => {
-  const [itens, setItens] = useState<ItemAging[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [erro, setErro] = useState<string | null>(null);
   /** '' = todas as operadoras da meta. */
   const [operadoraId, setOperadoraId] = useState('');
   const [buscaNota, setBuscaNota] = useState('');
@@ -101,18 +47,19 @@ const AgingDetalheModal: React.FC<Props> = ({
     return () => clearTimeout(espera);
   }, [buscaNota]);
 
-  const opcoesOperadora = useMemo(
-    () => [
-      { value: '', label: 'Todas as operadoras' },
-      ...operadoras
-        .filter((o) => o.consideradaMeta)
-        .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-        .map((o) => ({ value: o.id, label: o.nome })),
-    ],
-    [operadoras],
-  );
+  const opcoesOperadora = useMemo(() => opcoesOperadoraAging(operadoras), [operadoras]);
+  const operadorasMeta = useMemo(() => idsOperadorasConsideradasMeta(operadoras), [operadoras]);
 
-  const saldoTotal = useMemo(() => itens.reduce((soma, item) => soma + item.valorSaldo, 0), [itens]);
+  const { data, isPending: loading, error } = useAgingDetalhe({
+    bucket,
+    operadoraId,
+    operadorasMeta,
+    nota: notaConsultada,
+  });
+  const itens = useMemo(() => data?.itens ?? [], [data]);
+  const total = data?.total ?? 0;
+  const erro = error ? error.message || 'Não foi possível carregar os títulos desta faixa.' : null;
+  const saldo = useMemo(() => saldoTotal(itens), [itens]);
 
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
@@ -121,70 +68,6 @@ const AgingDetalheModal: React.FC<Props> = ({
     document.addEventListener('keydown', aoTeclar);
     return () => document.removeEventListener('keydown', aoTeclar);
   }, [onFechar]);
-
-  useEffect(() => {
-    let cancelado = false;
-
-    (async () => {
-      setLoading(true);
-      setErro(null);
-      try {
-        const { desde, ate, incluirSemVencimento } = faixaAgingParaRange(bucket);
-
-        let query = supabase
-          .from('notas')
-          .select(
-            'id_nota, numero_nota, data_vencimento, valor_saldo_cobravel, operadoras(nome), nota_lote(lotes(codigo_lote))',
-            { count: 'exact' },
-          )
-          .not('status', 'in', `(${STATUS_FORA_DO_AGING.join(',')})`)
-          .gt('valor_saldo_cobravel', 0)
-          .order('data_vencimento', { ascending: true, nullsFirst: true })
-          .limit(LIMITE_LINHAS);
-
-        query = operadoraId
-          ? query.eq('operadora_id', operadoraId)
-          : query.in('operadora_id', idsOperadorasConsideradasMeta(operadoras));
-        if (notaConsultada) {
-          // `%` e `_` digitados viram literais, não curingas do LIKE.
-          query = query.ilike('numero_nota', `%${notaConsultada.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-        }
-
-        if (incluirSemVencimento && desde) {
-          query = query.or(`data_vencimento.is.null,data_vencimento.gte.${desde}`);
-        } else {
-          if (desde) query = query.gte('data_vencimento', desde);
-          if (ate) query = query.lte('data_vencimento', ate);
-        }
-
-        const { data, count, error: erroConsulta } = await query;
-        if (cancelado) return;
-        if (erroConsulta) throw new Error(erroConsulta.message);
-
-        const linhas = (data ?? []) as unknown as LinhaAging[];
-        setItens(linhas.map((linha) => ({
-          id: linha.id_nota,
-          numeroNota: linha.numero_nota,
-          lotes: (linha.nota_lote ?? [])
-            .map((vinculo) => vinculo.lotes?.codigo_lote)
-            .filter((codigo): codigo is string => Boolean(codigo)),
-          operadoraNome: linha.operadoras?.nome ?? null,
-          dataVencimento: linha.data_vencimento,
-          valorSaldo: Number(linha.valor_saldo_cobravel ?? 0),
-          diasAtraso: diasDeAtraso(linha.data_vencimento),
-        })));
-        setTotal(count ?? 0);
-      } catch (err) {
-        if (!cancelado) {
-          setErro(err instanceof Error ? err.message : 'Não foi possível carregar os títulos desta faixa.');
-        }
-      } finally {
-        if (!cancelado) setLoading(false);
-      }
-    })();
-
-    return () => { cancelado = true; };
-  }, [bucket, operadoras, operadoraId, notaConsultada]);
 
   const filtrando = operadoraId !== '' || notaConsultada !== '';
 
@@ -244,7 +127,7 @@ const AgingDetalheModal: React.FC<Props> = ({
           {!loading && !erro && (
             <p className="w-full text-xs text-gray-500 dark:text-gray-400">
               {total} título{total === 1 ? '' : 's'}
-              {total === itens.length && <> · saldo de <strong className="text-gray-800 dark:text-gray-100">{formatCurrency(saldoTotal)}</strong></>}
+              {total === itens.length && <> · saldo de <strong className="text-gray-800 dark:text-gray-100">{formatCurrency(saldo)}</strong></>}
             </p>
           )}
         </div>

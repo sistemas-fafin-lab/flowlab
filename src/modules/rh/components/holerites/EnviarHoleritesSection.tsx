@@ -1,11 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileUp, Loader2, RefreshCcw, Upload } from 'lucide-react';
-import { supabase } from '../../../../lib/supabase';
 import DatePicker from '../../../../components/DatePicker';
-import { chamarRhApi, ErroApiRh } from '../../rhApi';
 import { formatCPF } from '../../../../utils/cpf';
 import { formatCompetenciaExtenso } from '../../utils/holeritesFormato';
-import { BUCKET_HOLERITES } from '../../holeritesStorage';
+import { competenciaDivergente, contarCpfsNaoGuardados, temProblemas } from '../../utils/holeritesEnvio';
+import { useCancelarEnvioHolerites, useConfirmarHolerites, useEnviarHoleritesPreview } from '../../hooks/useEnvioHolerites';
 import type { HoleriteConfirmarResultado, HoleritePreview } from '../../types';
 
 type Etapa =
@@ -24,6 +23,23 @@ const EnviarHoleritesSection: React.FC<EnviarHoleritesSectionProps> = ({ onConcl
   const [etapa, setEtapa] = useState<Etapa>({ tipo: 'form' });
   const [erro, setErro] = useState<string | null>(null);
   const inputArquivoRef = useRef<HTMLInputElement>(null);
+  const enviarPreview = useEnviarHoleritesPreview();
+  const cancelarEnvio = useCancelarEnvioHolerites();
+  const confirmarHolerites = useConfirmarHolerites();
+
+  // Sair da tela na conferência (outra página, outra aba do RH) apaga o PDF consolidado,
+  // como o Cancelar. Na confirmação não: o servidor ainda o está lendo (issue 36).
+  const etapaRef = useRef(etapa);
+  etapaRef.current = etapa;
+  const cancelarEnvioRef = useRef(cancelarEnvio.mutate);
+  cancelarEnvioRef.current = cancelarEnvio.mutate;
+  useEffect(
+    () => () => {
+      const atual = etapaRef.current;
+      if (atual.tipo === 'conferencia') cancelarEnvioRef.current(atual.tempPath);
+    },
+    [],
+  );
 
   const resetar = () => {
     setEtapa({ tipo: 'form' });
@@ -34,32 +50,23 @@ const EnviarHoleritesSection: React.FC<EnviarHoleritesSectionProps> = ({ onConcl
 
   // O PDF consolidado carrega PII de todo mundo do lote — não deixa órfão no
   // storage quando o RH desiste da conferência. Best-effort: falha de limpeza
-  // não deve travar o cancelamento.
-  const handleCancelar = async (tempPath: string) => {
+  // não deve travar o cancelamento (a mutação já registra o erro no console).
+  const handleCancelar = (tempPath: string) => {
     resetar();
-    const { error } = await supabase.storage.from(BUCKET_HOLERITES).remove([tempPath]);
-    if (error) console.error('Falha ao remover PDF temporário cancelado:', error);
+    cancelarEnvio.mutate(tempPath);
   };
 
   const handleArquivoSelecionado = async (arquivo: File) => {
     setErro(null);
     setEtapa({ tipo: 'enviando' });
     try {
-      const tempPath = `_tmp/${crypto.randomUUID()}.pdf`;
-      const { error: erroUpload } = await supabase.storage
-        .from(BUCKET_HOLERITES)
-        .upload(tempPath, arquivo, { contentType: 'application/pdf' });
-      if (erroUpload) throw new Error(erroUpload.message);
-
-      const preview = await chamarRhApi<HoleritePreview>(
-        'holerites-preview',
-        { tempPath },
-        'Falha ao processar o PDF consolidado.',
-      );
+      const { tempPath, preview } = await enviarPreview.mutateAsync(arquivo);
       setEtapa({ tipo: 'conferencia', tempPath, preview });
     } catch (err) {
-      setErro(err instanceof ErroApiRh ? err.message : err instanceof Error ? err.message : 'Falha ao enviar o PDF.');
+      setErro(err instanceof Error ? err.message : 'Falha ao enviar o PDF.');
       setEtapa({ tipo: 'form' });
+      // Sem isso, escolher o mesmo arquivo de novo não dispara o onChange.
+      if (inputArquivoRef.current) inputArquivoRef.current.value = '';
     }
   };
 
@@ -67,15 +74,11 @@ const EnviarHoleritesSection: React.FC<EnviarHoleritesSectionProps> = ({ onConcl
     setErro(null);
     setEtapa({ tipo: 'confirmando', tempPath });
     try {
-      const resultado = await chamarRhApi<HoleriteConfirmarResultado>(
-        'holerites-confirmar',
-        { tempPath },
-        'Falha ao confirmar o lote de holerites.',
-      );
+      const resultado = await confirmarHolerites.mutateAsync(tempPath);
       setEtapa({ tipo: 'resultado', resultado });
       onConcluido();
     } catch (err) {
-      setErro(err instanceof ErroApiRh ? err.message : err instanceof Error ? err.message : 'Falha ao confirmar o lote.');
+      setErro(err instanceof Error ? err.message : 'Falha ao confirmar o lote.');
       setEtapa({ tipo: 'conferencia', tempPath, preview });
     }
   };
@@ -168,7 +171,7 @@ const TelaConferencia: React.FC<{
   onConfirmar: () => void;
   onCancelar: () => void;
 }> = ({ competenciaSelecionada, preview, erro, onConfirmar, onCancelar }) => {
-  const temProblemas = preview.blocosSemCompetencia.length > 0 || preview.cpfsNaoCasados.length > 0 || preview.paginasSemCpf.length > 0;
+  const comProblemas = temProblemas(preview);
 
   return (
     <section className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 space-y-5">
@@ -188,7 +191,7 @@ const TelaConferencia: React.FC<{
       ) : (
         <div className="rounded-xl border border-gray-200 dark:border-gray-600 divide-y divide-gray-100 dark:divide-gray-700 max-h-72 overflow-y-auto">
           {preview.blocosIdentificados.map((bloco) => {
-            const divergente = competenciaSelecionada && bloco.competencia.slice(0, 7) !== competenciaSelecionada.slice(0, 7);
+            const divergente = competenciaDivergente(bloco.competencia, competenciaSelecionada);
             return (
               <div key={`${bloco.colaboradorId}-${bloco.competencia}`} className="px-3 py-2.5 flex items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -215,7 +218,7 @@ const TelaConferencia: React.FC<{
         </div>
       )}
 
-      {temProblemas && (
+      {comProblemas && (
         <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 p-3 space-y-2 text-xs text-amber-800 dark:text-amber-300">
           {preview.cpfsNaoCasados.length > 0 && (
             <p>
@@ -268,7 +271,7 @@ const TelaConferencia: React.FC<{
 };
 
 const TelaResultado: React.FC<{ resultado: HoleriteConfirmarResultado; onNovoEnvio: () => void }> = ({ resultado, onNovoEnvio }) => {
-  const cpfsNaoGuardados = resultado.cpfsNaoCasados.filter((c) => !c.competencia).length;
+  const cpfsNaoGuardados = contarCpfsNaoGuardados(resultado.cpfsNaoCasados);
 
   return (
     <section className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700 p-6 space-y-4">

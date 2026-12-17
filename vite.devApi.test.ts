@@ -31,6 +31,9 @@ const ARQUIVOS: Record<string, string> = {
     }`,
   'api/area/quebra.ts': `
     export default async function handler() { throw new Error('falhou no handler'); }`,
+  'api/sem-pacote/[action].ts': `
+    import { algo } from 'pacote-que-nao-existe-flowlab';
+    export default async function handler(req, res) { res.status(200).json({ algo }); }`,
   'api/_lib/segredo.ts': `
     export default async function handler(req, res) { res.status(200).json({ vazou: true }); }`,
   'index.html': '<!doctype html><title>spa</title>',
@@ -122,6 +125,15 @@ describe('devApiPlugin: /api no npm run dev, como na Vercel', () => {
     const r = await fetch(`${base}/api/area/quebra`);
     expect(r.status).toBe(500);
     expect(await r.json()).toEqual({ success: false, error: 'falhou no handler' });
+  });
+
+  it('num pacote faltando, diz qual é e sugere npm install', async () => {
+    const r = await fetch(`${base}/api/sem-pacote/listar`);
+    expect(r.status).toBe(500);
+    const { success, error } = await r.json();
+    expect(success).toBe(false);
+    expect(error).toContain("pacote 'pacote-que-nao-existe-flowlab'");
+    expect(error).toContain('npm install');
   });
 
   it('não expõe api/_lib nem áreas que não existem', async () => {

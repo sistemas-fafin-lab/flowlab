@@ -4,7 +4,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
+vi.mock('../faturamento/bdLab/metaSugerida.js', () => ({
   listarElegiveisPorMes: vi.fn(),
 }));
 vi.mock('../faturamento/fontesConsideradas.js', () => ({
@@ -12,7 +12,7 @@ vi.mock('../faturamento/fontesConsideradas.js', () => ({
 }));
 
 import { getSupabaseAdminClient } from '../supabase.js';
-import { listarElegiveisPorMes } from '../faturamento/bdLab.js';
+import { listarElegiveisPorMes } from '../faturamento/bdLab/metaSugerida.js';
 import handler from './faturamento-meta-sugerida.js';
 
 const getSupabaseAdminClientMock = getSupabaseAdminClient as ReturnType<typeof vi.fn>;

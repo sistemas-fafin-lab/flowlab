@@ -1,8 +1,8 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { supabase } from '../lib/supabase';
 import { X, Send, Check, CheckCheck, MessageSquare } from 'lucide-react';
 import { useNotification } from '../hooks/useNotification';
+import { lidaPorOutros, useMensagensDaSolicitacao, type MensagemDaSolicitacao } from '../modules/solicitacoes';
 
 interface RequestChatProps {
   requestId: string;
@@ -10,129 +10,42 @@ interface RequestChatProps {
   onClose: () => void;
 }
 
-interface Message {
-  id: string;
-  request_id: string;
-  author_id: string | null;
-  author_name: string;
-  content: string;
-  created_at: string;
-  read_by?: string[];
-}
-
 const RequestChat: React.FC<RequestChatProps> = ({ requestId, currentUser, onClose }) => {
   const { showError } = useNotification();
-  const [messages, setMessages] = useState<Message[]>([]);
+  const { mensagens, enviar } = useMensagensDaSolicitacao(requestId, currentUser);
+  const messages = mensagens.data ?? [];
+  const isSending = enviar.isPending;
   const [newMessage, setNewMessage] = useState('');
-  const [isSending, setIsSending] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Marcar todas as mensagens como lidas ao abrir o chat. A função do banco
-  // acrescenta o usuário da sessão a read_by das mensagens dos outros numa
-  // operação só, sem uma leitura apagar a outra (migration 20261209150000).
-  const markAllAsRead = useCallback(async () => {
-    const { error } = await supabase.rpc('marcar_mensagens_solicitacao_lidas', {
-      p_request_id: requestId,
-    });
-    if (error) console.error('Erro ao marcar mensagens como lidas:', error);
-  }, [requestId]);
-
-  // Carrega mensagens ao abrir
+  const erroAoCarregar = mensagens.isError;
   useEffect(() => {
-    const fetchMessages = async () => {
-      const { data, error } = await supabase
-        .from('request_messages')
-        .select('*')
-        .eq('request_id', requestId)
-        .order('created_at', { ascending: true });
-
-      if (error) {
-        console.error('Erro ao carregar mensagens:', error);
-        showError('Erro ao carregar mensagens.');
-        return;
-      }
-      setMessages((data as Message[]) || []);
-      
-      // Marcar como lidas após carregar
-      setTimeout(() => markAllAsRead(), 500);
-    };
-
-    fetchMessages();
-
-    // Real-time listener
-    let isSubscribed = true;
-    const channel = supabase
-      .channel(`request-chat-${requestId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'request_messages',
-          filter: `request_id=eq.${requestId}`,
-        },
-        (payload) => {
-          if (!isSubscribed) return;
-          
-          if (payload.eventType === 'INSERT') {
-            setMessages((prev) => [...prev, payload.new as Message]);
-            // Marcar nova mensagem como lida se não for do próprio usuário
-            if ((payload.new as Message).author_id !== currentUser.id) {
-              setTimeout(() => markAllAsRead(), 300);
-            }
-          } else if (payload.eventType === 'UPDATE') {
-            setMessages((prev) => 
-              prev.map(msg => msg.id === payload.new.id ? payload.new as Message : msg)
-            );
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      isSubscribed = false;
-      // Usar unsubscribe antes de remover o canal para evitar warnings
-      channel.unsubscribe().then(() => {
-        supabase.removeChannel(channel);
-      }).catch(() => {
-        // Ignorar erros se o canal já foi removido
-      });
-    };
-  }, [requestId, currentUser.id, markAllAsRead, showError]);
+    if (erroAoCarregar) showError('Erro ao carregar mensagens.');
+  }, [erroAoCarregar, showError]);
 
   // Scroll automático para última mensagem
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+  }, [mensagens.data]);
 
   // Foco no input ao abrir
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
-  const handleSendMessage = async () => {
+  const handleSendMessage = () => {
     if (!newMessage.trim() || isSending) return;
-    
-    setIsSending(true);
+
     const messageContent = newMessage.trim();
     setNewMessage('');
-
-    const { error } = await supabase.from('request_messages').insert({
-      request_id: requestId,
-      author_id: currentUser.id,
-      author_name: currentUser.name,
-      content: messageContent,
-      read_by: [currentUser.id]
+    enviar.mutate(messageContent, {
+      onError: (error) => {
+        console.error('Erro ao enviar mensagem:', error);
+        showError('Não foi possível enviar a mensagem.');
+        setNewMessage(messageContent);
+      },
     });
-
-    if (error) {
-      console.error('Erro ao enviar mensagem:', error);
-      showError('Não foi possível enviar a mensagem.');
-      setNewMessage(messageContent);
-    }
-    
-    setIsSending(false);
   };
 
   const formatTime = (dateString: string) => {
@@ -162,12 +75,7 @@ const RequestChat: React.FC<RequestChatProps> = ({ requestId, currentUser, onClo
     }
     groups[date].push(message);
     return groups;
-  }, {} as Record<string, Message[]>);
-
-  // Verificar se a mensagem foi lida por outros
-  const isMessageRead = (message: Message) => {
-    return message.read_by && message.read_by.some(id => id !== message.author_id);
-  };
+  }, {} as Record<string, MensagemDaSolicitacao[]>);
 
   const modalContent = (
     <div 
@@ -272,7 +180,7 @@ const RequestChat: React.FC<RequestChatProps> = ({ requestId, currentUser, onClo
                           <div className={`flex items-center justify-end mt-1 space-x-1 ${isOwn ? 'text-blue-100' : 'text-gray-400'}`}>
                             <span className="text-[10px]">{formatTime(msg.created_at)}</span>
                             {isOwn && (
-                              isMessageRead(msg) ? (
+                              lidaPorOutros(msg) ? (
                                 <CheckCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-blue-200" />
                               ) : (
                                 <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-blue-200/60" />
@@ -324,68 +232,14 @@ const RequestChat: React.FC<RequestChatProps> = ({ requestId, currentUser, onClo
 
 export default RequestChat;
 
-// Hook para verificar mensagens não lidas de uma solicitação
-export const useUnreadMessages = (requestId: string, userId: string) => {
-  const [unreadCount, setUnreadCount] = useState(0);
-
-  useEffect(() => {
-    if (!requestId || !userId) return;
-
-    const fetchUnreadCount = async () => {
-      const { data, error } = await supabase
-        .from('request_messages')
-        .select('id, read_by, author_id')
-        .eq('request_id', requestId)
-        .neq('author_id', userId);
-
-      if (!error && data) {
-        const unread = data.filter(msg => !msg.read_by?.includes(userId)).length;
-        setUnreadCount(unread);
-      }
-    };
-
-    fetchUnreadCount();
-
-    // Real-time para atualizar contagem
-    let isSubscribed = true;
-    const channel = supabase
-      .channel(`unread-${requestId}-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'request_messages',
-          filter: `request_id=eq.${requestId}`,
-        },
-        () => {
-          if (isSubscribed) fetchUnreadCount();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      isSubscribed = false;
-      channel.unsubscribe().then(() => {
-        supabase.removeChannel(channel);
-      }).catch(() => {
-        // Ignorar erros se o canal já foi removido
-      });
-    };
-  }, [requestId, userId]);
-
-  return unreadCount;
-};
-
 // Componente de botão de chat com indicador de mensagens não lidas
 export const ChatButton: React.FC<{
-  requestId: string;
-  userId: string;
+  /** Não lidas desta Solicitação, de `useNaoLidasPorSolicitacao` na lista. */
+  unreadCount: number;
   onClick: () => void;
   className?: string;
-}> = ({ requestId, userId, onClick, className = '' }) => {
-  const unreadCount = useUnreadMessages(requestId, userId);
-  
+}> = ({ unreadCount, onClick, className = '' }) => {
+
   return (
     <button
       onClick={onClick}

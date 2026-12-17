@@ -26,7 +26,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import type { RecebidoLoteNaData } from '../faturamento/bdLab.js';
+import type { RecebidoLoteNaData } from '../faturamento/bdLab/lotesTitulos.js';
 import { recebidosComFontes, recebidosPorDataComFontes } from '../faturamento/recebidosAplisFontes.js';
 import { baixasSugeridas } from '../faturamento/baixasAplis.js';
 import type { BaixaSistema, BaixaSugerida, RecebidoAplisNaData, TipoComBaixa } from '../faturamento/baixasAplis.js';

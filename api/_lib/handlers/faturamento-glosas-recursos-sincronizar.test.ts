@@ -4,7 +4,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 vi.mock('../supabase.js', () => ({
   getSupabaseAdminClient: vi.fn(),
 }));
-vi.mock('../faturamento/bdLab.js', () => ({
+vi.mock('../faturamento/bdLab/glosasRecursos.js', () => ({
   glosasRecursosDoPeriodo: vi.fn(),
   requisicoesAindaGlosadas: vi.fn(async () => new Set<number>()),
 }));
@@ -15,8 +15,8 @@ vi.mock('../faturamento/sincronizarTitulosAplis.js', () => ({
 }));
 
 import { getSupabaseAdminClient } from '../supabase.js';
-import { glosasRecursosDoPeriodo, requisicoesAindaGlosadas } from '../faturamento/bdLab.js';
-import type { LoteRecursoAplis, RequisicaoGlosaRecursoAplis } from '../faturamento/bdLab.js';
+import { glosasRecursosDoPeriodo, requisicoesAindaGlosadas } from '../faturamento/bdLab/glosasRecursos.js';
+import type { LoteRecursoAplis, RequisicaoGlosaRecursoAplis } from '../faturamento/bdLab/glosasRecursos.js';
 import handler from './faturamento-glosas-recursos-sincronizar.js';
 
 const getSupabaseAdminClientMock = getSupabaseAdminClient as ReturnType<typeof vi.fn>;

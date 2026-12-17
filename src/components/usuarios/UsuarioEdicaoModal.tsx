@@ -1,27 +1,33 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, DollarSign, Lock } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { supabase } from '../../lib/supabase';
 import { UserProfile, Department, CustomRole } from '../../types';
 import { DEPARTMENTS, getDepartmentLabel, ALL_PERMISSION_KEYS, hasPermission } from '../../utils/permissions';
-import { definirDepartamentoDoUsuario } from '../../modules/rh/departamentoDoRh';
+import { mensagemDoErro } from '../../utils/mensagemDoErro';
 import { cpfDaEdicao, formatCPF } from '../../utils/cpf';
+import {
+  ErroContaUsuario,
+  mensagemAposSalvarUsuario,
+  normalizarValorAlcada,
+  useLoginAplis,
+  useSalvarEdicaoUsuario,
+  type AlcadaUsuario,
+  type NivelAlcada,
+} from '../../modules/usuarios';
 import { ModalAmplo } from '../ui/ModalAmplo';
 import { formularioAlterado } from './formularioAlterado';
 import { RodapeFormularioModal } from './RodapeFormularioModal';
 import { useFecharComDescarte } from './useFecharComDescarte';
-import { GROUP_COLORS, type ApprovalLevelConfig, type Notificar, type UserApprovalLimit } from './tipos';
+import { GROUP_COLORS, type Notificar } from './tipos';
 
 interface UsuarioEdicaoModalProps {
   usuario: UserProfile;
-  limite: UserApprovalLimit | undefined;
+  limite: AlcadaUsuario | undefined;
   cargos: CustomRole[];
-  niveis: ApprovalLevelConfig[];
+  niveis: NivelAlcada[];
   rotuloNivel: (nivel: string) => string;
   notificar: Notificar;
   aoFechar: () => void;
-  /** Recarrega usuários e alçadas depois de salvar; o modal fecha em seguida. */
-  aoSalvar: () => Promise<void>;
 }
 
 const FORM_ID = 'form-editar-usuario';
@@ -42,10 +48,14 @@ const OPCOES_TROCA_CPF = [
 const inputClasse = 'w-full px-4 py-2.5 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 hover:border-gray-300 dark:hover:border-gray-500 bg-gray-50/50 dark:bg-gray-700/50 text-gray-800 dark:text-gray-100';
 
 const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
-  usuario, limite, cargos, niveis, rotuloNivel, notificar, aoFechar, aoSalvar,
+  usuario, limite, cargos, niveis, rotuloNivel, notificar, aoFechar,
 }) => {
   const { userProfile } = useAuth();
+  // Cargo só muda com canManageRoles (a mesma chave do banco); sem ela o seletor é só leitura.
+  const podeGerirCargos = hasPermission(userProfile?.permissions || [], 'canManageRoles');
   const { showSuccess, showError, showWarning } = notificar;
+  const salvarEdicaoMutation = useSalvarEdicaoUsuario();
+  const isSubmitting = salvarEdicaoMutation.isPending;
 
   const [inicial] = useState(() => ({
     name: usuario.name,
@@ -54,37 +64,32 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
     customRoleId: usuario.customRoleId || '',
     department: usuario.department as Department,
     approvalLevel: limite?.approvalLevel || 'none',
-    customMaxAmount: (limite?.customMaxAmount || '') as string | number,
+    customMaxAmount: (limite?.customMaxAmount ?? '') as string | number,
     canApprove: limite?.canApprove || false,
   }));
   const [formData, setFormData] = useState(inicial);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Ao trocar o CPF de quem já tem um: corrigir a MESMA pessoa (o colaborador do RH acompanha) ou passar
   // a conta para OUTRA (o colaborador antigo é desvinculado e fica com o histórico dele). Sem padrão
   // de propósito: escolher errado entrega a ficha e os holerites de uma pessoa a outra.
   const [tipoTrocaCpf, setTipoTrocaCpf] = useState<'' | 'mesma' | 'outra'>('');
 
-  // Login do apLIS (Situação de Guias): lido e gravado à parte, pela RPC definir_login_aplis.
+  // Login do apLIS (Situação de Guias): lido sob demanda pelo react-query e gravado pela RPC definir_login_aplis.
+  const loginAplisQuery = useLoginAplis(usuario.id);
   const [loginAplis, setLoginAplis] = useState('');
   const [loginAplisOriginal, setLoginAplisOriginal] = useState('');
+  const loginAplisAplicadoRef = useRef(false);
 
   useEffect(() => {
-    let ativo = true;
-    void supabase
-      .from('user_profiles')
-      .select('login_aplis')
-      .eq('id', usuario.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        // Resposta depois de fechar o modal é descartada, e o que já foi digitado não é sobrescrito.
-        if (!ativo) return;
-        const login = (data as { login_aplis?: string | null } | null)?.login_aplis ?? '';
-        setLoginAplis((atual) => atual || login);
-        setLoginAplisOriginal(login);
-      });
-    return () => { ativo = false; };
-  }, [usuario.id]);
+    // Resposta atrasada de outro usuário (ou depois de fechar o modal) é descartada
+    // pela chave do hook e desmontagem, e o que já foi digitado não é sobrescrito.
+    if (!loginAplisQuery.isSuccess || loginAplisQuery.isFetching) return;
+    if (loginAplisAplicadoRef.current) return;
+    loginAplisAplicadoRef.current = true;
+    const login = loginAplisQuery.data ?? '';
+    setLoginAplis((atual) => atual || login);
+    setLoginAplisOriginal(login);
+  }, [loginAplisQuery.isSuccess, loginAplisQuery.isFetching, loginAplisQuery.data]);
 
   const alterado = formularioAlterado(inicial, formData) || loginAplis !== loginAplisOriginal;
   const { confirmandoDescarte, tentarFechar, continuarEditando, descartar } = useFecharComDescarte(alterado, isSubmitting, aoFechar);
@@ -97,10 +102,9 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSubmitting(true);
 
     try {
-      // CPF validado antes de gravar qualquer coisa.
+      // CPF validado antes de confirmar troca de e-mail ou gravar qualquer coisa.
       const cpfEditado = cpfDaEdicao(formData.cpf, usuario.cpf ?? null);
       if ('erro' in cpfEditado) {
         showError(cpfEditado.erro);
@@ -128,165 +132,58 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
         if (!confirmado) return;
       }
 
-      // O CPF vive na conta (user_profiles) e no colaborador do RH; é o que liga os dois. Um UPDATE
-      // direto em user_profiles.cpf é recusado pelo banco para quem já tem colaborador
-      // (user_profiles_cpf_igual_ao_do_rh), então a troca passa pela RPC. "Mesma pessoa" muda conta e
-      // colaborador no mesmo commit; "outra pessoa" desvincula o colaborador antigo, encerra as sessões
-      // da conta e o sync cria o novo. Vem antes do e-mail: é a que mais recusa (CPF de outra pessoa), e a
-      // troca de e-mail derruba o acesso antigo na hora.
-      if (cpfEditado.mudou) {
-        const { error: cpfError } = await supabase.rpc('usuario_trocar_cpf', {
-          p_user_id: usuario.id,
-          p_cpf: cpfEditado.cpf,
-          p_mesma_pessoa: !passaParaOutraPessoa,
-          // Vai junto: se a conta fica sem colaborador, o sync cria o novo logo após o CPF, com o nome da conta.
-          p_nome: formData.name,
-        });
+      const customAmount = normalizarValorAlcada(formData.customMaxAmount);
 
-        if (cpfError) {
-          // As mensagens do RAISE EXCEPTION já são escritas para o usuário final.
-          const recusadoPeloBanco = ['42501', '22023', '23514', 'P0002'].includes(cpfError.code);
-          if (!recusadoPeloBanco) console.error('Erro ao alterar o CPF:', cpfError);
-          showError(recusadoPeloBanco ? cpfError.message : 'Erro ao alterar o CPF. Tente novamente.');
-          return;
-        }
+      const resultado = await salvarEdicaoMutation.mutateAsync({
+        userId: usuario.id,
+        nome: formData.name,
+        nomeAtual: usuario.name || '',
+        podeGerirCargos,
+        email: formData.email,
+        emailAtual: usuario.email,
+        loginAplis,
+        loginAplisOriginal,
+        customRoleId: formData.customRoleId,
+        departamento: formData.department,
+        departamentoAtual: usuario.department,
+        cpfEditado,
+        cpfMesmaPessoa: !passaParaOutraPessoa,
+        // Já gravado quando chega aqui: o aviso aparece mesmo que um passo seguinte falhe. As sessões
+        // abertas foram encerradas, mas a senha segue a da pessoa anterior.
+        aoPassarContaParaOutraPessoa: () => showWarning(
+          'Conta passada para outra pessoa',
+          'As sessões abertas foram encerradas, mas a SENHA continua a da pessoa anterior: redefina-a agora (a nova pessoa pode usar "Esqueci minha senha" com o e-mail da conta, ou troque o e-mail nesta mesma edição). O colaborador anterior continua no RH, sem conta. Pedidos, chamados, alçada e cargo ficam com a conta, e os acessos dela no apLIS e no LabPoints não mudam: confira.'
+        ),
+        alcada: {
+          approvalLevel: formData.approvalLevel,
+          customMaxAmount: customAmount,
+          canApprove: formData.canApprove,
+        },
+      });
 
-        if (passaParaOutraPessoa) {
-          // Já gravado: aparece mesmo que um passo seguinte falhe. As sessões abertas foram encerradas, mas a
-          // senha segue sendo a da pessoa anterior, que ainda entraria e leria os dados do colaborador novo.
-          showWarning(
-            'Conta passada para outra pessoa',
-            'As sessões abertas foram encerradas, mas a SENHA continua a da pessoa anterior: redefina-a agora (a nova pessoa pode usar "Esqueci minha senha" com o e-mail da conta, ou troque o e-mail nesta mesma edição). O colaborador anterior continua no RH, sem conta. Pedidos, chamados, alçada e cargo ficam com a conta, e os acessos dela no apLIS e no LabPoints não mudam: confira.'
-          );
-        }
-      }
+      const mensagem = mensagemAposSalvarUsuario({
+        emailAlterado: resultado.emailAlterado,
+        ehProprioUsuario: usuario.id === userProfile?.id,
+        novoEmail: resultado.novoEmail,
+        departamento: formData.department,
+        departamentoRh: resultado.departamentoRh,
+        departamentoNaoGravado: resultado.departamentoNaoGravado,
+      });
 
-      // O e-mail vive em auth.users (login) e em user_profiles (exibição e
-      // destino das notificações). A RPC troca os dois no mesmo commit — vale na
-      // hora, sem e-mail de confirmação. Precisa vir antes do update abaixo, que
-      // falharia deixando o login já apontando para o endereço novo.
-      if (emailAlterado) {
-        const { error: emailError } = await supabase.rpc('change_user_email', {
-          p_user_id: usuario.id,
-          p_new_email: novoEmail,
-        });
-
-        // As mensagens do RAISE EXCEPTION já são escritas para o usuário final.
-        if (emailError) {
-          showError(emailError.message || 'Erro ao alterar o e-mail.');
-          return;
-        }
-
-        // Avisa no endereço novo — sem isso a pessoa só descobre a troca quando o
-        // login falha. Best-effort: a troca já está commitada, uma falha de SMTP
-        // não pode derrubar a operação.
-        void supabase.auth.getSession().then(({ data: { session } }) => fetch('/api/notifications/email', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
-          body: JSON.stringify({
-            to: novoEmail,
-            templateSlug: 'user_email_changed',
-            variables: {
-              name: formData.name,
-              old_email: usuario.email,
-              new_email: novoEmail,
-            },
-          }),
-        })).catch((err) => console.warn('[UserManagement] Aviso de troca de e-mail não enviado:', err));
-      }
-
-      // Login do apLIS antes do resto: uma recusa (login em uso, formato) não deixa a edição salva pela metade.
-      const novoLoginAplis = loginAplis.trim().toLowerCase();
-      if (novoLoginAplis !== loginAplisOriginal.trim().toLowerCase()) {
-        const { error: loginError } = await supabase.rpc('definir_login_aplis', {
-          p_user_id: usuario.id,
-          p_login: novoLoginAplis || null,
-        });
-        // As mensagens do RAISE já são escritas para o usuário final.
-        if (loginError) {
-          showError(loginError.message || 'Erro ao salvar o login do apLIS.');
-          return;
-        }
-      }
-
-      // O departamento só vai quando foi mudado na tela: ao ganhar colaborador (troca de CPF acima), o
-      // departamento do RH passa para a conta pelo trigger colaboradores_seguir_departamento, e regravar
-      // o valor antigo do formulário desfaria isso. Quando muda, definirDepartamentoDoUsuario (abaixo)
-      // leva a troca para o colaborador.
-      const { error } = await supabase
-        .from('user_profiles')
-        .update({
-          name: formData.name,
-          custom_role_id: formData.customRoleId || null,
-          ...(formData.department !== usuario.department ? { department: formData.department } : {}),
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', usuario.id);
-
-      if (error) throw error;
-
-      // custom_max_amount é opcional: sem ele, vale o valor padrão do nível.
-      const customAmount = formData.customMaxAmount
-        ? parseFloat(String(formData.customMaxAmount))
-        : null;
-
-      const { error: approvalError } = await supabase
-        .from('user_approval_limits')
-        .upsert({
-          user_id: usuario.id,
-          approval_level: formData.approvalLevel,
-          custom_max_amount: customAmount,
-          can_approve: formData.canApprove,
-          updated_at: new Date().toISOString()
-        }, {
-          onConflict: 'user_id'
-        });
-
-      if (approvalError) {
-        // Não derruba a edição inteira, só registra.
-        console.error('Erro ao salvar alçada:', approvalError);
-      }
-
-      // O departamento que vale (quem autoriza os pagamentos, quem aprova as SCs) é o do RH:
-      // a troca vai para o colaborador do usuário (usuario_definir_departamento).
-      let avisoDepartamento: { titulo: string; texto: string } | null = null;
-      let pedidosMovidos: string | undefined;
-      if (formData.department !== usuario.department) {
-        const { situacao, movidos } = await definirDepartamentoDoUsuario(usuario.id, formData.department);
-        if (situacao === 'sem_colaborador') {
-          avisoDepartamento = {
-            titulo: 'Usuário atualizado, mas sem colaborador no RH',
-            texto: 'O departamento só passa a valer para quem autoriza os pagamentos e aprova as compras depois que o RH vincular este usuário a um colaborador.',
-          };
-        } else if (situacao === 'sem_departamento') {
-          avisoDepartamento = {
-            titulo: 'Usuário atualizado, mas o departamento não existe no RH',
-            texto: `Não há departamento "${formData.department}" ativo no RH; quem autoriza e aprova continua o do departamento anterior. Crie-o na aba Departamentos ou escolha outro.`,
-          };
-        } else if (movidos > 0) {
-          pedidosMovidos = `${movidos === 1 ? 'O pedido de pagamento que aguardava autorização foi' : `Os ${movidos} pedidos de pagamento que aguardavam autorização foram`} para o gestor do novo departamento, que recebe um e-mail.`;
-        }
-      }
-
-      if (avisoDepartamento) {
-        showWarning(avisoDepartamento.titulo, avisoDepartamento.texto);
-      } else if (emailAlterado && usuario.id === userProfile?.id) {
-        // A sessão atual continua válida (o UUID não mudou), mas o e-mail no JWT
-        // em memória é o antigo até o próximo refresh.
-        showSuccess(`Usuário atualizado! Você alterou o próprio e-mail — refaça o login com ${novoEmail}.`);
-      } else if (emailAlterado) {
-        showSuccess(`Usuário atualizado! O login agora é ${novoEmail}.`);
+      if (mensagem.tipo === 'warning') {
+        showWarning(mensagem.titulo, mensagem.texto);
       } else {
-        showSuccess('Usuário atualizado com sucesso!', pedidosMovidos);
+        showSuccess(mensagem.titulo, mensagem.texto);
       }
 
-      await aoSalvar();
       aoFechar();
     } catch (error) {
+      if (error instanceof ErroContaUsuario) {
+        showError(error.message);
+        return;
+      }
       console.error('Erro ao salvar usuário:', error);
-      showError('Erro ao salvar usuário. Tente novamente.');
-    } finally {
-      setIsSubmitting(false);
+      showError(mensagemDoErro(error, 'Erro ao salvar usuário. Tente novamente.'));
     }
   };
 
@@ -444,6 +341,11 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             Cargo *
           </label>
+          {!podeGerirCargos && (
+            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+              Só quem gerencia cargos troca o cargo de um usuário.
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
             {cargos.map(role => {
               const isSelected = formData.customRoleId === role.id;
@@ -453,8 +355,9 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
                 <button
                   key={role.id}
                   type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, customRoleId: role.id }))}
-                  className={`relative group text-left rounded-xl border-2 p-3 transition-all duration-150 ${
+                  onClick={() => podeGerirCargos && setFormData(prev => ({ ...prev, customRoleId: role.id }))}
+                  disabled={!podeGerirCargos && !isSelected}
+                  className={`relative group text-left rounded-xl border-2 p-3 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed ${
                     isSelected
                       ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/20 shadow-md shadow-blue-500/10'
                       : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700/30 hover:border-blue-300 dark:hover:border-blue-600 hover:shadow-sm'

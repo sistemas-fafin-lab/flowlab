@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Search, X } from 'lucide-react';
-import { supabase } from '../../../lib/supabase';
 import { buscarUsuariosAplis, ErroApiGuias, type UsuarioAplis } from '../hooks/api';
+import { useMotivosSugeridosAtivos } from '../hooks/useConfigGuias';
 import type { Guia } from '../types';
+import { resolverSugestoesMotivo } from '../utils/configuracao';
 import { destinoPadrao, ROTULO_STATUS, SETORES_DESTINO, type EscolhaDestino } from '../utils/dominio';
 import { nomeConvenio } from '../utils/filtros';
 import { BOTAO_SEC, CARD } from './compartilhados';
@@ -12,36 +13,6 @@ import { BOTAO_SEC, CARD } from './compartilhados';
 // admitiu a requisição (sem esse registro, para o setor Admissão); dá para mandar à Admissão, ao
 // Atendimento ou a outra pessoa.
 
-const SUGESTOES_PADRAO = [
-  'Falta senha de autorização',
-  'Falta assinatura do paciente',
-  'Pedido médico divergente',
-  'Pedido médico sem carimbo e/ou assinatura',
-  'Guia sem assinatura',
-  'Biópsia com código errado',
-  'Guia não veio no malote',
-  'Veio só a cópia da guia',
-];
-
-export function useMotivosSugeridos(): string[] {
-  const [motivos, setMotivos] = useState<string[]>(SUGESTOES_PADRAO);
-  useEffect(() => {
-    let cancelado = false;
-    supabase
-      .from('guia_motivos_sugeridos')
-      .select('texto')
-      .eq('ativo', true)
-      .order('ordem')
-      .then(({ data, error }) => {
-        if (!cancelado && !error && data?.length) setMotivos(data.map((m: { texto: string }) => m.texto));
-      });
-    return () => {
-      cancelado = true;
-    };
-  }, []);
-  return motivos;
-}
-
 interface Props {
   guia: Guia;
   status: 'nao_recebido' | 'devolvido';
@@ -50,7 +21,8 @@ interface Props {
 }
 
 const MotivoDialog: React.FC<Props> = ({ guia, status, onConfirmar, onCancelar }) => {
-  const sugestoes = useMotivosSugeridos();
+  const { data: motivosAtivos, isError: erroMotivos } = useMotivosSugeridosAtivos();
+  const sugestoes = resolverSugestoesMotivo(erroMotivos ? null : motivosAtivos);
   const [motivo, setMotivo] = useState(guia.motivo ?? '');
   const [tentou, setTentou] = useState(false);
   const [enviando, setEnviando] = useState(false);

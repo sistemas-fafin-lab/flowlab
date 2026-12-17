@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Search, Filter, Package, AlertTriangle, Calendar, Edit, Trash2, X, Save, Plus, Minus, ArrowUpDown, Download, Upload, ChevronDown, CheckCircle, Warehouse } from 'lucide-react';
 import { useInventory } from '../hooks/useInventory';
 import { Product, ProductStock } from '../types';
@@ -6,15 +7,11 @@ import { ProductListSkeleton } from './PageLoadingSkeleton';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 import { lerPlanilhaImportada } from '../utils/leituraPlanilha';
-import { lerMoeda } from './CostControl/domain/moeda';
-
-// Célula numérica da planilha: o .xlsx já entrega número; o .csv entrega texto
-// pt-BR ("12,50", "1.234"), que Number() leria errado.
-const numeroDaPlanilha = (v: unknown): number => (typeof v === 'number' ? v : lerMoeda(String(v)));
-import { supabase } from '../lib/supabase';
 import { useNotification } from '../hooks/useNotification';
 import { useDialog } from '../hooks/useDialog';
 import { useAuth } from '../hooks/useAuth';
+import { chavesContadoresDaHome } from '../modules/home';
+import { chavesCategoriasDeProduto, importarProdutos, useCategoriasDeProduto } from '../modules/produtos';
 import Notification from './Notification';
 import ConfirmDialog from './ConfirmDialog';
 import InputDialog from './InputDialog';
@@ -28,8 +25,9 @@ import { FiltroEpi, formatarIdentificacaoEpi, identificacaoEpiVencida, passaFilt
 const CENTRAL_STOCK_DEPARTMENT = 'Estoque';
 
 const ProductList: React.FC = () => {
+  const queryClient = useQueryClient();
   const { products, updateProduct, addMovement, suppliers, deleteProduct, setProducts, fetchProducts, addProductChangeLog, loading, locations, receiveStock, fetchProductStock, fetchStockByLocations } = useInventory();
-  const { userProfile } = useAuth();
+  const { user, userProfile } = useAuth();
   const podeGerirEpi = hasPermission(userProfile?.permissions ?? [], 'canManageEpi');
   const navigate = useNavigate();
   const { notification, showSuccess, showError, hideNotification } = useNotification();
@@ -37,7 +35,7 @@ const ProductList: React.FC = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'general' | 'technical'>('all');
-  const [categories, setCategories] = useState<string[]>([]);
+  const { data: categories = [] } = useCategoriasDeProduto();
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'low-stock' | 'expired'>('all');
   // Escopo do saldo exibido: 'all' = total do produto (todos os locais);
   // 'central' = só o que está no almoxarifado (Estoque + Depósito).
@@ -139,21 +137,6 @@ const ProductList: React.FC = () => {
   // Quantidade a exibir no card conforme o escopo selecionado.
   const getDisplayQuantity = (product: Product) =>
     stockScope === 'central' ? (centralStock[product.id] ?? 0) : product.quantity;
-
-  useEffect(() => {
-    const fetchCategories = async () => {
-      const { data, error } = await supabase
-        .from('products')
-        .select('category');
-
-      if (!error && data) {
-        const unique = Array.from(new Set(data.map(item => item.category).filter(Boolean)));
-        setCategories(unique);
-      }
-    };
-
-    fetchCategories();
-  }, []);
 
   // Sincronizar dados do modal quando a lista de produtos é atualizada
   React.useEffect(() => {
@@ -403,8 +386,7 @@ const handleSaveChanges = async () => {
   try {
     setIsSubmitting(true);
 
-    const { data: { user }, error } = await supabase.auth.getUser();
-    if (error || !user) {
+    if (!user) {
       showError('Usuário não autenticado', 'Você precisa estar logado para salvar alterações.');
       return;
     }
@@ -450,6 +432,8 @@ const handleSaveChanges = async () => {
     delete fieldsToUpdate.quantity;
     await updateProduct(editingProduct.id, fieldsToUpdate);
     await fetchProducts();
+    queryClient.invalidateQueries({ queryKey: chavesCategoriasDeProduto.lista });
+    queryClient.invalidateQueries({ queryKey: chavesContadoresDaHome.todos });
 
     showSuccess(
       adjustDelta !== 0
@@ -619,127 +603,38 @@ const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
 
-      const rawData = XLSX.utils.sheet_to_json(worksheet, { raw: true, defval: null });
+      const rawData = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, { raw: true, defval: null });
+      const principal = locations.find((l) => l.isPrincipal);
+      const autorizadoPor = userProfile?.name?.trim() || userProfile?.email || "Sistema";
 
-      // Normaliza as chaves das colunas
-      const normalizedData = rawData.map((item: any) => {
-        const normalized: any = {};
-        for (const key in item) {
-          const cleanKey = key.trim().toLowerCase().replace(/\s+/g, "");
-          // Se vier NaN, undefined ou "", vira null
-          const value = item[key];
-          normalized[cleanKey] =
-            value === "" || value === undefined || Number.isNaN(value) ? null : value;
-        }
-        return normalized;
+      const resultado = await importarProdutos({
+        linhasBrutas: rawData,
+        localPrincipalId: principal?.id,
+        autorizadoPor,
+        receberEstoque: receiveStock,
       });
 
-      // Verifica campos obrigatórios
-      const missing = normalizedData.some(
-        (item: any) => !item.name || !item.code || !item.category || item.quantity == null
-      );
-      if (missing) {
+      if (resultado.status === "campos_obrigatorios") {
         showError("Arquivo contém produtos com campos obrigatórios faltando.");
         return;
       }
 
-      const { data: existingProducts } = await supabase.from("products").select("code");
-      const existingCodes = existingProducts?.map((p) => p.code) || [];
-      
-      // Converte serial do Excel para data ISO (YYYY-MM-DD)
-      const excelDateToISO = (serial: number): string => {
-        const utcDays = Math.floor(serial - 25569);
-        const date = new Date(utcDays * 86400 * 1000);
-        return date.toISOString().split("T")[0];
-      };
-
-      // Mapeia para o formato do banco. quantity fica de fora do insert: nasce
-      // derivada (0) e o recebimento inicial é feito via receiveStock logo abaixo,
-      // igual ao cadastro manual (AddProduct) — senão products.quantity fica
-      // dessincronizado de product_stock (§6.1) e o produto some do filtro
-      // Estoque/Depósito, que lê só product_stock. A quantidade pretendida de
-      // cada linha fica guardada aqui por código, pra aplicar depois do insert.
-      const initialQuantityByCode = new Map<string, number>();
-
-      const productsToInsert = normalizedData
-        .filter((item: any) => !existingCodes.includes(item.code))
-        .map((item: any) => {
-          initialQuantityByCode.set(item.code, numeroDaPlanilha(item.quantity));
-          return {
-            name: item.name,
-            code: item.code,
-            category: item.category,
-            quantity: 0,
-            unit: item.unit || null,
-            supplier: item.supplier || null,
-            batch: item.batch || null,
-            entry_date:
-              typeof item.entry_date === "number"
-                ? excelDateToISO(item.entry_date)
-                : item.entry_date || null,
-            expiration_date:
-              typeof item.expiration_date === "number"
-                ? excelDateToISO(item.expiration_date)
-                : item.expiration_date || null,
-            location: item.location || null,
-            min_stock: item.minstock != null ? numeroDaPlanilha(item.minstock) : 0,
-            unit_price: item.unitprice != null ? numeroDaPlanilha(item.unitprice) : 0,
-            invoicenumber: item.invoicenumber || null,
-            iswithholding:
-              item.iswithholding === true ||
-              (typeof item.iswithholding === "string" &&
-                item.iswithholding.toLowerCase() === "sim"),
-            supplier_name: item.supplier_name || null,
-          };
-        });
-
-      // Envia para o Supabase (quantity sempre 0 no insert)
-      const { data: insertedProducts, error } = await supabase
-        .from("products")
-        .insert(productsToInsert)
-        .select("id, code");
-
-      if (error) {
-        console.error("Erro ao importar:", error);
+      if (resultado.status === "erro_insert") {
+        console.error("Erro ao importar:", resultado.erro);
         showError("Erro ao importar produtos.");
         return;
       }
 
-      // Recebimento inicial via movimentação (type: 'in') no estoque principal,
-      // para cada produto importado com quantidade > 0. Erros são coletados por
-      // produto em vez de propagados: o insert em "products" já foi confirmado,
-      // então uma falha aqui não pode virar unhandled rejection silenciosa (este
-      // onload roda fora do try/catch síncrono lá em cima).
-      const principal = locations.find((l) => l.isPrincipal);
-      const failedStockCodes: string[] = [];
-      if (principal) {
-        const authorizedBy = userProfile?.name?.trim() || userProfile?.email || "Sistema";
-        for (const item of productsToInsert) {
-          const initialQuantity = initialQuantityByCode.get(item.code) ?? 0;
-          if (initialQuantity <= 0) continue;
-          const inserted = insertedProducts?.find((p) => p.code === item.code);
-          if (!inserted) continue;
-          try {
-            await receiveStock(inserted.id, principal.id, initialQuantity, {
-              productName: item.name,
-              unitPrice: item.unit_price,
-              authorizedBy,
-              notes: "Entrada inicial de importação em massa (planilha)",
-            });
-          } catch (stockErr) {
-            console.error(`Erro ao dar entrada de estoque para ${item.code}:`, stockErr);
-            failedStockCodes.push(item.code);
-          }
-        }
-      }
+      queryClient.invalidateQueries({ queryKey: chavesCategoriasDeProduto.lista });
+      queryClient.invalidateQueries({ queryKey: chavesContadoresDaHome.todos });
 
-      if (failedStockCodes.length > 0) {
+      if (resultado.status === "estoque_parcial") {
         // Não recarrega a página aqui: o reload logo abaixo apagaria a notificação
         // antes do usuário conseguir ler quais códigos precisam de correção manual.
         await fetchProducts();
         showError(
           "Produtos importados, mas alguns ficaram sem estoque inicial.",
-          `Corrija manualmente pela tela de Produtos: ${failedStockCodes.join(", ")}`
+          `Corrija manualmente pela tela de Produtos: ${resultado.codigosComFalha.join(", ")}`
         );
         return;
       }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   RotateCcw,
   RefreshCw,
@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useRecoletas, type RecoletaPatch, type RecoletaCreateInput } from '../hooks/useRecoletas';
 import { usePostos } from '../hooks/usePostos';
-import { supabase } from '../../../lib/supabase';
+import { useExamesAtivos } from '../hooks/useExamesAtivos';
 import { useAuth } from '../../../hooks/useAuth';
 import { hasPermission } from '../../../utils/permissions';
 import { useDialog } from '../../../hooks/useDialog';
@@ -26,16 +26,16 @@ import ConfirmDialog from '../../../components/ConfirmDialog';
 import type { AcRecoleta, RecoletaStatus, RecoletaMotivo } from '../types';
 import { STATUS_RECOLETA, RECOLETA_STATUS_KEY, MOTIVOS_RECOLETA } from '../types';
 import { rotuloStatus } from '../domain/status';
+import { diasDecorridos } from '../domain/datas';
+import { filtrarExamesPorTermo } from '../domain/exames';
+import {
+  calcularTentativasPorId,
+  recoletaAtrasada as atrasada,
+} from '../domain/recoletas';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const fmtData = (iso: string) =>
   new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
-
-const diasDecorridos = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
-
-// Atrasada = ainda pendente e já passou do prazo p/ a nova coleta.
-const atrasada = (r: AcRecoleta) =>
-  r.status === RECOLETA_STATUS_KEY.PENDENTE && diasDecorridos(r.solicitada_em) > r.prazo_dias;
 
 const statusLabel = (s: RecoletaStatus) => rotuloStatus(STATUS_RECOLETA, s);
 const motivoLabel = (m: RecoletaMotivo) => rotuloStatus(MOTIVOS_RECOLETA, m);
@@ -206,17 +206,6 @@ const RecoletaModal: React.FC<{
 };
 
 // ─── Modal de criação (registro manual) ─────────────────────────────────────────
-// Busca sem acento/caixa (espelha o seletor de exames do check-in).
-const normalize = (s: string) =>
-  s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
-
-interface ExameOpt {
-  id: string;
-  nome: string;
-  mnemonico: string | null;
-  material: string | null;
-}
-
 const NovaRecoletaModal: React.FC<{
   solicitanteNome: string;
   origem?: AcRecoleta | null; // quando é a "recoleta da recoleta": herda dados e encadeia
@@ -224,8 +213,7 @@ const NovaRecoletaModal: React.FC<{
   onCreate: (input: RecoletaCreateInput) => Promise<string | null>;
 }> = ({ solicitanteNome, origem, onClose, onCreate }) => {
   const { postos } = usePostos();
-  const [catalogo, setCatalogo] = useState<ExameOpt[]>([]);
-  const [loadingCat, setLoadingCat] = useState(true);
+  const { data: catalogo = [], isLoading: loadingCat } = useExamesAtivos();
   const [busca, setBusca] = useState('');
   const [selecionado, setSelecionado] = useState<{ id: string | null; nome: string } | null>(
     origem?.exame_nome ? { id: null, nome: origem.exame_nome } : null,
@@ -240,33 +228,8 @@ const NovaRecoletaModal: React.FC<{
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  // Catálogo de exames ativos (sem filtro is_cultura — recoleta serve a qualquer exame).
-  useEffect(() => {
-    let ativo = true;
-    (async () => {
-      setLoadingCat(true);
-      const { data, error } = await supabase
-        .from('ac_exames')
-        .select('id, nome, mnemonico, material')
-        .eq('ativo', true)
-        .order('nome');
-      if (!ativo) return;
-      if (!error) setCatalogo((data ?? []) as ExameOpt[]);
-      setLoadingCat(false);
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
   const postosAtivos = useMemo(() => postos.filter((p) => p.ativo), [postos]);
-  const resultados = useMemo(() => {
-    const q = normalize(busca);
-    if (!q) return [];
-    return catalogo
-      .filter((e) => normalize(e.nome).includes(q) || (e.mnemonico ? normalize(e.mnemonico).includes(q) : false))
-      .slice(0, 20);
-  }, [busca, catalogo]);
+  const resultados = useMemo(() => filtrarExamesPorTermo(catalogo, busca), [busca, catalogo]);
 
   const handleSave = async () => {
     setErro(null);
@@ -551,23 +514,7 @@ const RecoletasPage: React.FC = () => {
   }, [filtradas]);
 
   // Número da tentativa = profundidade na cadeia origem_recoleta_id (1 = primeira).
-  // Percorre a lista carregada; o memo interno evita recomputar e guarda contra ciclos.
-  const tentativaPorId = useMemo(() => {
-    const byId = new Map(recoletas.map((r) => [r.id, r]));
-    const memo = new Map<string, number>();
-    const depth = (r: AcRecoleta): number => {
-      const cached = memo.get(r.id);
-      if (cached !== undefined) return cached;
-      memo.set(r.id, 1); // guarda contra ciclo antes de recorrer
-      const pai = r.origem_recoleta_id ? byId.get(r.origem_recoleta_id) : undefined;
-      const n = pai ? depth(pai) + 1 : 1;
-      memo.set(r.id, n);
-      return n;
-    };
-    const m = new Map<string, number>();
-    for (const r of recoletas) m.set(r.id, depth(r));
-    return m;
-  }, [recoletas]);
+  const tentativaPorId = useMemo(() => calcularTentativasPorId(recoletas), [recoletas]);
 
   const setStatus = async (r: AcRecoleta, status: RecoletaStatus) => {
     await updateRecoleta(r.id, { status });

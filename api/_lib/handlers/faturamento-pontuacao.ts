@@ -42,7 +42,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { buscarUsuariosAplisAtivos, usuarioAplisAtivo } from '../faturamento/bdLab.js';
+import { buscarUsuariosAplisAtivos, usuarioAplisAtivo } from '../faturamento/bdLab/pontuacao.js';
 import {
   desativarMembro,
   gravarFechamento,

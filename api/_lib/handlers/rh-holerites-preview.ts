@@ -42,6 +42,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   const tempPath = corpo.tempPath;
 
   const supabase = getSupabaseAdminClient();
+  // Só a pré-visualização que deu certo mantém o PDF em `_tmp/` (o RH ainda vai confirmar ou
+  // cancelar). Em qualquer erro ele é apagado aqui: carrega salários e CPFs da folha (issue 36).
+  let manterTemporario = false;
 
   try {
     const { data: arquivo, error: erroDownload } = await supabase.storage.from(BUCKET_HOLERITES).download(tempPath);
@@ -77,9 +80,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       (existentes ?? []).map((h) => ({ colaboradorId: h.colaborador_id as string, competencia: h.competencia as string })),
     );
 
+    manterTemporario = true;
     res.status(200).json({ success: true, data: resultado });
   } catch (err) {
     console.error('[rh/holerites-preview] erro inesperado:', describeError(err));
     res.status(500).json({ success: false, error: 'Erro interno ao processar o PDF.' });
+  } finally {
+    if (!manterTemporario) {
+      const { error: erroRemover } = await supabase.storage.from(BUCKET_HOLERITES).remove([tempPath]);
+      if (erroRemover) console.error('[rh/holerites-preview] falha ao apagar o PDF temporário:', describeError(erroRemover));
+    }
   }
 }

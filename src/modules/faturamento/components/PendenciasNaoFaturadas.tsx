@@ -15,7 +15,7 @@ import ObservacaoNaoFaturaveis from './ObservacaoNaoFaturaveis';
 
 // Aba Contas a Receber → Pendências: lotes do apLIS sem NF/RPS vinculado, fora da
 // janela normal de fechamento (2 meses mais recentes). Regra completa e o achado
-// sobre "Recebidos sem RPS" em api/_lib/faturamento/bdLab.ts (listarLotesPendentes)
+// sobre "Recebidos sem RPS" em api/_lib/faturamento/bdLab/pendencias.ts (listarLotesPendentes)
 // e docs/plans/faturamento/pendencias-nao-faturadas-design.md.
 //
 // As requisições de cada lote abrem num painel lateral (LotePendentePainelLateral),

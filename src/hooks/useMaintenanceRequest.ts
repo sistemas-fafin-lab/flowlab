@@ -1,14 +1,25 @@
-import { useState, useEffect, useCallback } from 'react';
+// Solicitações de manutenção pelo react-query (ADR 0002, issue 16). A lista é uma query
+// compartilhada por todas as telas montadas; as gravações devolvem `{ success, error }`
+// sem lançar e invalidam as chaves que afetam. Regras puras em src/modules/manutencao.
+
+import { useCallback } from 'react';
+import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
-import { 
-  MaintenanceRequest, 
-  MaintenanceRequestFormValues, 
+import {
+  MaintenanceRequest,
+  MaintenanceRequestFormValues,
   MaintenanceStatus,
   MaintenanceInventoryItem
 } from '../types';
-import { useDataCache, DEFAULT_STALE_TIME } from './useDataCache';
-
-const CACHE_KEY = 'maintenance:requests';
+import {
+  chavesManutencao,
+  mapMaintenanceInventoryItemRow,
+  mapMaintenanceRequestRow,
+  montarPatchStatusManutencao,
+  type DadosDaTrocaDeStatus,
+} from '../modules/manutencao';
+import { chavesInventario } from '../modules/estoque';
+import { chavesContadoresDaHome } from '../modules/home';
 
 interface CreateMaintenanceResult {
   success: boolean;
@@ -23,70 +34,42 @@ interface UpdateStatusResult {
   error?: string;
 }
 
+// Lista vazia estável: um `[]` novo a cada render dispararia efeitos de quem a usa.
+const EMPTY_MAINTENANCE_REQUESTS: MaintenanceRequest[] = [];
+
+async function lerSolicitacoesDeManutencao(): Promise<MaintenanceRequest[]> {
+  const { data, error } = await supabase
+    .from('maintenance_requests')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []).map(mapMaintenanceRequestRow);
+}
+
 export const useMaintenanceRequest = () => {
-  const { getCache, setCache, invalidate } = useDataCache();
-  const [maintenanceRequests, setMaintenanceRequests] = useState<MaintenanceRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const consulta = useQuery({
+    queryKey: chavesManutencao.solicitacoes,
+    queryFn: lerSolicitacoesDeManutencao,
+  });
 
-  // ============================================
-  // FETCH: Buscar todas as solicitações
-  // ============================================
-  const fetchMaintenanceRequests = useCallback(async () => {
-    try {
-      setLoading(true);
-      const { data, error: fetchError } = await supabase
-        .from('maintenance_requests')
-        .select('*')
-        .order('created_at', { ascending: false });
+  const maintenanceRequests = consulta.data ?? EMPTY_MAINTENANCE_REQUESTS;
+  // Só a primeira carga mostra o Skeleton: rebusca (foco, pós-gravação) não.
+  const loading = consulta.isPending;
+  const error = consulta.error
+    ? (consulta.error instanceof Error ? consulta.error.message : 'Erro ao carregar solicitações de manutenção')
+    : null;
 
-      if (fetchError) throw fetchError;
+  // Invalida e espera a rebusca do que está em tela.
+  const invalidar = (...chaves: QueryKey[]) =>
+    Promise.all(chaves.map(queryKey => queryClient.invalidateQueries({ queryKey }))).then(() => undefined);
+  const invalidarSolicitacoes = () => invalidar(chavesManutencao.solicitacoes);
 
-      const formattedRequests: MaintenanceRequest[] = (data || []).map(request => ({
-        id: request.id,
-        codigo: request.codigo,
-        requesterId: request.requester_id,
-        requesterName: request.requester_name,
-        requesterEmail: request.requester_email,
-        department: request.department,
-        localOcorrencia: request.local_ocorrencia,
-        descricao: request.descricao,
-        impactoOperacional: request.impacto_operacional,
-        dataIdentificacao: request.data_identificacao,
-        prioridade: request.prioridade,
-        status: request.status,
-        images: request.images || [],
-        assignedTo: request.assigned_to,
-        assignedAt: request.assigned_at,
-        completedAt: request.completed_at,
-        completionNotes: request.completion_notes,
-        cancelledAt: request.cancelled_at,
-        cancellationReason: request.cancellation_reason,
-        createdAt: request.created_at,
-        updatedAt: request.updated_at
-      }));
-
-      setMaintenanceRequests(formattedRequests);
-      setCache(CACHE_KEY, formattedRequests);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar solicitações de manutenção');
-    } finally {
-      setLoading(false);
-    }
-  }, [setCache]);
-
-  useEffect(() => {
-    // Preenche do cache se fresco
-    const cached = getCache<MaintenanceRequest[]>(CACHE_KEY);
-    if (cached) {
-      setMaintenanceRequests(cached.data);
-    }
-    if (cached && Date.now() - cached.timestamp < DEFAULT_STALE_TIME) {
-      setLoading(false);
-      return;
-    }
-    fetchMaintenanceRequests();
-  }, [fetchMaintenanceRequests, getCache]);
+  // Busca de novo, na hora (não lança: o erro fica em `error`, como antes).
+  const fetchMaintenanceRequests = useCallback(
+    () => queryClient.refetchQueries({ queryKey: chavesManutencao.solicitacoes, exact: true }),
+    [queryClient],
+  );
 
   // ============================================
   // UPLOAD: Fazer upload de imagens
@@ -100,7 +83,7 @@ export const useMaintenanceRequest = () => {
         const fileName = `${codigo.replace(/[/\s]/g, '-')}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}.${fileExt}`;
         const filePath = `maintenance/${fileName}`;
 
-        const { data: uploadData, error: uploadError } = await supabase.storage
+        const { error: uploadError } = await supabase.storage
           .from('maintenance-images')
           .upload(filePath, file, {
             cacheControl: '3600',
@@ -177,8 +160,8 @@ export const useMaintenanceRequest = () => {
         };
       }
 
-      // 4. Atualizar lista local
-      await fetchMaintenanceRequests();
+      // 4. Atualizar a lista
+      await invalidarSolicitacoes();
 
       return {
         success: true,
@@ -200,36 +183,10 @@ export const useMaintenanceRequest = () => {
   const updateMaintenanceStatus = async (
     id: string,
     newStatus: MaintenanceStatus,
-    additionalData?: {
-      assignedTo?: string;
-      completionNotes?: string;
-      cancellationReason?: string;
-    }
+    additionalData?: DadosDaTrocaDeStatus
   ): Promise<UpdateStatusResult> => {
     try {
-      const updateData: Record<string, unknown> = {
-        status: newStatus
-      };
-
-      // Adicionar campos específicos por status
-      if (newStatus === 'in_progress' && additionalData?.assignedTo) {
-        updateData.assigned_to = additionalData.assignedTo;
-        updateData.assigned_at = new Date().toISOString();
-      }
-
-      if (newStatus === 'completed') {
-        updateData.completed_at = new Date().toISOString();
-        if (additionalData?.completionNotes) {
-          updateData.completion_notes = additionalData.completionNotes;
-        }
-      }
-
-      if (newStatus === 'cancelled') {
-        updateData.cancelled_at = new Date().toISOString();
-        if (additionalData?.cancellationReason) {
-          updateData.cancellation_reason = additionalData.cancellationReason;
-        }
-      }
+      const updateData = montarPatchStatusManutencao(newStatus, additionalData, new Date().toISOString());
 
       const { error: updateError } = await supabase
         .from('maintenance_requests')
@@ -244,7 +201,7 @@ export const useMaintenanceRequest = () => {
         };
       }
 
-      await fetchMaintenanceRequests();
+      await invalidarSolicitacoes();
 
       return {
         success: true,
@@ -277,7 +234,7 @@ export const useMaintenanceRequest = () => {
         };
       }
 
-      await fetchMaintenanceRequests();
+      await invalidarSolicitacoes();
 
       return {
         success: true,
@@ -348,6 +305,9 @@ export const useMaintenanceRequest = () => {
         };
       }
 
+      // A saída mexe no saldo do produto e nos contadores da Home.
+      await invalidar(chavesInventario.movimentacoes, chavesInventario.produtos, chavesContadoresDaHome.todos);
+
       return {
         success: true
       };
@@ -378,15 +338,7 @@ export const useMaintenanceRequest = () => {
         return [];
       }
 
-      return (data || []).map(item => ({
-        id: item.id,
-        maintenanceRequestId: item.maintenance_request_id,
-        productId: item.product_id,
-        productName: item.product_name,
-        movementId: item.movement_id,
-        quantity: item.quantity,
-        createdAt: item.created_at
-      }));
+      return (data || []).map(mapMaintenanceInventoryItemRow);
     } catch (err) {
       console.error('Erro ao buscar itens:', err);
       return [];

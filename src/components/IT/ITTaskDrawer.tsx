@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -32,57 +32,51 @@ import {
   FolderOpen,
   Zap,
 } from 'lucide-react';
-import type { ITRequest, KanbanColumn, ITProject, ITSprint } from './ITKanbanBoard';
-import { calcES } from './ITKanbanBoard';
+import {
+  adicionarTagChamado,
+  buscarContatoSolicitanteTI,
+  calcES,
+  camposMovimentoKanban,
+  montarAvisoStatusChamado,
+  ordenarProjetosPorNome,
+  removerTagChamado,
+  sprintsDoProjeto,
+  textoAvisoComentario,
+  useAnexosChamadoTI,
+  useAtualizarChamadoTI,
+  useComentariosChamadoTI,
+  useEnviarAnexoChamadoTI,
+  useEnviarComentarioChamadoTI,
+  useExcluirAnexoChamadoTI,
+  useProjetosTI,
+  useRegistrarEmailStatusChamadoTI,
+  useSprintsTI,
+  useUsuariosTI,
+  type CamposAtualizaveisChamadoTI,
+  type ITRequest,
+  type ITRequestStatus,
+  type ITTaskAttachment,
+  type ITTaskComment,
+  type KanbanColumn,
+} from '../../modules/ti';
 import SLABadge from './SLABadge';
 import ITResolucaoModal, { type ResultadoResolucao } from './ITResolucaoModal';
 import { AnexosPendentes, BotaoAnexar, ListaAnexos } from './ITAnexos';
 import { IT_NEW_REPLY_TITLE, IT_REQUESTS_PATH, itRequestUrl } from '../../utils/itRequestLink';
-import { juntarAnexos, lerAnexos, nomearCapturasColadas, type AnexoIT } from '../../utils/itAnexos';
+import { juntarAnexos, nomearCapturasColadas } from '../../utils/itAnexos';
 import { exigeResolucao } from '../../utils/itResolucao';
-import { supabase } from '../../lib/supabase';
-import { descartarAnexosIT, enviarAnexosIT } from '../../lib/itStorage';
 import { useAuth } from '../../hooks/useAuth';
 import { hasPermission } from '../../utils/permissions';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
 import OrigemChamadoBadge from './OrigemChamadoBadge';
+import { mensagemDoErro } from '../../utils/mensagemDoErro';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // LOCAL TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
 
-interface Comment {
-  id: string;
-  user_id: string;
-  content: string;
-  created_at: string;
-  /** 'resolution' = texto gravado ao resolver o chamado */
-  kind: 'comment' | 'resolution';
-  attachments: AnexoIT[];
-  author_name?: string;
-  author_avatar?: string;
-}
-
-type CommentRow = Omit<Comment, 'kind' | 'attachments' | 'author_name'> & {
-  kind?: string | null;
-  attachments?: unknown;
-  author?: { name: string } | null;
-};
-
-interface Attachment {
-  id: string;
-  task_id: string;
-  user_id: string;
-  file_url: string;
-  file_name: string;
-  file_size: number | null;
-  created_at: string;
-}
-
-interface UserOption {
-  id: string;
-  name: string;
-}
+const EMPTY_COMMENTS: ITTaskComment[] = [];
+const EMPTY_ATTACHMENTS: ITTaskAttachment[] = [];
 
 export interface ITTaskDrawerProps {
   task: ITRequest;
@@ -100,9 +94,6 @@ const PRIORITY_OPTIONS = [
   { value: 'high',     label: 'Alta',    dot: 'bg-orange-500', text: 'text-orange-700 dark:text-orange-300' },
   { value: 'critical', label: 'Crítica', dot: 'bg-red-500',   text: 'text-red-700 dark:text-red-300' },
 ] as const;
-
-// Cooldown anti-spam: no máximo 1 email de mudança de status a cada 5 min por chamado.
-const STATUS_EMAIL_COOLDOWN_MS = 5 * 60 * 1000;
 
 const STATUS_OPTIONS: { value: string; label: string; icon: React.ComponentType<{ className?: string }>; color: string }[] = [
   { value: 'pending',     label: 'Pendente',     icon: Clock,        color: 'text-amber-600 dark:text-amber-400' },
@@ -137,7 +128,9 @@ const EditableField: React.FC<{
   multiline?: boolean;
   placeholder?: string;
   displayClassName?: string;
-}> = ({ value, onSave, multiline = false, placeholder = '—', displayClassName = '' }) => {
+  /** Sem permissão para editar: só mostra o valor. */
+  readOnly?: boolean;
+}> = ({ value, onSave, multiline = false, placeholder = '—', displayClassName = '', readOnly = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [local, setLocal] = useState(value);
   const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -157,6 +150,14 @@ const EditableField: React.FC<{
   };
 
   const baseInputCls = 'w-full bg-gray-50/80 dark:bg-gray-800/80 border border-violet-400 dark:border-violet-500 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-violet-500/30 transition-all';
+
+  if (readOnly) {
+    return (
+      <div className={`-mx-3 px-3 py-2 ${displayClassName}`}>
+        {value || <span className="text-gray-400 dark:text-gray-500 italic text-sm">—</span>}
+      </div>
+    );
+  }
 
   if (isEditing) {
     const shared = {
@@ -370,23 +371,40 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   const { userProfile } = useAuth();
   const userId = userProfile?.id ?? '';
   const userPermissions = userProfile?.permissions ?? [];
-  const isITManager = userProfile?.roleName === 'Desenvolvedor' || hasPermission(userPermissions, 'canManageIT');
+  // A mesma chave da RLS de it_requests (it_requests_update_it_team): sem atalho pelo nome do cargo.
+  const isITManager = hasPermission(userPermissions, 'canManageIT');
   const { sendNotification } = useNotificationCenter();
 
+  // ─── Queries & Mutations ───────────────────────────────────────────────────
+  const { data: comments = EMPTY_COMMENTS } = useComentariosChamadoTI(task.id);
+  const { data: attachments = EMPTY_ATTACHMENTS } = useAnexosChamadoTI(task.id);
+  const { equipeTITodos: users } = useUsuariosTI();
+  const enviarComentario = useEnviarComentarioChamadoTI();
+  const enviarAnexo = useEnviarAnexoChamadoTI();
+  const excluirAnexo = useExcluirAnexoChamadoTI();
+  const atualizarChamado = useAtualizarChamadoTI();
+  const registrarEmailStatus = useRegistrarEmailStatusChamadoTI();
+  const isSubmittingComment = enviarComentario.isPending;
+  const isUploading = enviarAnexo.isPending;
+
   // ─── States ────────────────────────────────────────────────────────────────
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [commentText, setCommentText] = useState('');
   const [commentFiles, setCommentFiles] = useState<File[]>([]);
   const [commentError, setCommentError] = useState<string | null>(null);
-  const [isSubmittingComment, setIsSubmittingComment] = useState(false);
-  // Chamado indo para "Resolvido" pede o texto de resolução (ITResolucaoModal)
-  const [isResolving, setIsResolving] = useState(false);
-  const [users, setUsers] = useState<UserOption[]>([]);
-  const [projects, setProjects] = useState<ITProject[]>([]);
-  const [sprints, setSprints] = useState<ITSprint[]>([]);
+  const [erroAnexo, setErroAnexo] = useState<string | null>(null);
+  // Chamado indo para "Resolvido" pede o texto de resolução (ITResolucaoModal);
+  // 'card' = veio da coluna "Concluído" e o modal também move o card.
+  const [resolucaoPedida, setResolucaoPedida] = useState<false | 'status' | 'card'>(false);
+  // Gravação recusada pelo banco: a tela volta ao que era e o aviso fica no topo do drawer.
+  const [erroGravacao, setErroGravacao] = useState<string | null>(null);
+  const { data: projetosBrutos = [] } = useProjetosTI();
+  const { data: sprintsBrutas = [] } = useSprintsTI();
+  const projects = useMemo(() => ordenarProjetosPorNome(projetosBrutos), [projetosBrutos]);
+  const projectSprints = useMemo(
+    () => sprintsDoProjeto(sprintsBrutas, task.project_id, 'desc'),
+    [sprintsBrutas, task.project_id],
+  );
   const [isDragging, setIsDragging] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [newTagInput, setNewTagInput] = useState('');
   const [isAddingTag, setIsAddingTag] = useState(false);
@@ -423,149 +441,100 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     document.addEventListener('mouseup', onUp);
   }, [drawerWidth]);
 
-  // ─── Fetch comments ────────────────────────────────────────────────────────
-  const fetchComments = useCallback(async () => {
-    const { data } = await supabase
-      .from('it_task_comments')
-      .select('*, author:user_profiles!user_id(name)')
-      .eq('task_id', task.id)
-      .order('created_at', { ascending: true });
-    setComments(
-      ((data || []) as CommentRow[]).map((c) => ({
-        id: c.id,
-        user_id: c.user_id,
-        content: c.content ?? '',
-        created_at: c.created_at,
-        kind: c.kind === 'resolution' ? 'resolution' : 'comment',
-        attachments: lerAnexos(c.attachments),
-        author_name: c.author?.name,
-      }))
-    );
-  }, [task.id]);
-
-  // ─── Fetch attachments ─────────────────────────────────────────────────────
-  const fetchAttachments = useCallback(async () => {
-    const { data } = await supabase
-      .from('it_task_attachments')
-      .select('*')
-      .eq('task_id', task.id)
-      .order('created_at', { ascending: false });
-    setAttachments(data || []);
-  }, [task.id]);
-
-  // ─── Fetch users (for assigned_to select) ─────────────────────────────────
-  const fetchUsers = useCallback(async () => {
-    const { data } = await supabase
-      .from('user_profiles')
-      .select('id, name')
-      .eq('department', 'TI')
-      .order('name');
-    setUsers(data || []);
-  }, []);
-
-  const fetchProjects = useCallback(async () => {
-    try {
-      const { data } = await supabase.from('it_projects').select('*').order('name');
-      setProjects((data as ITProject[]) ?? []);
-    } catch { /* table may not exist yet */ }
-  }, []);
-
-  const fetchSprints = useCallback(async () => {
-    try {
-      const { data } = await supabase.from('it_sprints').select('*').order('created_at', { ascending: false });
-      setSprints((data as ITSprint[]) ?? []);
-    } catch { /* table may not exist yet */ }
-  }, []);
-
-  useEffect(() => {
-    fetchComments();
-    fetchAttachments();
-    fetchUsers();
-    fetchProjects();
-    fetchSprints();
-  }, [fetchComments, fetchAttachments, fetchUsers, fetchProjects, fetchSprints]);
-
   useEffect(() => {
     commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [comments]);
 
-  // ─── Save a single field to DB + propagate to kanban ──────────────────────
-  const saveField = useCallback(async (field: string, value: unknown) => {
+  // ─── Save fields to DB + propagate to kanban ──────────────────────────────
+  // Otimista: a tela muda já; se o banco recusar, volta ao valor anterior e avisa.
+  const saveCampos = useCallback(async (campos: CamposAtualizaveisChamadoTI): Promise<boolean> => {
     const prevStatus = task.status;
-    onUpdate({ id: task.id, [field]: value } as Partial<ITRequest> & { id: string });
-    await supabase.from('it_requests').update({ [field]: value }).eq('id', task.id);
+    const anteriores = Object.fromEntries(
+      Object.keys(campos).map((campo) => [campo, task[campo as keyof ITRequest]]),
+    ) as Partial<ITRequest>;
+    setErroGravacao(null);
+    onUpdate({ id: task.id, ...campos } as Partial<ITRequest> & { id: string });
+    try {
+      await atualizarChamado.mutateAsync({ id: task.id, campos });
+    } catch (err) {
+      console.error('Erro ao atualizar campo do chamado:', err);
+      onUpdate({ id: task.id, ...anteriores });
+      setErroGravacao(mensagemDoErro(err, 'Não foi possível salvar a alteração.'));
+      return false;
+    }
 
     // Notifica o solicitante a cada mudança do campo status (email com cooldown + in-app)
-    if (field === 'status' && value !== prevStatus) {
+    const value = campos.status;
+    if (value !== undefined && value !== prevStatus) {
       try {
-        const statusLabel = STATUS_OPTIONS.find((o) => o.value === value)?.label ?? String(value);
-        const { data: requesterData } = await supabase
-          .from('user_profiles')
-          .select('email, name')
-          .eq('id', task.requested_by)
-          .single();
-
-        const lastEmailAt = task.last_status_email_at ? new Date(task.last_status_email_at).getTime() : 0;
-        const withinCooldown = Date.now() - lastEmailAt < STATUS_EMAIL_COOLDOWN_MS;
-        // Email só é enviado quando o chamado é marcado como resolvido
-        const sendEmail = value === 'resolved' && !!requesterData?.email && !withinCooldown;
-
-        await sendNotification({
-          userId: task.requested_by,
-          title: value === 'resolved' ? 'Chamado de TI resolvido' : 'Status do chamado atualizado',
-          content: value === 'resolved'
-            ? `O chamado ${task.codigo} foi concluído e marcado como resolvido.`
-            : `O status do chamado ${task.codigo} mudou para ${statusLabel}.`,
-          module: 'IT',
-          type: value === 'resolved' ? 'success' : value === 'cancelled' ? 'warning' : 'info',
-          link: IT_REQUESTS_PATH,
-          sendEmail,
-          emailData: sendEmail
-            ? {
-                to: requesterData.email,
-                templateSlug: 'it_ticket_resolved',
-                variables: {
-                  user_name: requesterData.name || task.requester_name || 'Usuário',
-                  ticket_code: task.codigo,
-                  ticket_title: task.title,
-                  status_label: statusLabel,
-                  action_url: itRequestUrl(task.id),
-                },
-              }
-            : undefined,
+        const requesterData = await buscarContatoSolicitanteTI(task.requested_by);
+        const aviso = montarAvisoStatusChamado({
+          chamadoId: task.id,
+          codigo: task.codigo,
+          titulo: task.title,
+          solicitanteId: task.requested_by,
+          solicitanteNome: requesterData?.name || task.requester_name,
+          solicitanteEmail: requesterData?.email,
+          novoStatus: value as ITRequestStatus,
+          lastStatusEmailAt: task.last_status_email_at,
         });
 
+        await sendNotification(aviso);
+
         // Registra o envio para o cooldown (otimista — evita reenvio em rajada)
-        if (sendEmail) {
-          const now = new Date().toISOString();
+        if (aviso.sendEmail) {
+          const now = await registrarEmailStatus.mutateAsync(task.id);
           onUpdate({ id: task.id, last_status_email_at: now });
-          await supabase.from('it_requests').update({ last_status_email_at: now }).eq('id', task.id);
         }
       } catch (err) {
         console.error('Erro ao notificar solicitante sobre mudança de status:', err);
       }
     }
-  }, [task.id, task.status, task.requested_by, task.codigo, task.title, task.requester_name, task.last_status_email_at, onUpdate, sendNotification]);
+    return true;
+  }, [
+    task,
+    onUpdate,
+    sendNotification,
+    atualizarChamado,
+    registrarEmailStatus,
+  ]);
+
+  const saveField = useCallback(
+    <K extends keyof CamposAtualizaveisChamadoTI>(field: K, value: CamposAtualizaveisChamadoTI[K]) =>
+      saveCampos({ [field]: value } as CamposAtualizaveisChamadoTI),
+    [saveCampos],
+  );
 
   // ─── Status: "Resolvido" num chamado passa pelo modal de resolução ─────────
   const handleStatusSelect = (value: string) => {
     if (value === 'resolved' && exigeResolucao(task)) {
-      setIsResolving(true);
+      setResolucaoPedida('status');
       return;
     }
-    saveField('status', value);
+    saveField('status', value as ITRequestStatus);
+  };
+
+  // ─── Coluna: "Concluído" segue a regra do arrastar no Kanban ───────────────
+  // Também resolve o chamado; chamado externo ainda aberto passa pelo modal de resolução.
+  const handleColumnSelect = (coluna: KanbanColumn) => {
+    if (coluna === task.kanban_status) return;
+    if (coluna === 'done' && exigeResolucao(task)) {
+      setResolucaoPedida('card');
+      return;
+    }
+    saveCampos(camposMovimentoKanban(coluna));
   };
 
   const handleResolved = (resultado: ResultadoResolucao) => {
     onUpdate({
       id: task.id,
+      ...(resolucaoPedida === 'card' ? { kanban_status: 'done' as const } : {}),
       status: 'resolved',
       resolution: resultado.resolution,
       resolved_at: resultado.resolved_at,
       ...(resultado.last_status_email_at ? { last_status_email_at: resultado.last_status_email_at } : {}),
     });
-    setIsResolving(false);
-    fetchComments();
+    setResolucaoPedida(false);
   };
 
   // ─── Anexos do comentário ──────────────────────────────────────────────────
@@ -579,128 +548,80 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   const handleCommentSubmit = async () => {
     const text = commentText.trim();
     if ((!text && !commentFiles.length) || !userId) return;
-    setIsSubmittingComment(true);
     setCommentError(null);
-    let uploaded: AnexoIT[] = [];
+    let uploadedCount = 0;
     try {
-      try {
-        uploaded = await enviarAnexosIT(commentFiles, userId, task.id);
-      } catch (uploadErr) {
-        setCommentError(uploadErr instanceof Error ? uploadErr.message : 'Não foi possível enviar os anexos.');
-        return;
-      }
-      const { error } = await supabase.from('it_task_comments').insert({
-        task_id: task.id,
-        user_id: userId,
-        content: text,
-        attachments: uploaded,
+      const uploaded = await enviarComentario.mutateAsync({
+        chamadoId: task.id,
+        userId,
+        conteudo: text,
+        arquivos: commentFiles,
       });
-      if (error) {
-        await descartarAnexosIT(uploaded);
-        setCommentError('Não foi possível enviar o comentário. Tente de novo.');
-      }
-      if (!error) {
-        setCommentText('');
-        setCommentFiles([]);
-        await fetchComments();
+      uploadedCount = uploaded.length;
+      setCommentText('');
+      setCommentFiles([]);
+    } catch (err) {
+      setCommentError(
+        err instanceof Error ? err.message : 'Não foi possível enviar o comentário. Tente de novo.',
+      );
+      return;
+    }
 
-        // Notifica o solicitante caso não seja ele próprio a enviar a mensagem
-        if (task.requested_by !== userId) {
-          try {
-            const { data: requesterData } = await supabase
-              .from('user_profiles')
-              .select('email, name')
-              .eq('id', task.requested_by)
-              .single();
+    // Notifica o solicitante caso não seja ele próprio a enviar a mensagem (melhor esforço)
+    if (task.requested_by !== userId) {
+      try {
+        const requesterData = await buscarContatoSolicitanteTI(task.requested_by);
 
-            await sendNotification({
-              userId: task.requested_by,
-              title: IT_NEW_REPLY_TITLE,
-              content: `Você tem uma nova mensagem no chamado ${task.codigo}.`,
-              module: 'IT',
-              type: 'info',
-              link: IT_REQUESTS_PATH,
-              sendEmail: !!requesterData?.email,
-              emailData: requesterData?.email
-                ? {
-                    to: requesterData.email,
-                    templateSlug: 'it_ticket_update',
-                    variables: {
-                      user_name: requesterData.name || task.requester_name || 'Usuário',
-                      ticket_code: task.codigo,
-                      ticket_message:
-                        text ||
-                        `${uploaded.length} ${uploaded.length === 1 ? 'anexo novo' : 'anexos novos'} no chamado.`,
-                      action_url: itRequestUrl(task.id, 'chat'),
-                    },
-                  }
-                : undefined,
-            });
-          } catch {
-            // Falha silenciosa — não bloqueia o fluxo principal
-          }
-        }
+        await sendNotification({
+          userId: task.requested_by,
+          title: IT_NEW_REPLY_TITLE,
+          content: `Você tem uma nova mensagem no chamado ${task.codigo}.`,
+          module: 'IT',
+          type: 'info',
+          link: IT_REQUESTS_PATH,
+          sendEmail: !!requesterData?.email,
+          emailData: requesterData?.email
+            ? {
+                to: requesterData.email,
+                templateSlug: 'it_ticket_update',
+                variables: {
+                  user_name: requesterData.name || task.requester_name || 'Usuário',
+                  ticket_code: task.codigo,
+                  ticket_message: textoAvisoComentario(text, uploadedCount),
+                  action_url: itRequestUrl(task.id, 'chat'),
+                },
+              }
+            : undefined,
+        });
+      } catch {
+        // Falha silenciosa — não bloqueia o fluxo principal
       }
-    } finally {
-      setIsSubmittingComment(false);
     }
   };
 
   // ─── File upload handler ───────────────────────────────────────────────────
   const handleFileUpload = async (file: File) => {
     if (!userId) return;
-    setIsUploading(true);
     try {
-      // Generate unique path: userId/taskId/timestamp_filename
-      const timestamp = Date.now();
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const filePath = `${userId}/${task.id}/${timestamp}_${safeName}`;
-
-      // Upload to Supabase Storage
-      const { error: uploadError } = await supabase.storage
-        .from('it-attachments')
-        .upload(filePath, file, { cacheControl: '3600', upsert: false });
-
-      if (uploadError) throw uploadError;
-
-      // Get public URL
-      const { data: urlData } = supabase.storage
-        .from('it-attachments')
-        .getPublicUrl(filePath);
-
-      // Insert record in DB
-      const { error: dbError } = await supabase.from('it_task_attachments').insert({
-        task_id: task.id,
-        user_id: userId,
-        file_url: urlData.publicUrl,
-        file_name: file.name,
-        file_size: file.size,
-      });
-
-      if (dbError) throw dbError;
-
-      await fetchAttachments();
+      await enviarAnexo.mutateAsync({ chamadoId: task.id, userId, arquivo: file });
     } catch (err) {
       console.error('Upload error:', err);
-    } finally {
-      setIsUploading(false);
     }
   };
 
   // ─── Delete attachment ─────────────────────────────────────────────────────
-  const handleDeleteAttachment = async (attachment: Attachment) => {
+  const handleDeleteAttachment = async (attachment: ITTaskAttachment) => {
     if (attachment.user_id !== userId && !isITManager) return;
+    setErroAnexo(null);
     try {
-      // Extract storage path from URL
-      const urlParts = attachment.file_url.split('/it-attachments/');
-      if (urlParts.length > 1) {
-        const storagePath = decodeURIComponent(urlParts[1]);
-        await supabase.storage.from('it-attachments').remove([storagePath]);
-      }
-      await supabase.from('it_task_attachments').delete().eq('id', attachment.id);
-      setAttachments((prev) => prev.filter((a) => a.id !== attachment.id));
+      await excluirAnexo.mutateAsync({
+        id: attachment.id,
+        chamadoId: task.id,
+        fileUrl: attachment.file_url,
+      });
     } catch (err) {
       console.error('Delete error:', err);
+      setErroAnexo(err instanceof Error ? err.message : 'Não foi possível excluir o anexo.');
     }
   };
 
@@ -738,23 +659,21 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
 
   // ─── Tag handlers ──────────────────────────────────────────────────────────
   const handleAddTag = async () => {
-    const tag = newTagInput.trim().toLowerCase();
-    if (!tag || !isITManager) return;
-    
-    const currentTags = task.tags || [];
-    if (currentTags.includes(tag)) {
-      setNewTagInput('');
+    if (!isITManager) return;
+    const updatedTags = adicionarTagChamado(task.tags, newTagInput);
+    if (!updatedTags) {
+      if (newTagInput.trim()) setNewTagInput('');
       return;
     }
 
-    const updatedTags = [...currentTags, tag];
     setIsAddingTag(true);
     try {
-      await supabase.from('it_requests').update({ tags: updatedTags }).eq('id', task.id);
+      await atualizarChamado.mutateAsync({ id: task.id, campos: { tags: updatedTags } });
       onUpdate({ id: task.id, tags: updatedTags });
       setNewTagInput('');
     } catch (err) {
       console.error('Erro ao adicionar tag:', err);
+      setErroGravacao(mensagemDoErro(err, 'Não foi possível adicionar a tag.'));
     } finally {
       setIsAddingTag(false);
     }
@@ -762,15 +681,15 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
 
   const handleRemoveTag = async (tagToRemove: string) => {
     if (!isITManager) return;
-    
-    const currentTags = task.tags || [];
-    const updatedTags = currentTags.filter(t => t !== tagToRemove);
-    
+
+    const updatedTags = removerTagChamado(task.tags, tagToRemove);
+
     try {
-      await supabase.from('it_requests').update({ tags: updatedTags }).eq('id', task.id);
+      await atualizarChamado.mutateAsync({ id: task.id, campos: { tags: updatedTags } });
       onUpdate({ id: task.id, tags: updatedTags });
     } catch (err) {
       console.error('Erro ao remover tag:', err);
+      setErroGravacao(mensagemDoErro(err, 'Não foi possível remover a tag.'));
     }
   };
 
@@ -779,16 +698,15 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     if (!isITManager) return;
     const current = task.assigned_to || [];
     if (current.includes(newUserId)) return;
-    const updated = [...current, newUserId];
-    onUpdate({ id: task.id, assigned_to: updated });
-    await supabase.from('it_requests').update({ assigned_to: updated }).eq('id', task.id);
+    await saveField('assigned_to', [...current, newUserId]);
   };
 
   const handleRemoveAssignee = async (removeUserId: string) => {
     if (!isITManager) return;
-    const updated = (task.assigned_to || []).filter((id) => id !== removeUserId);
-    onUpdate({ id: task.id, assigned_to: updated });
-    await supabase.from('it_requests').update({ assigned_to: updated }).eq('id', task.id);
+    await saveField(
+      'assigned_to',
+      (task.assigned_to || []).filter((id) => id !== removeUserId),
+    );
   };
 
   const handleTagInputKeyDown = (e: React.KeyboardEvent) => {
@@ -878,6 +796,22 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
           </button>
         </div>
 
+        {erroGravacao && (
+          <div
+            role="alert"
+            className="mx-6 mt-3 flex items-start gap-2 px-4 py-2.5 rounded-xl border bg-red-50 border-red-200 text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300 text-sm flex-shrink-0"
+          >
+            <span className="flex-1">{erroGravacao}</span>
+            <button
+              onClick={() => setErroGravacao(null)}
+              className="p-0.5 rounded-md text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-500/20"
+              aria-label="Fechar aviso"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* ══════════════════════════════════════════════════════════════════
             SCROLLABLE BODY (Two-column layout on lg+)
         ══════════════════════════════════════════════════════════════════ */}
@@ -895,6 +829,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                 <EditableField
                   value={task.title}
                   onSave={(v) => saveField('title', v)}
+                  readOnly={!isITManager}
                   placeholder="Título do chamado"
                   displayClassName="text-base font-semibold text-slate-900 dark:text-white leading-snug"
                 />
@@ -908,6 +843,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                 <EditableField
                   value={task.description ?? ''}
                   onSave={(v) => saveField('description', v || null)}
+                  readOnly={!isITManager}
                   multiline
                   placeholder="Nenhuma descrição. Clique para adicionar…"
                   displayClassName="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap min-h-[36px]"
@@ -984,6 +920,8 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                     )}
                   </AnimatePresence>
                 </div>
+
+                {erroAnexo && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{erroAnexo}</p>}
 
                 {/* Attachments Grid */}
                 {attachments.length > 0 && (
@@ -1197,14 +1135,12 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                       disabled={!task.project_id}
                       options={[
                         { value: '', label: 'Sem Sprint', color: 'text-gray-400 dark:text-gray-500' },
-                        ...sprints
-                          .filter(s => s.project_id === task.project_id)
-                          .map(s => ({
-                            value: s.id,
-                            label: s.name,
-                            color: s.status === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-700 dark:text-gray-200',
-                            badge: s.status === 'active' ? 'Ativo' : undefined,
-                          })),
+                        ...projectSprints.map(s => ({
+                          value: s.id,
+                          label: s.name,
+                          color: s.status === 'active' ? 'text-emerald-600 dark:text-emerald-400' : 'text-gray-700 dark:text-gray-200',
+                          badge: s.status === 'active' ? 'Ativo' : undefined,
+                        })),
                       ]}
                       onChange={(v) => saveField('sprint_id', v || null)}
                       renderTrigger={(selected) => {
@@ -1218,7 +1154,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                         );
                       }}
                       renderOption={(option, isSelected) => {
-                        const sprint = sprints.find(s => s.id === option.value);
+                        const sprint = projectSprints.find(s => s.id === option.value);
                         return (
                           <span className="flex items-center gap-2.5">
                             <Zap className={`w-3.5 h-3.5 flex-shrink-0 ${option.value ? 'text-emerald-500' : 'text-gray-400'}`} />
@@ -1278,7 +1214,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                     <CustomDropdown
                       value={task.priority}
                       options={PRIORITY_OPTIONS.map(p => ({ value: p.value, label: p.label, dot: p.dot, color: p.text }))}
-                      onChange={(v) => saveField('priority', v)}
+                      onChange={(v) => saveField('priority', v as ITRequest['priority'])}
                       renderTrigger={(selected) => {
                         if (!selected) return <span className="text-gray-400">Selecionar...</span>;
                         return (
@@ -1308,7 +1244,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                   <CustomDropdown
                     value={task.kanban_status}
                     options={KANBAN_OPTIONS}
-                    onChange={(v) => saveField('kanban_status', v as KanbanColumn)}
+                    onChange={(v) => handleColumnSelect(v as KanbanColumn)}
                     disabled={!isITManager}
                     renderTrigger={(selected) => {
                       if (!selected) return <span className="text-gray-400">Selecionar...</span>;
@@ -1415,7 +1351,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                   <div className="space-y-2">
                     {/* Current Tags */}
                     <div className="flex flex-wrap gap-1.5">
-                      {(task.tags || []).map((tag, idx) => (
+                      {(task.tags || []).map((tag) => (
                         <motion.span
                           key={tag}
                           initial={{ opacity: 0, scale: 0.9 }}
@@ -1656,8 +1592,9 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
       </motion.div>
 
       <ITResolucaoModal
-        chamado={isResolving ? task : null}
-        onClose={() => setIsResolving(false)}
+        chamado={resolucaoPedida ? task : null}
+        concluirCard={resolucaoPedida === 'card'}
+        onClose={() => setResolucaoPedida(false)}
         onResolvido={handleResolved}
       />
     </>,

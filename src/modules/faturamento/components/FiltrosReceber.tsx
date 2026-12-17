@@ -1,9 +1,10 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Filter, Search, X } from 'lucide-react';
-import { supabase } from '../../../lib/supabase';
 import { formatData } from '../utils/formato';
 import { sanitizarFiltrosPainel } from '../utils/viewsSalvas';
+import { contarRecortes, normalizarSugestoes, novosTermos, periodoInvertido } from '../utils/filtrosReceber';
+import { useSugestoesFiltrosReceber } from '../hooks/useSugestoesFiltrosReceber';
 import { ViewsSalvasMenu } from './ViewsSalvasMenu';
 import DatePicker from '../../../components/DatePicker';
 import type { DashboardReceberFiltros, OperadoraResumo } from '../types';
@@ -25,35 +26,6 @@ const VIDRO =
 
 const CAMPO =
   'w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-slate-600 bg-white/70 dark:bg-slate-800/70 text-sm text-gray-900 dark:text-gray-100';
-
-// `%` e `_` do que o operador digitou viram curinga do LIKE; escapa antes de compor.
-const paraIlike = (termo: string): string => `%${termo.replace(/[%_]/g, '\\$&')}%`;
-
-/** Códigos de lote já cadastrados que combinam com o que foi digitado, para sugerir no campo. */
-async function buscarLotesSugeridos(termo: string): Promise<string[]> {
-  const { data } = await supabase
-    .from('lotes')
-    .select('codigo_lote')
-    .ilike('codigo_lote', paraIlike(termo))
-    .order('codigo_lote')
-    .limit(8);
-  return Array.from(
-    new Set((data ?? []).map((l) => l.codigo_lote as string | null).filter((c): c is string => Boolean(c))),
-  );
-}
-
-/** Números de nota fiscal já cadastrados que combinam com o que foi digitado. */
-async function buscarNotasSugeridas(termo: string): Promise<string[]> {
-  const { data } = await supabase
-    .from('notas')
-    .select('numero_nota')
-    .ilike('numero_nota', paraIlike(termo))
-    .order('numero_nota')
-    .limit(8);
-  return Array.from(
-    new Set((data ?? []).map((n) => n.numero_nota as string | null).filter((c): c is string => Boolean(c))),
-  );
-}
 
 /** Pílula de valor escolhido, dentro do campo ou no resumo da barra. */
 const Pilula: React.FC<{ texto: string; onRemover?: () => void }> = ({ texto, onRemover }) => (
@@ -276,10 +248,7 @@ const CampoTermos: React.FC<CampoTermosProps> = ({
   // Vírgula e ponto-e-vírgula junto do Enter: colar "6423, 6424" de uma planilha
   // é o caminho mais provável de chegar aqui com vários códigos.
   const confirmar = (bruto: string) => {
-    const novos = bruto
-      .split(/[,;]/)
-      .map((t) => t.trim())
-      .filter((t) => t !== '' && !termos.includes(t));
+    const novos = novosTermos(bruto, termos);
     if (novos.length > 0) onChange([...termos, ...novos]);
     setRascunho('');
     setSugestoesAbertas(false);
@@ -301,11 +270,19 @@ const CampoTermos: React.FC<CampoTermosProps> = ({
     }
     let vivo = true;
     const temporizador = setTimeout(() => {
-      void buscarSugestoes(rascunho.trim()).then((resultado) => {
-        if (!vivo) return;
-        setSugestoes(resultado.filter((r) => !termos.includes(r)));
-        setSugestoesAbertas(true);
-      });
+      buscarSugestoes(rascunho.trim()).then(
+        (resultado) => {
+          if (!vivo) return;
+          setSugestoes(normalizarSugestoes(resultado, termos));
+          setSugestoesAbertas(true);
+        },
+        (erro: unknown) => {
+          // Sugestão é ajuda, não requisito: sem ela o operador ainda digita o
+          // termo inteiro. Só registra e fecha a lista.
+          console.error('Falha ao buscar sugestões do filtro:', erro);
+          if (vivo) setSugestoesAbertas(false);
+        },
+      );
     }, 250);
     return () => {
       vivo = false;
@@ -462,16 +439,17 @@ const ModalFiltros: React.FC<ModalProps> = ({
   const alterar = (patch: Partial<DashboardReceberFiltros>) =>
     setRascunho((atual) => ({ ...atual, ...patch }));
 
-  const recortes =
-    rascunho.operadoraIds.length + rascunho.lotes.length + rascunho.notas.length;
+  const { sugerirLotes, sugerirNotas } = useSugestoesFiltrosReceber();
+
+  const recortes = contarRecortes(rascunho);
 
   // Período invertido não devolve nada e não tem como o operador perceber pelos
   // números — o aviso é mais útil aqui do que uma tela vazia.
-  const periodoInvertido = rascunho.desde > rascunho.ate;
+  const invertido = periodoInvertido(rascunho);
 
   const submeter = (e: React.FormEvent) => {
     e.preventDefault();
-    if (periodoInvertido) return;
+    if (invertido) return;
     onAplicar(rascunho);
   };
 
@@ -530,7 +508,7 @@ const ModalFiltros: React.FC<ModalProps> = ({
                 />
               </label>
             </div>
-            {periodoInvertido && (
+            {invertido && (
               <p className="mt-2 text-xs text-rose-600 dark:text-rose-400">
                 A data inicial está depois da final.
               </p>
@@ -559,7 +537,7 @@ const ModalFiltros: React.FC<ModalProps> = ({
               onChange={(lotes) => alterar({ lotes })}
               placeholder="Digite o código e tecle Enter…"
               ariaLabel="Adicionar código de lote"
-              buscarSugestoes={buscarLotesSugeridos}
+              buscarSugestoes={sugerirLotes}
             />
             <p className="mt-1.5 text-[11px] text-slate-400">
               Busca parcial: “642” encontra 6423 e 6424. Colar “6423, 6424” separa sozinho.
@@ -575,7 +553,7 @@ const ModalFiltros: React.FC<ModalProps> = ({
               onChange={(notas) => alterar({ notas })}
               placeholder="Digite o número e tecle Enter…"
               ariaLabel="Adicionar número de nota fiscal"
-              buscarSugestoes={buscarNotasSugeridas}
+              buscarSugestoes={sugerirNotas}
             />
           </div>
         </form>
@@ -598,8 +576,8 @@ const ModalFiltros: React.FC<ModalProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => !periodoInvertido && onAplicar(rascunho)}
-              disabled={periodoInvertido}
+              onClick={() => !invertido && onAplicar(rascunho)}
+              disabled={invertido}
               className="px-4 py-2 rounded-xl text-sm font-medium bg-blue-500 text-white shadow-md hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               Aplicar{recortes > 0 ? ` (${recortes})` : ''}
@@ -630,7 +608,7 @@ const FiltrosReceber: React.FC<Props> = ({ filtros, onFiltrar, onLimpar, padrao,
   // O período fica fora da contagem porque sempre tem valor (nasce nos últimos
   // 3 meses) e apareceria como "1 filtro" na tela recém-aberta, sem ninguém ter
   // filtrado nada.
-  const recortes = filtros.operadoraIds.length + filtros.lotes.length + filtros.notas.length;
+  const recortes = contarRecortes(filtros);
 
   const nomesOperadoras = filtros.operadoraIds
     .map((id) => operadoras.find((o) => o.id === id)?.nome)

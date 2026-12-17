@@ -704,7 +704,7 @@ export const QuotationManagementPage: React.FC = () => {
                     <DollarSign className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                   </div>
                   <div>
-                    <p className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400 font-medium uppercase tracking-wider">Valor Estimado</p>
+                    <p className="text-[10px] sm:text-xs text-gray-500 dark:text-gray-400 font-medium uppercase tracking-wider">Valor</p>
                     <p className="text-lg sm:text-2xl font-bold text-blue-600 dark:text-blue-400">
                       {formatCurrency(getQuotationAmount(quotation))}
                     </p>

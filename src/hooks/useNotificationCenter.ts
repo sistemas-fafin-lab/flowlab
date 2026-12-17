@@ -1,31 +1,35 @@
 /**
  * useNotificationCenter
  *
- * Hook central para a Central de Notificações In-App.
- * Gerencia busca, estado local, Supabase Realtime e disparo de notificações
- * (com envio opcional de email via /api/notifications/email).
+ * Central de notificações in-app pelo react-query (ADR 0002, issue 16). Todos os sinos
+ * montados ao mesmo tempo leem a mesma query, `['notificacoes', 'central', userId]`, e o
+ * Realtime grava nela com `setQueryData` pelas regras puras de
+ * src/modules/notificacoes/domain/central, sem buscar a lista de novo.
+ *
+ * Sem `userId` não busca nem abre canal: serve para quem só usa `sendNotification`.
+ * `sendNotification` também envia e-mail, opcionalmente, via /api/notifications/email.
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
-import { useDataCache, DEFAULT_STALE_TIME } from './useDataCache';
+import { assinar, mudarNoCache } from '../lib/realtimeNoCache';
+import {
+  contarNaoLidas,
+  inserirNotificacao,
+  atualizarNotificacao,
+  marcarNotificacaoComoLida,
+  marcarTodasComoLidas,
+  LIMITE_DA_CENTRAL,
+  type NotificationModule,
+  type NotificationType,
+  type UserNotification,
+} from '../modules/notificacoes/domain/central';
+import { chavesPainelDeNotificacoes } from '../modules/notificacoes/hooks/usePainelDeNotificacoes';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
-export type NotificationModule = 'IT' | 'PURCHASING' | 'SYSTEM' | string;
-export type NotificationType    = 'info' | 'success' | 'warning' | 'error';
-
-export interface UserNotification {
-  id: string;
-  user_id: string;
-  title: string;
-  content: string;
-  module: NotificationModule;
-  type: NotificationType;
-  link: string | null;
-  is_read: boolean;
-  created_at: string;
-}
+export type { NotificationModule, NotificationType, UserNotification };
 
 export interface SendNotificationInput {
   /** UUID do usuário destinatário */
@@ -46,114 +50,68 @@ export interface SendNotificationInput {
   };
 }
 
+export const chavesCentralDeNotificacoes = {
+  todas: ['notificacoes', 'central'] as const,
+  doUsuario: (userId: string) => ['notificacoes', 'central', userId] as const,
+};
+
+// Lista vazia estável: um `[]` novo a cada render dispararia efeitos de quem a usa.
+const EMPTY_NOTIFICATIONS: UserNotification[] = [];
+
+async function lerNotificacoes(userId: string): Promise<UserNotification[]> {
+  const { data, error } = await supabase
+    .from('user_notifications')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(LIMITE_DA_CENTRAL);
+  if (error) throw error;
+  return (data as UserNotification[]) ?? [];
+}
+
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useNotificationCenter(userId?: string) {
-  const { getCache, setCache } = useDataCache();
-  const cacheKey = userId ? `notifications:${userId}` : null;
-  const [notifications, setNotifications] = useState<UserNotification[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const chave = chavesCentralDeNotificacoes.doUsuario(userId ?? '');
 
-  // Evita registrar o canal realtime mais de uma vez
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
-  // ID único por instância do hook para evitar conflito de nome de canal
-  const instanceId = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const consulta = useQuery({
+    queryKey: chave,
+    queryFn: () => lerNotificacoes(userId!),
+    enabled: Boolean(userId),
+  });
 
-  // ── Busca inicial ────────────────────────────────────────────────────────────
-
-  const fetchNotifications = useCallback(async () => {
-    if (!userId) return;
-
-    try {
-      setLoading(true);
-      const { data, error: err } = await supabase
-        .from('user_notifications')
-        .select('*')
-        .eq('user_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (err) throw err;
-
-      const result = (data as UserNotification[]) ?? [];
-      setNotifications(result);
-      if (cacheKey) setCache(cacheKey, result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar notificações');
-    } finally {
-      setLoading(false);
-    }
-  }, [userId, cacheKey, setCache]);
-
-  useEffect(() => {
-    if (!userId || !cacheKey) return;
-
-    const cached = getCache<UserNotification[]>(cacheKey);
-    if (cached) {
-      setNotifications(cached.data);
-    }
-    if (cached && Date.now() - cached.timestamp < DEFAULT_STALE_TIME) {
-      setLoading(false);
-      return;
-    }
-    fetchNotifications();
-  }, [fetchNotifications, getCache, userId, cacheKey]);
+  const notifications = consulta.data ?? EMPTY_NOTIFICATIONS;
+  // isLoading (= isPending && isFetching): sem userId a query fica pendente para
+  // sempre, mas não busca, e o sino não deve ficar carregando.
+  const loading = consulta.isLoading;
+  const error = consulta.error
+    ? (consulta.error instanceof Error ? consulta.error.message : 'Erro ao carregar notificações')
+    : null;
 
   // ── Supabase Realtime ────────────────────────────────────────────────────────
 
   useEffect(() => {
     if (!userId) return;
-
-    // Cancela canal anterior se o userId mudar
-    if (channelRef.current) {
-      channelRef.current.unsubscribe();
-      supabase.removeChannel(channelRef.current);
-      channelRef.current = null;
-    }
-
-    const channel = supabase
-      .channel(`user_notifications:${userId}:${instanceId.current}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'user_notifications',
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          const newNotification = payload.new as UserNotification;
-          setNotifications((prev) => [newNotification, ...prev]);
-        }
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: 'UPDATE',
-          schema: 'public',
-          table: 'user_notifications',
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          const updated = payload.new as UserNotification;
-          setNotifications((prev) =>
-            prev.map((n) => (n.id === updated.id ? updated : n))
-          );
-        }
-      )
-      .subscribe();
-
-    channelRef.current = channel;
-
-    return () => {
-      channel.unsubscribe();
-      supabase.removeChannel(channel);
-      channelRef.current = null;
-    };
-  }, [userId]);
+    const chaveDoUsuario = chavesCentralDeNotificacoes.doUsuario(userId);
+    const filtro = { schema: 'public', table: 'user_notifications', filter: `user_id=eq.${userId}` };
+    return assinar(`user_notifications-${userId}`, canal =>
+      canal
+        .on<UserNotification>('postgres_changes', { event: 'INSERT', ...filtro }, payload =>
+          mudarNoCache<UserNotification>(queryClient, chaveDoUsuario, lista => inserirNotificacao(lista, payload.new)),
+        )
+        .on<UserNotification>('postgres_changes', { event: 'UPDATE', ...filtro }, payload =>
+          mudarNoCache<UserNotification>(queryClient, chaveDoUsuario, lista => atualizarNotificacao(lista, payload.new)),
+        ),
+    );
+  }, [userId, queryClient]);
 
   // ── Ações ────────────────────────────────────────────────────────────────────
+
+  const invalidarUltimasEnviadas = useCallback(
+    () => queryClient.invalidateQueries({ queryKey: chavesPainelDeNotificacoes.ultimasEnviadas }),
+    [queryClient],
+  );
 
   /**
    * Insere uma notificação no banco (e opcionalmente envia email).
@@ -177,6 +135,8 @@ export function useNotificationCenter(userId?: string) {
           });
 
         if (insertError) throw insertError;
+
+        void invalidarUltimasEnviadas();
 
         // 2. Envio de email (opcional)
         if (sendEmail && emailData) {
@@ -203,7 +163,7 @@ export function useNotificationCenter(userId?: string) {
         throw new Error(message);
       }
     },
-    []
+    [invalidarUltimasEnviadas]
   );
 
   /**
@@ -218,15 +178,18 @@ export function useNotificationCenter(userId?: string) {
 
       if (err) throw err;
 
-      // O UPDATE realtime atualizará o estado; mas aplica otimisticamente também
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === notificationId ? { ...n, is_read: true } : n))
-      );
+      // O UPDATE do Realtime também chega; grava já, para todos os sinos.
+      if (userId) {
+        mudarNoCache<UserNotification>(queryClient, chavesCentralDeNotificacoes.doUsuario(userId), lista =>
+          marcarNotificacaoComoLida(lista, notificationId),
+        );
+      }
+      void invalidarUltimasEnviadas();
     } catch (err) {
       console.error('[markAsRead]', err instanceof Error ? err.message : err);
       throw err;
     }
-  }, []);
+  }, [userId, queryClient, invalidarUltimasEnviadas]);
 
   /**
    * Marca todas as notificações do usuário como lidas.
@@ -243,16 +206,23 @@ export function useNotificationCenter(userId?: string) {
 
       if (err) throw err;
 
-      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      mudarNoCache<UserNotification>(queryClient, chavesCentralDeNotificacoes.doUsuario(userId), marcarTodasComoLidas);
+      void invalidarUltimasEnviadas();
     } catch (err) {
       console.error('[markAllAsRead]', err instanceof Error ? err.message : err);
       throw err;
     }
-  }, [userId]);
+  }, [userId, queryClient, invalidarUltimasEnviadas]);
+
+  /** Busca de novo, na hora. */
+  const refetch = useCallback(async (): Promise<void> => {
+    if (!userId) return;
+    await queryClient.refetchQueries({ queryKey: chavesCentralDeNotificacoes.doUsuario(userId), exact: true });
+  }, [userId, queryClient]);
 
   // ── Valores derivados ────────────────────────────────────────────────────────
 
-  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const unreadCount = contarNaoLidas(notifications);
 
   return {
     notifications,
@@ -262,6 +232,6 @@ export function useNotificationCenter(userId?: string) {
     sendNotification,
     markAsRead,
     markAllAsRead,
-    refetch: fetchNotifications,
+    refetch,
   };
 }

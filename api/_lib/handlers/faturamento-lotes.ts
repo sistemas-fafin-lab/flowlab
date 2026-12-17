@@ -7,7 +7,7 @@
  *
  * A fonte era a API do apLIS (`faturamentoLoteListar`); mudou para o banco porque a API
  * não expõe nenhum identificador de requisição dentro do lote. Ver a nota de
- * equivalência de valores em api/_lib/faturamento/bdLab.ts.
+ * equivalência de valores em api/_lib/faturamento/bdLab/conexao.ts.
  *
  * Autorização: header `Authorization: Bearer <access_token>` da SESSÃO do operador
  * (exige canViewBilling ou a chave da tela) — como em api/analises-clinicas/get-documentos.ts.
@@ -31,8 +31,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { idLoteDaBusca, listarLotes, MAX_BUSCA, MAX_TAMANHO, TAMANHO_PADRAO } from '../faturamento/bdLab.js';
-import type { LoteFaturamento } from '../faturamento/bdLab.js';
+import { idLoteDaBusca, listarLotes, MAX_TAMANHO } from '../faturamento/bdLab/lotes.js';
+import { MAX_BUSCA, TAMANHO_PADRAO } from '../faturamento/bdLab/sql.js';
+import type { LoteFaturamento } from '../faturamento/bdLab/lotes.js';
 import { listarFontesConsideradasMeta } from '../faturamento/fontesConsideradas.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 
@@ -215,7 +216,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       busca: primeiro(q.busca)?.trim().slice(0, MAX_BUSCA) || undefined,
       // A aba Faturas é a única leitora de protocoloDuplicado/protocoloDuplicadoContagem
       // (a criação de título usa listarLotes por outro caminho, sem ligar isto — ver
-      // comProtocoloDuplicado em bdLab.ts), então liga sempre aqui.
+      // comProtocoloDuplicado em bdLab/lotes.ts), então liga sempre aqui.
       comProtocoloDuplicado: true,
       somenteProtocoloDuplicado: primeiro(q.somenteProtocoloDuplicado) === '1',
       ignorarCache: primeiro(q.semCache) === '1',

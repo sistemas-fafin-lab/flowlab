@@ -6,7 +6,7 @@
 // `autgrupousuario`, `autfuncionalidadeusuario`, `autfuncionalidadegrupo`, `autusuariosetor` e `autusuariolaboratorio`.
 // O backup atrasa ~1 dia: quem foi criado ou mudou hoje ainda não aparece aqui.
 
-import { comConexao } from '../faturamento/bdLab.js';
+import { comConexao } from '../faturamento/bdLab/conexao.js';
 import { lerHorario, type ModeloAplis } from './usuario.js';
 
 /** O que o código usa da conexão MySQL (facilita o teste com uma conexão falsa). */

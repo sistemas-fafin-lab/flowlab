@@ -16,7 +16,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarVolumeEnvioMensal, STATUS_ENVIADOS_PADRAO } from '../faturamento/bdLab.js';
+import { listarVolumeEnvioMensal } from '../faturamento/bdLab/comparativos.js';
+import { STATUS_ENVIADOS_PADRAO } from '../faturamento/bdLab/sql.js';
 import { montarVolumeEnvio, periodosComparativos } from '../../../src/modules/faturamento/utils/comparativos.js';
 
 function primeiro(valor: string | string[] | undefined): string | undefined {

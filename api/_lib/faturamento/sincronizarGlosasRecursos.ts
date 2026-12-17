@@ -37,8 +37,8 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { glosasRecursosDoPeriodo, requisicoesAindaGlosadas } from './bdLab.js';
-import type { LoteRecursoAplis, RequisicaoGlosaRecursoAplis } from './bdLab.js';
+import { glosasRecursosDoPeriodo, requisicoesAindaGlosadas } from './bdLab/glosasRecursos.js';
+import type { LoteRecursoAplis, RequisicaoGlosaRecursoAplis } from './bdLab/glosasRecursos.js';
 import { eventosDaRequisicao, eventosDoLote, fixarGlosa, instanciaObservada } from './recursoGlosa.js';
 import type {
   EventoHistorico,

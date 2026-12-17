@@ -20,7 +20,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarEventosFaturamento } from '../faturamento/bdLab.js';
+import { listarEventosFaturamento } from '../faturamento/bdLab/statusFaturamento.js';
 
 function primeiro(valor: string | string[] | undefined): string | undefined {
   if (Array.isArray(valor)) return valor[0];

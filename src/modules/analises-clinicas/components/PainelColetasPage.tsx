@@ -29,8 +29,8 @@ import { useAgendamentos } from '../hooks/useAgendamentos';
 import { usePostos } from '../hooks/usePostos';
 import { useColetas } from '../hooks/useColetas';
 import { useDocumentosAgendamento } from '../hooks/useDocumentosAgendamento';
+import { useExamesAtivos } from '../hooks/useExamesAtivos';
 import { useAuth } from '../../../hooks/useAuth';
-import { supabase } from '../../../lib/supabase';
 import { DocumentoThumb } from './DocumentoThumb';
 import { DocumentoLightbox } from './DocumentoLightbox';
 import {
@@ -43,6 +43,7 @@ import {
   type DocumentoCheckin,
 } from '../types';
 import { hojeISO } from '../domain/datas';
+import { filtrarExamesPorTermo, type ExameAtivo } from '../domain/exames';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const fmtHora = (iso: string) =>
@@ -62,23 +63,10 @@ const fmtTelefone = (tel: string): string => {
 const iniciais = (nome: string) =>
   nome.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
-// Normaliza p/ busca acento-insensível (os nomes dos exames vêm em caixa alta com acento).
-const normalize = (s: string) =>
-  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-
 // Rótulo de uma chave do checklist (p/ exibir nos bloqueados).
 const CHECKLIST_LABEL: Record<string, string> = Object.fromEntries(
   CHECKLIST_RECEPCAO.map((i) => [i.key, i.label]),
 );
-
-// Opção do catálogo de exames (ac_exames) usada no multi-select do check-in.
-interface ExameOpt {
-  id: string;
-  nome: string;
-  mnemonico: string | null;
-  material: string | null;
-  is_cultura: boolean;
-}
 
 // ─── Subcomponentes ─────────────────────────────────────────────────────────────
 const Avatar: React.FC<{ nome: string; gradient: string }> = ({ nome, gradient }) => (
@@ -830,51 +818,25 @@ const ColetaModal: React.FC<{
   onDone: () => void | Promise<void>;
   registrarColeta: ReturnType<typeof useColetas>['registrarColeta'];
 }> = ({ ag, coletorNome, onClose, onDone, registrarColeta }) => {
+  const { data: catalogo = [], isLoading: loadingExames, error: erroCatalogo } = useExamesAtivos();
+  const examesErro = erroCatalogo instanceof Error ? erroCatalogo.message : null;
   const [coletadoPor, setColetadoPor] = useState(coletorNome);
   const [observacoes, setObservacoes] = useState('');
-  const [catalogo, setCatalogo] = useState<ExameOpt[]>([]);
-  const [loadingExames, setLoadingExames] = useState(true);
-  const [examesErro, setExamesErro] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
-  const [selecionados, setSelecionados] = useState<ExameOpt[]>([]);
+  const [selecionados, setSelecionados] = useState<ExameAtivo[]>([]);
   const [validadeOk, setValidadeOk] = useState(false);
   const [etiquetado, setEtiquetado] = useState(false);
   const [saving, setSaving] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  // Carrega o catálogo de exames ativos (~500 linhas; o filtro é client-side).
-  useEffect(() => {
-    let ativo = true;
-    (async () => {
-      setLoadingExames(true);
-      setExamesErro(null);
-      const { data, error } = await supabase
-        .from('ac_exames')
-        .select('id, nome, mnemonico, material, is_cultura')
-        .eq('ativo', true)
-        .order('nome');
-      if (!ativo) return;
-      if (error) setExamesErro(error.message);
-      else setCatalogo((data ?? []) as ExameOpt[]);
-      setLoadingExames(false);
-    })();
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
   const selIds = useMemo(() => new Set(selecionados.map((e) => e.id)), [selecionados]);
-  const resultados = useMemo(() => {
-    const q = normalize(busca);
-    if (!q) return [];
-    return catalogo
-      .filter((e) => !selIds.has(e.id))
-      .filter((e) => normalize(e.nome).includes(q) || (e.mnemonico ? normalize(e.mnemonico).includes(q) : false))
-      .slice(0, 20);
-  }, [busca, catalogo, selIds]);
+  const resultados = useMemo(
+    () => filtrarExamesPorTermo(catalogo, busca, { excluirIds: selIds }),
+    [busca, catalogo, selIds],
+  );
   const culturasSel = useMemo(() => selecionados.filter((e) => e.is_cultura).length, [selecionados]);
 
-  const addExame = (e: ExameOpt) => {
+  const addExame = (e: ExameAtivo) => {
     setSelecionados((prev) => (prev.some((x) => x.id === e.id) ? prev : [...prev, e]));
     setBusca(''); // limpa o input após selecionar p/ facilitar a próxima busca
   };

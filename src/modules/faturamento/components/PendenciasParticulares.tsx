@@ -12,7 +12,7 @@ import { BotaoTarefas, StatusRequisicao, TarefasRequisicaoModal, type Requisicao
 // Aba Contas a Receber → Pendências → Particulares: requisições da fonte
 // pagadora PARTICULAR (IdFontePagadora 1102) sem NF emitida, solicitadas até
 // hoje (dados até D-1, pelo atraso da réplica do apLIS). Regra completa em
-// api/_lib/faturamento/bdLab.ts (listarParticularesPendentes).
+// api/_lib/faturamento/bdLab/pendenciasParticulares.ts (listarParticularesPendentes).
 //
 // Diferente de PendenciasNaoFaturadas (lote → requisições expansível), aqui a
 // requisição já é a unidade da lista: a maioria dos particulares nunca entra

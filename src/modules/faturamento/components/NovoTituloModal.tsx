@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Building2, ChevronLeft, ChevronRight, Loader2, Search, X } from 'lucide-react';
 import DatePicker from '../../../components/DatePicker';
-import { supabase } from '../../../lib/supabase';
+import { chamarApi } from '../hooks/useContasReceber';
 import type { LotesMeta, LoteFaturamento } from '../types';
 import { formatCurrency, formatData, hojeIso } from '../utils/formato';
 import { emissaoPadrao } from '../utils/emissaoTitulo';
@@ -106,10 +106,6 @@ const NovoTituloModal: React.FC<Props> = ({ aberto, onFechar, onCriar }) => {
     setCarregando(true);
     setErroLista(null);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-      if (!token) throw new Error('Sessão expirada. Faça login novamente.');
-
       const params = new URLSearchParams({
         periodoIni,
         periodoFim,
@@ -119,13 +115,10 @@ const NovoTituloModal: React.FC<Props> = ({ aberto, onFechar, onCriar }) => {
       });
       if (buscaDebounced) params.set('busca', buscaDebounced);
 
-      const res = await fetch(`/api/faturamento/lotes?${params.toString()}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const body = (await res.json().catch(() => ({}))) as {
-        success?: boolean; error?: string; lotes?: LoteFaturamento[]; meta?: LotesMeta;
-      };
-      if (!res.ok || !body.success) throw new Error(body.error || 'Não foi possível listar os lotes.');
+      const body = await chamarApi<{ lotes?: LoteFaturamento[]; meta?: LotesMeta }>(
+        `/api/faturamento/lotes?${params.toString()}`,
+        'Não foi possível listar os lotes.',
+      );
       setLotes(body.lotes ?? []);
       setMeta(body.meta ?? null);
     } catch (err) {

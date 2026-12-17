@@ -2,6 +2,7 @@
 // null (nada a exibir). Observações em branco são tratadas como ausentes —
 // quem não preencheu não quer ruído na tela.
 import type { AcColeta } from '../types';
+import { telefoneValido } from './paciente';
 
 export interface ResumoColeta {
   coletadoPor: string;
@@ -41,12 +42,6 @@ export interface EdicaoColeta {
   etiquetado: boolean | null;
 }
 
-// Telefone BR: 10 (fixo) ou 11 (celular) dígitos, tolerando DDI +55.
-const telefoneOk = (digitos: string): boolean => {
-  const d = digitos.length === 12 || digitos.length === 13 ? digitos.replace(/^55/, '') : digitos;
-  return d.length === 10 || d.length === 11;
-};
-
 export const validarEdicaoColeta = (
   form: FormEdicaoColeta,
   agora: Date = new Date(),
@@ -55,7 +50,7 @@ export const validarEdicaoColeta = (
   if (!pacienteNome) return { erro: 'Informe o nome do paciente.' };
 
   const telefone = form.telefone.replace(/\D/g, '');
-  if (telefone && !telefoneOk(telefone)) return { erro: 'Telefone inválido — inclua o DDD.' };
+  if (telefone && !telefoneValido(telefone)) return { erro: 'Telefone inválido — inclua o DDD.' };
 
   if (!form.postoId) return { erro: 'Selecione o posto.' };
 

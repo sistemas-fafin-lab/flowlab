@@ -1,9 +1,14 @@
-import { useState, useEffect, useCallback } from 'react';
+// Solicitações de pagamento pelo react-query (ADR 0002, issue 16). A lista é uma query
+// compartilhada; as gravações invalidam ['pagamentos', 'solicitacoes']. A contagem do
+// dia, que numera o código do pedido, é lida sempre do banco, nunca do cache.
+
+import { useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
-import { 
-  PaymentRequest, 
-  PaymentRequestFormValues, 
-  PaymentRequestStatus 
+import {
+  PaymentRequest,
+  PaymentRequestFormValues,
+  PaymentRequestStatus
 } from '../../../types';
 import {
   normalizeDate,
@@ -12,11 +17,16 @@ import {
   preparePayload,
   getNextValidDate
 } from '../../../utils/paymentUtils';
-import { useDataCache, DEFAULT_STALE_TIME } from '../../../hooks/useDataCache';
 import { notificarPagamento } from '../notificarPagamento';
-import { mensagemDoErro } from '../domain/mensagemDoErro';
+import { mensagemDoErro } from '../../../utils/mensagemDoErro';
+import { mapPaymentRequestRow, montarPatchStatusPagamento } from '../domain/pedidos';
 
-const CACHE_KEY = 'payment:requests';
+export const chavesPagamentos = {
+  solicitacoes: ['pagamentos', 'solicitacoes'] as const,
+};
+
+// Lista vazia estável: um `[]` novo a cada render dispararia efeitos de quem a usa.
+const EMPTY_PAYMENT_REQUESTS: PaymentRequest[] = [];
 
 interface CreatePedidoResult {
   success: boolean;
@@ -27,80 +37,34 @@ interface CreatePedidoResult {
   error?: string;
 }
 
+async function lerPedidos(): Promise<PaymentRequest[]> {
+  const { data, error } = await supabase
+    .from('payment_requests')
+    .select('*')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return (data || []).map(mapPaymentRequestRow);
+}
+
 export const usePaymentRequest = () => {
-  const { getCache, setCache } = useDataCache();
-  const [paymentRequests, setPaymentRequests] = useState<PaymentRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const consulta = useQuery({ queryKey: chavesPagamentos.solicitacoes, queryFn: lerPedidos });
 
-  // Fetch all payment requests
-  const fetchPaymentRequests = useCallback(async () => {
-    try {
-      setLoading(true);
-      const { data, error: fetchError } = await supabase
-        .from('payment_requests')
-        .select('*')
-        .order('created_at', { ascending: false });
+  const paymentRequests = consulta.data ?? EMPTY_PAYMENT_REQUESTS;
+  // Só a primeira carga mostra o Skeleton: rebusca (foco, pós-gravação) não.
+  const loading = consulta.isPending;
+  const error = consulta.error
+    ? (consulta.error instanceof Error ? consulta.error.message : 'Erro ao carregar solicitações de pagamento')
+    : null;
 
-      if (fetchError) throw fetchError;
+  // Invalida e espera a rebusca do que está em tela.
+  const invalidarPedidos = () => queryClient.invalidateQueries({ queryKey: chavesPagamentos.solicitacoes });
 
-      const formattedRequests: PaymentRequest[] = (data || []).map(request => ({
-        id: request.id,
-        codigo: request.codigo,
-        codigoCompacto: request.codigo_compacto,
-        tipoSolicitacao: request.tipo_solicitacao,
-        documentoNumero: request.documento_numero,
-        fornecedor: request.fornecedor,
-        cpfCnpj: request.cpf_cnpj,
-        valorTotal: request.valor_total,
-        formaPagamento: request.forma_pagamento,
-        dadosPagamento: request.dados_pagamento,
-        descricaoDetalhada: request.descricao_detalhada,
-        solicitadoPor: request.solicitado_por,
-        solicitanteId: request.solicitante_id ?? undefined,
-        autorizadoPor: request.autorizado_por,
-        autorizadoPorId: request.autorizado_por_id ?? undefined,
-        autorizadoEm: request.autorizado_em ?? undefined,
-        rejeitadoPor: request.rejeitado_por ?? undefined,
-        dataPagamento: request.data_pagamento,
-        emailUsuario: request.email_usuario,
-        department: request.department,
-        status: request.status,
-        pdfUrl: request.pdf_url,
-        attachmentUrl: request.attachment_url,
-        attachmentName: request.attachment_name,
-        attachments: Array.isArray(request.attachments) && request.attachments.length > 0
-          ? request.attachments
-          : request.attachment_url
-            ? [{ url: request.attachment_url, name: request.attachment_name || '' }]
-            : [],
-        createdAt: request.created_at,
-        updatedAt: request.updated_at,
-        approvedBy: request.approved_by,
-        approvalDate: request.approval_date,
-        rejectionReason: request.rejection_reason
-      }));
-
-      setPaymentRequests(formattedRequests);
-      setCache(CACHE_KEY, formattedRequests);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao carregar solicitações de pagamento');
-    } finally {
-      setLoading(false);
-    }
-  }, [setCache]);
-
-  useEffect(() => {
-    const cached = getCache<PaymentRequest[]>(CACHE_KEY);
-    if (cached) {
-      setPaymentRequests(cached.data);
-    }
-    if (cached && Date.now() - cached.timestamp < DEFAULT_STALE_TIME) {
-      setLoading(false);
-      return;
-    }
-    fetchPaymentRequests();
-  }, [fetchPaymentRequests, getCache]);
+  // Busca de novo, na hora (não lança: o erro fica em `error`, como antes).
+  const fetchPaymentRequests = useCallback(
+    () => queryClient.refetchQueries({ queryKey: chavesPagamentos.solicitacoes, exact: true }),
+    [queryClient],
+  );
 
   // Get count of pedidos for today
   // Pela função do banco: a leitura de payment_requests é recortada por setor, e o código do
@@ -221,8 +185,8 @@ export const usePaymentRequest = () => {
       // 7. Avisar o autorizador (ou, se quem pede é o autorizador, o Financeiro)
       void notificarPagamento(data?.id, 'criado');
 
-      // 8. Atualizar lista local
-      await fetchPaymentRequests();
+      // 8. Atualizar a lista
+      await invalidarPedidos();
 
       return {
         success: true,
@@ -247,23 +211,11 @@ export const usePaymentRequest = () => {
     rejeitadoPor?: string
   ) => {
     try {
-      const updateData: Record<string, unknown> = {
+      const updateData = montarPatchStatusPagamento(
         status,
-        updated_at: new Date().toISOString()
-      };
-
-      if (approvedBy) {
-        updateData.approved_by = approvedBy;
-        updateData.approval_date = new Date().toISOString();
-      }
-
-      if (rejectionReason) {
-        updateData.rejection_reason = rejectionReason;
-      }
-
-      if (rejeitadoPor) {
-        updateData.rejeitado_por = rejeitadoPor;
-      }
+        { approvedBy, rejectionReason, rejeitadoPor },
+        new Date().toISOString()
+      );
 
       const { error: updateError } = await supabase
         .from('payment_requests')
@@ -272,7 +224,7 @@ export const usePaymentRequest = () => {
 
       if (updateError) throw updateError;
 
-      await fetchPaymentRequests();
+      await invalidarPedidos();
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Erro ao atualizar status');
     }
@@ -288,7 +240,7 @@ export const usePaymentRequest = () => {
     });
     if (rpcError) throw new Error(rpcError.message);
     void notificarPagamento(id, 'decidido');
-    await fetchPaymentRequests();
+    await invalidarPedidos();
   };
 
   // Vários pedidos de uma vez (ações em lote). Só muda os que ainda estão em `de`: se outra
@@ -302,17 +254,13 @@ export const usePaymentRequest = () => {
     const agora = new Date().toISOString();
     const { data, error: updateError } = await supabase
       .from('payment_requests')
-      .update({
-        status: para,
-        updated_at: agora,
-        ...(approvedBy ? { approved_by: approvedBy, approval_date: agora } : {})
-      })
+      .update(montarPatchStatusPagamento(para, { approvedBy }, agora))
       .in('id', ids)
       .eq('status', de)
       .select('id');
 
     if (updateError) throw new Error(updateError.message);
-    await fetchPaymentRequests();
+    await invalidarPedidos();
     return data?.length ?? 0;
   };
 
@@ -326,7 +274,7 @@ export const usePaymentRequest = () => {
 
       if (deleteError) throw deleteError;
 
-      await fetchPaymentRequests();
+      await invalidarPedidos();
     } catch (err) {
       throw new Error(err instanceof Error ? err.message : 'Erro ao excluir pedido');
     }

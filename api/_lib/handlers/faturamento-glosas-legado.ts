@@ -26,7 +26,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { listarGlosasLegado, MAX_BUSCA, MAX_TAMANHO, TAMANHO_PADRAO } from '../faturamento/bdLab.js';
+import { listarGlosasLegado } from '../faturamento/bdLab/glosasRecursosLegado.js';
+import { MAX_TAMANHO } from '../faturamento/bdLab/lotes.js';
+import { MAX_BUSCA, TAMANHO_PADRAO } from '../faturamento/bdLab/sql.js';
 import { listarFontesConsideradasMeta } from '../faturamento/fontesConsideradas.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 

@@ -2,7 +2,7 @@
  * API Route: GET /api/faturamento/pendencia-lote-detalhe?idLote=<n>
  *
  * Requisições de um lote pendente (sem NF/RPS), cada uma com a situação de NF
- * individual quando existe — ver `RequisicaoPendencia` em bdLab.ts. Carregado sob
+ * individual quando existe — ver `RequisicaoPendencia` em bdLab/pendencias.ts. Carregado sob
  * demanda ao expandir a linha do lote na aba Pendências.
  *
  * Autorização: `Authorization: Bearer <access_token>` da sessão do operador
@@ -15,7 +15,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { detalharLotePendencia } from '../faturamento/bdLab.js';
+import { detalharLotePendencia } from '../faturamento/bdLab/pendencias.js';
 
 function primeiro(valor: string | string[] | undefined): string | undefined {
   if (Array.isArray(valor)) return valor[0];

@@ -12,7 +12,7 @@
 // "-03:00" aqui (o Brasil não tem horário de verão desde 2019).
 
 import type mysql from 'mysql2/promise';
-import { comConexao } from '../faturamento/bdLab.js';
+import { comConexao } from '../faturamento/bdLab/conexao.js';
 import type { AdmissaoLida } from './registrarAdmissoes.js';
 
 export const EVENTO_ADMISSAO = 1;

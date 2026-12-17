@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { useTheme } from '../../hooks/useTheme';
-import { useITProjectDashboard } from '../../hooks/useITProjectDashboard';
+import { useITProjectDashboard } from '../../modules/ti';
 import {
   AreaChart,
   Area,

@@ -1,14 +1,15 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
-import { DataCacheProvider } from './hooks/useDataCache';
+import { ClienteDeDados } from './lib/ClienteDeDados';
 import { hasPermission } from './utils/permissions';
 // Ficam no pacote principal só o que aparece antes de qualquer tela: login,
 // troca de senha obrigatória e a moldura (menu). Cada tela é carregada sob
 // demanda, ao abrir a rota; importe aqui só constantes de rota (arquivos
 // constants/routes), nunca o index.ts de um módulo, que puxaria as telas dele.
-import Auth from './components/Auth';
-import ForcePasswordChange from './components/ForcePasswordChange';
+// Login e troca obrigatória de senha só carregam quando aparecem: quem já está logado não baixa.
+const Auth = lazy(() => import('./components/Auth'));
+const ForcePasswordChange = lazy(() => import('./components/ForcePasswordChange'));
 import Layout from './components/Layout';
 import { LoadingSpinner } from './components/PageLoadingSkeleton';
 import { QUOTATIONS_MANAGER_APPROVALS_PATH } from './modules/quotations/routes';
@@ -17,11 +18,19 @@ import { GERADOR_ORCAMENTO_PATH } from './modules/gerador-orcamento/constants';
 import { RESETAR_SENHA_CLINICA_PATH } from './modules/senha-clinica/constants';
 import { RECEBIMENTO_GUIAS_PATH, SITUACAO_GUIAS_PATH } from './modules/guias/constants';
 
-type Modulo = Record<string, unknown>;
+/** O export como componente, com as props dele; never se não for componente. */
+type Tela<T> = T extends React.ComponentType<infer P> ? React.ComponentType<P> : never;
 
-/** Tela carregada sob demanda a partir de um export nomeado (o index.ts dos módulos). */
-function telaSobDemanda<M extends Modulo, K extends keyof M & string>(carregar: () => Promise<M>, nome: K) {
-  return lazy(async () => ({ default: (await carregar())[nome] as React.ComponentType<Record<string, unknown>> }));
+/**
+ * Tela carregada sob demanda a partir de um export nomeado (o index.ts dos módulos).
+ * Mantém as props da tela: prop obrigatória esquecida ou prop que não existe não
+ * compila. Limite: uma função comum de um argumento também passa por componente.
+ */
+function telaSobDemanda<M, K extends keyof M>(
+  carregar: () => Promise<M>,
+  nome: Tela<M[K]> extends never ? never : K,
+) {
+  return lazy(async () => ({ default: (await carregar())[nome] as Tela<M[K]> }));
 }
 
 // Telas avulsas (export default)
@@ -32,7 +41,6 @@ const ProductList = lazy(() => import('./components/ProductList'));
 const AddProduct = lazy(() => import('./components/AddProduct'));
 const MovementHistory = lazy(() => import('./components/MovementHistory'));
 const EstoqueDepartamental = lazy(() => import('./components/EstoqueDepartamental'));
-const RequestManagement = lazy(() => import('./components/RequestManagement'));
 const ExpirationMonitor = lazy(() => import('./components/ExpirationMonitor'));
 const ProductChangeLog = lazy(() => import('./components/ProductChangeLog'));
 const UserManagement = lazy(() => import('./components/UserManagement'));
@@ -56,6 +64,7 @@ const ManagerApprovalsPage = telaSobDemanda(carregarQuotations, 'ManagerApproval
 
 const MessagingProviderSettings = telaSobDemanda(() => import('./modules/messaging'), 'MessagingProviderSettings');
 const PagamentosPage = telaSobDemanda(() => import('./modules/pagamentos'), 'PagamentosPage');
+const RequestManagement = telaSobDemanda(() => import('./modules/solicitacoes'), 'GestaoDeSolicitacoes');
 
 const carregarFaturamento = () => import('./modules/faturamento');
 const FaturasDashboard = telaSobDemanda(carregarFaturamento, 'FaturasDashboard');
@@ -157,20 +166,28 @@ const AuthenticatedApp: React.FC = () => {
   }
 
   if (!user) {
-    return <Auth />;
+    return (
+      <Suspense fallback={<LoadingSpinner />}>
+        <Auth />
+      </Suspense>
+    );
   }
 
   // Conta criada por admin ainda usando a senha temporária do e-mail: nada do
   // sistema é montado antes da troca. A própria troca limpa a flag e derruba
   // esta tela (ver ForcePasswordChange).
   if (user.user_metadata?.must_change_password === true) {
-    return <ForcePasswordChange />;
+    return (
+      <Suspense fallback={<LoadingSpinner />}>
+        <ForcePasswordChange />
+      </Suspense>
+    );
   }
 
   const userPermissions = userProfile?.permissions || [];
 
   return (
-    <DataCacheProvider>
+    <ClienteDeDados usuarioId={user.id}>
       <Layout>
         <Suspense fallback={<LoadingSpinner />}>
         <Routes>
@@ -810,7 +827,7 @@ const AuthenticatedApp: React.FC = () => {
       </Routes>
         </Suspense>
     </Layout>
-    </DataCacheProvider>
+    </ClienteDeDados>
   );
 };
 

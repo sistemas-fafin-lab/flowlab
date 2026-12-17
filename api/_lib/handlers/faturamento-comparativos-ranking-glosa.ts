@@ -22,7 +22,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { describeError } from '../errors.js';
 import { autorizarFaturamento, tokenDoHeader } from '../faturamento/autorizacao.js';
-import { glosasDasRequisicoes } from '../faturamento/bdLab.js';
+import { glosasDasRequisicoes } from '../faturamento/bdLab/glosa.js';
 import { fontesDaMeta, glosasParaFunil, titulosParaFunil } from '../faturamento/dadosFunilGlosa.js';
 import { ErroSupabase } from '../faturamento/titulosConferencia.js';
 import { getSupabaseUserClient } from '../supabase.js';

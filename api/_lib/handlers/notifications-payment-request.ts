@@ -24,6 +24,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { sendTemplatedEmail } from '../email.js';
 import { getSupabaseAdminClient } from '../supabase.js';
 import { describeError } from '../errors.js';
+import { idsDeCargosComPermissao } from '../cargosComPermissao.js';
 import { APP_BASE_URL } from '../appUrl.js';
 import {
   caminhoDoPedido,
@@ -59,12 +60,7 @@ async function pessoasAtivas(supabase: Supabase, ids: string[]): Promise<Pessoa[
 
 /** Quem aprova pagamentos: cargos com canApprovePayments, pessoas ativas. */
 async function financeiro(supabase: Supabase): Promise<Pessoa[]> {
-  const { data: cargos, error } = await supabase
-    .from('custom_roles')
-    .select('id')
-    .contains('permissions', ['canApprovePayments']);
-  if (error) throw error;
-  const idsCargos = (cargos ?? []).map((c) => c.id as string);
+  const idsCargos = await idsDeCargosComPermissao(supabase, 'canApprovePayments');
   if (idsCargos.length === 0) return [];
   const { data, error: erroPessoas } = await supabase
     .from('user_profiles')
@@ -155,8 +151,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     for (const envio of plano.envios) {
       const caminho = caminhoDoPedido(pedido.id, envio.aba);
       const variables = variaveisDoPedido(pedido, `${APP_BASE_URL}${caminho}`);
+      // Sem achar os destinatários de um envio, conta como falha e segue: os outros e-mails
+      // e o sino de quem já foi achado não dependem dele.
+      let encontrados: Pessoa[];
+      try {
+        encontrados = await destinatarios(supabase, envio.para, pedido);
+      } catch (err) {
+        falhas += 1;
+        console.error(`[notifications/payment-request] falha ao buscar destinatários (${envio.para}):`, describeError(err));
+        continue;
+      }
       // O mesmo e-mail uma vez só por envio (alguém com dois perfis, por exemplo).
-      const pessoas = [...new Map((await destinatarios(supabase, envio.para, pedido)).map((p) => [p.email.toLowerCase(), p])).values()];
+      const pessoas = [...new Map(encontrados.map((p) => [p.email.toLowerCase(), p])).values()];
       if (pessoas.length === 0) {
         console.warn(`[notifications/payment-request] ninguém para avisar (${envio.para}) no pedido ${pedido.id}`);
       }
@@ -191,7 +197,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
 
     if (falhas > 0) {
-      res.status(500).json({ success: false, error: 'Falha ao enviar parte dos e-mails.', sent: enviados, failed: falhas });
+      // `failed`: e-mails que o SMTP recusou mais envios em que não deu para achar os destinatários.
+      res.status(500).json({ success: false, error: 'Falha ao avisar parte dos destinatários.', sent: enviados, failed: falhas });
       return;
     }
     res.status(200).json({ success: true, sent: enviados });

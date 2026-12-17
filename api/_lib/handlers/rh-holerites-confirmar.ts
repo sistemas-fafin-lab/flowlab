@@ -180,7 +180,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           variables: {
             user_name: colaborador.user_profiles?.name || colaborador.nome,
             competencia: formatCompetencia(bloco.competencia),
-            action_url: `${APP_BASE_URL}/rh/holerites`,
+            // /rh/holerites é da gestão; o colaborador vê os recibos no Meu perfil (issue 36).
+            action_url: `${APP_BASE_URL}/meu-perfil`,
           },
         });
         if (resultadoEnvio.success) {

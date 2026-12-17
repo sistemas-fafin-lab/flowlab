@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cpfDaEdicao } from './cpf';
+import { cpfDaEdicao, validateCPF } from './cpf';
 
 describe('cpfDaEdicao', () => {
   it('grava o CPF digitado com máscara, só com os dígitos', () => {
@@ -38,5 +38,22 @@ describe('cpfDaEdicao', () => {
 
   it('trocar o placeholder por um CPF válido é mudança', () => {
     expect(cpfDaEdicao('529.982.247-25', '00000000001')).toEqual({ cpf: '52998224725', mudou: true });
+  });
+});
+
+describe('validateCPF', () => {
+  it('aceita CPF válido, com ou sem máscara', () => {
+    expect(validateCPF('529.982.247-25')).toBe(true);
+    expect(validateCPF('11144477735')).toBe(true);
+  });
+
+  it('recusa dígito verificador errado e tamanho errado', () => {
+    expect(validateCPF('529.982.247-24')).toBe(false);
+    expect(validateCPF('5299822472')).toBe(false);
+  });
+
+  it('recusa sequências repetidas, mesmo passando na conta dos dígitos', () => {
+    for (const d of '0123456789') expect(validateCPF(d.repeat(11))).toBe(false);
+    expect(validateCPF('111.111.111-11')).toBe(false);
   });
 });

@@ -96,3 +96,8 @@ export const dataHoraLocalDeIso = (iso: string): string => {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+
+// Dias inteiros decorridos desde um instante ISO até `agora` (usado em prazos de
+// recoletas e culturas).
+export const diasDecorridos = (iso: string, agora: Date = new Date()): number =>
+  Math.floor((agora.getTime() - new Date(iso).getTime()) / 86_400_000);

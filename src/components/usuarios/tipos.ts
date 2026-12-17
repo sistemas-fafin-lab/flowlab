@@ -1,24 +1,5 @@
 // Tipos e cores compartilhados pela tela de Usuários e pelos modais de edição.
 
-export interface ApprovalLevelConfig {
-  id: string;
-  level: string;
-  label: string;
-  maxAmount: number;
-  description: string;
-  color: string;
-  displayOrder: number;
-  isActive: boolean;
-}
-
-export interface UserApprovalLimit {
-  userId: string;
-  approvalLevel: string;
-  customMaxAmount: number | null;
-  effectiveMaxAmount: number;
-  canApprove: boolean;
-}
-
 /** Notificações da tela de Usuários (o `Notification` é renderizado por ela). */
 export interface Notificar {
   showSuccess: (titulo: string, mensagem?: string) => void;
