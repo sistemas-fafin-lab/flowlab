@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Documento, Envolvido, Registro } from '../ocorrenciaRegistros.js';
-import { contagemPainel, diasAtraso, hojeSaoPaulo, pendentesDeCiencia, registroFinalAtual, termoDoEnvolvido } from './ocorrenciaRegistro.js';
+import { diasAtraso, hojeSaoPaulo, pendentesDeCiencia, registroFinalAtual, termoDoEnvolvido } from './ocorrenciaRegistro.js';
 
 const envolvido = (id: string, recusa_motivo: string | null = null): Envolvido => ({
   id,
@@ -10,6 +10,12 @@ const envolvido = (id: string, recusa_motivo: string | null = null): Envolvido =
   recusa_motivo,
   recusa_registrada_em: null,
   recusa_origem: recusa_motivo ? 'supervisor' : null,
+  classificacao: null,
+  medida_id: null,
+  medida_nome: null,
+  justificativa: null,
+  ia_sugestao: null,
+  ia_divergencia_justificativa: null,
 });
 
 let seq = 0;
@@ -61,35 +67,4 @@ describe('registro de ocorrência', () => {
     expect(hojeSaoPaulo(new Date('2026-12-12T01:30:00Z'))).toBe('2026-12-11');
   });
 
-  it('painel conta por setor, risco e mês, sem cancelados', () => {
-    const reg = (setor: string | null, classificacao: 'baixo' | 'alto' | null, data_fato: string | null, status = 'com_supervisor') => ({
-      status: status as Registro['status'],
-      classificacao,
-      data_fato,
-      criado_em: '2026-12-02T10:00:00Z',
-      departamento: setor ? { nome: setor } : null,
-    });
-    const c = contagemPainel(
-      [
-        reg('Coleta', 'baixo', '2026-12-01'),
-        reg('Coleta', 'alto', '2026-11-20'),
-        reg('Cadastro', null, null),
-        reg(null, 'baixo', '2026-06-30'),
-        reg('Coleta', 'alto', '2026-12-05', 'cancelada'),
-      ],
-      '2026-12-14',
-    );
-    expect(c.porSetor).toEqual([
-      { rotulo: 'Coleta', valor: 2 },
-      { rotulo: 'Cadastro', valor: 1 },
-      { rotulo: 'Sem setor', valor: 1 },
-    ]);
-    expect(c.porRisco).toEqual([
-      { rotulo: 'Baixo', valor: 2 },
-      { rotulo: 'Alto', valor: 1 },
-      { rotulo: 'A definir', valor: 1 },
-    ]);
-    expect(c.porMes.map((m) => m.mes)).toEqual(['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
-    expect(c.porMes.map((m) => m.valor)).toEqual([0, 0, 0, 0, 1, 2]);
-  });
 });

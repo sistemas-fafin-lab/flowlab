@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  formatarResumoImportacao,
-  intervaloImportacao,
-  periodoPadraoImportacao,
   proximaOrdemMotivo,
   resolverSugestoesMotivo,
   validarFonteExcluida,
@@ -70,46 +67,5 @@ describe('resolverSugestoesMotivo', () => {
     expect(resolverSugestoesMotivo([])).toEqual(esperadas);
     expect(resolverSugestoesMotivo(null)).toEqual(esperadas);
     expect(resolverSugestoesMotivo(undefined)).toEqual(esperadas);
-  });
-});
-
-describe('importação manual (datas e resumo)', () => {
-  it('calcula o período padrão de 7 dias no relógio de Brasília (não UTC)', () => {
-    // 02:00 UTC de 07/12 ainda é 23:00 de 06/12 em Brasília.
-    expect(periodoPadraoImportacao(new Date('2026-12-07T02:00:00Z'))).toEqual({
-      desde: '2026-11-29',
-      ate: '2026-12-06',
-    });
-  });
-
-  it('converte De/Até em dias inteiros de Brasília e devolve null para datas vazias ou invertidas', () => {
-    expect(intervaloImportacao('2026-12-06', '2026-12-06')).toEqual({
-      desdeIso: '2026-12-06T03:00:00.000Z',
-      ateIso: '2026-12-07T03:00:00.000Z',
-    });
-    expect(intervaloImportacao('2026-12-01', '2026-12-07')).toEqual({
-      desdeIso: '2026-12-01T03:00:00.000Z',
-      ateIso: '2026-12-08T03:00:00.000Z',
-    });
-    expect(intervaloImportacao('', '2026-12-07')).toBeNull();
-    expect(intervaloImportacao('2026-12-01', '')).toBeNull();
-    expect(intervaloImportacao('invalida', '2026-12-07')).toBeNull();
-    expect(intervaloImportacao('2026-12-08', '2026-12-07')).toBeNull();
-  });
-
-  it('formata o resumo da importação para sucesso, erro com mensagem e outros status', () => {
-    expect(
-      formatarResumoImportacao([
-        { fonte: 'admissao', status: 'ok', lidas: 42, importadas: 7 },
-        { fonte: 'aplis', status: 'ok', lidas: 10, importadas: 3 },
-      ]),
-    ).toBe('Sistema de Admissão: 42 lidas, 7 novas na fila · Backup do apLIS: 10 lidas, 3 novas na fila');
-
-    expect(
-      formatarResumoImportacao([
-        { fonte: 'admissao', status: 'erro', lidas: 0, importadas: 0, erro: 'Tempo esgotado' },
-        { fonte: 'aplis', status: 'nao_configurado', lidas: 0, importadas: 0 },
-      ]),
-    ).toBe('Sistema de Admissão: Tempo esgotado · Backup do apLIS: nao_configurado');
   });
 });

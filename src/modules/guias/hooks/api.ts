@@ -99,11 +99,6 @@ export async function retentarTarefa(guiaId: string, confirmoNoAplis = false): P
   return r;
 }
 
-export async function importarGuias(desde: string, ate: string) {
-  const r = await postar<{ resumos: (ResumoSincronizacao & { fonte: string; lidas: number })[] }>('guias-importar', { desde, ate });
-  avisar();
-  return r.resumos;
-}
 
 export interface PreviaEnvio {
   cod: string;

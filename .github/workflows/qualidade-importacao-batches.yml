@@ -1,0 +1,27 @@
+# Consulta os lotes de importação de ocorrências na Batch API do Gemini a cada
+# 10 minutos e avisa no sino quem enviou quando o lote fica pronto.
+# O plano Hobby da Vercel só permite cron diário (design D6 da change
+# qualidade-medidas-disciplinares-ia); o cron da Vercel fica como reserva.
+#
+# Secrets do repositório: FLOWLAB_URL (ex.: https://flowlab.vercel.app) e
+# CRON_SECRET (o mesmo valor da variável de ambiente da Vercel).
+name: Qualidade · consultar lotes de importação
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  consultar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Chamar importacao-consultar-batches
+        env:
+          FLOWLAB_URL: ${{ secrets.FLOWLAB_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${FLOWLAB_URL}/api/qualidade/importacao-consultar-batches"

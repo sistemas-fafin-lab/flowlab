@@ -30,6 +30,7 @@ import qualidadeBuscarDetalheCancer from '../_lib/handlers/qualidade-buscar-deta
 import qualidadeGerarExportacaoCancer from '../_lib/handlers/qualidade-gerar-exportacao-cancer.js';
 import qualidadeBaixarExportacaoCancer from '../_lib/handlers/qualidade-baixar-exportacao-cancer.js';
 import * as ocorrencia from '../_lib/handlers/qualidade-ocorrencia.js';
+import * as ia from '../_lib/handlers/qualidade-ia.js';
 
 // sync-* consulta o MySQL de backup do laboratório (pode ser lento) e
 // gerar-exportacao-cancer monta um CSV e sobe ao Storage — ambos passam
@@ -60,6 +61,14 @@ const ROTAS: Record<string, Handler> = {
   'ocorrencia-devolver-supervisor': ocorrencia.devolverSupervisor,
   'ocorrencia-cancelar': ocorrencia.cancelar,
   'ocorrencia-atualizar-documentos': ocorrencia.atualizar,
+  // Medidas disciplinares, classificação por IA, POPs e importação (openspec qualidade-medidas-disciplinares-ia).
+  // pops-sincronizar e importacao-consultar-batches também são crons (GET + CRON_SECRET).
+  'classificar-envolvido': ia.classificarEnvolvido,
+  'pops-sincronizar': ia.popsSincronizar,
+  'importacao-ler-item': ia.importacaoLerItem,
+  'importacao-preparar-item': ia.importacaoPrepararItem,
+  'importacao-criar-batch': ia.importacaoCriarBatch,
+  'importacao-consultar-batches': ia.importacaoConsultarBatches,
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {

@@ -27,7 +27,7 @@ const final: DadosRegistroFinal = {
     acoes_tomadas: ['Treinamento'], prazo_supervisor_em: '2026-12-16',
   },
   envolvidos: [
-    { nome: 'Fernanda', manifestacao: 'Concordo.', recusa_motivo: null, recusa_origem: null, ciencia_em: '2026-12-14T13:00:00Z' },
+    { nome: 'Fernanda', manifestacao: 'Concordo.', recusa_motivo: null, recusa_origem: null, ciencia_em: '2026-12-14T13:00:00Z', classificacao: 'medio', medida_nome: 'Advertência escrita' },
     { nome: 'Bruno', manifestacao: null, recusa_motivo: 'Não concordo.', recusa_origem: 'autentique', ciencia_em: null },
   ],
   eventos: [{ acao: 'enviado_supervisor', autor_nome: 'Marina', ocorrido_em: '2026-12-11T12:00:00Z', justificativa: null }],
@@ -49,6 +49,13 @@ describe('PDFs da ocorrência', () => {
     expect(t).not.toMatch(/Classificação|Análise/);
   });
 
+  it('termo mostra só a medida do próprio colaborador', () => {
+    const t = texto(conteudoTermo({ ...termo, classificacao: 'alto', medida_nome: 'Advertência escrita' }));
+    expect(t).toContain('Classificação: Alto');
+    expect(t).toContain('Medida aplicada: Advertência escrita');
+    expect(t).not.toContain('Bruno');
+  });
+
   it('registro final segue as seções do POP-QL-01 e mostra recusa e ciência', () => {
     const c = conteudoRegistroFinal(final);
     expect(c.secoes.map((s) => s.titulo.replace(/ \(.*\)$/, ''))).toEqual([
@@ -58,6 +65,8 @@ describe('PDFs da ocorrência', () => {
     const t = texto(c);
     expect(t).toContain('Bruno: recusa (no Autentique) — Não concordo.');
     expect(t).toContain('Classificação: Médio');
+    expect(t).toContain('Fernanda: Médio · medida: Advertência escrita');
+    expect(t).toContain('Bruno: — · medida: nenhuma');
     expect(t).toContain('Enviado ao supervisor · Marina');
   });
 

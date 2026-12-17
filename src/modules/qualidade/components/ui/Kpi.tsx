@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 const CORES_BADGE: Record<'azul' | 'laranja' | 'verde' | 'roxo' | 'vermelho', { badge: string; brilho: string; valor: string }> = {
   azul: { badge: 'bg-gradient-to-br from-blue-400 to-blue-600', brilho: 'shadow-blue-500/30', valor: 'text-blue-600 dark:text-blue-400' },
@@ -14,11 +15,14 @@ export function Kpi({
   valor,
   icone: Icone,
   cor = 'azul',
+  detalhe,
 }: {
   rotulo: string;
   valor: string | number;
   icone: LucideIcon;
   cor?: keyof typeof CORES_BADGE;
+  /** Linha curta abaixo do valor (ex.: variação). */
+  detalhe?: ReactNode;
 }) {
   const paleta = CORES_BADGE[cor];
   return (
@@ -28,6 +32,7 @@ export function Kpi({
       </div>
       <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-slate-400">{rotulo}</p>
       <p className={`mt-1 text-2xl font-bold ${paleta.valor}`}>{valor}</p>
+      {detalhe && <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{detalhe}</div>}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 // leitura (.scratch/qualidade-riscos-indicadores/issues/04-riscos-dashboard-mapa-alertas.md).
 
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ArrowRight, CalendarClock, ClipboardList, Link2, ListChecks, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Gavel, CalendarClock, ClipboardList, Link2, ListChecks, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { NivelClassificacaoRisco, RiscoFiltro, TratamentoRisco } from '../types';
@@ -136,6 +136,7 @@ export function RiscosDashboard() {
         />
         <LinkModulo to="/qualidade/riscos/contingencias" titulo="Planos de Contingência" descricao="O que fazer quando um risco vira realidade." icone={ShieldCheck} />
         <LinkModulo to="/qualidade/riscos/correlacao" titulo="Correlação" descricao="Riscos vinculados a ocorrências, com busca." icone={Link2} />
+        <LinkModulo to="/qualidade/riscos/medidas" titulo="Medidas Disciplinares" descricao="A escada de medidas de cada setor e os POPs que a IA consulta." icone={Gavel} />
       </div>
 
       <SeletorPeriodoPorMes inicio={periodo.inicio} fim={periodo.fim} anoPadrao={anoAtual()} onMudar={definirPeriodo} />

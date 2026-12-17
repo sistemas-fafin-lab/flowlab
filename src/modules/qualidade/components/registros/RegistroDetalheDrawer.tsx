@@ -268,7 +268,8 @@ export function RegistroDetalheDrawer({
     r.status === 'validacao_final' && final?.status === 'em_andamento' && !final.signatarios.find((x) => x.user_profile_id === userProfile?.id)?.assinado_em
       ? links[final.id]
       : undefined;
-  const podeCancelar = ehQ && !['concluida', 'cancelada'].includes(r.status);
+  // Importado nasce concluído; corrige-se cancelando e reimportando.
+  const podeCancelar = ehQ && r.status !== 'cancelada' && (r.status !== 'concluida' || r.origem === 'importada');
   const temAberto = r.documentos.some(
     (d) => d.status === 'em_andamento' || d.cancelamento_pendente || (d.status === 'assinado' && !d.caminho_pdf_assinado),
   );
@@ -365,8 +366,32 @@ export function RegistroDetalheDrawer({
           {aviso.texto}
         </div>
 
-        <Secao titulo="Ocorrência" extra={`registrada por ${r.criado_por_nome ?? '—'} em ${formatarData(r.criado_em)}`}>
+        <Secao
+          titulo="Ocorrência"
+          extra={
+            r.origem === 'importada'
+              ? `importada por ${r.criado_por_nome ?? '—'} em ${formatarData(r.criado_em)} · registrada originalmente por ${r.registrado_originalmente_por ?? '—'}`
+              : `registrada por ${r.criado_por_nome ?? '—'} em ${formatarData(r.criado_em)}`
+          }
+        >
           <Campo rotulo="Envolvidos" valor={r.envolvidos.map((e) => e.colaborador_nome).join(', ')} />
+          {r.envolvidos.some((e) => e.classificacao || e.medida_nome) && (
+            <div className="text-sm">
+              <div className={TEXTO_FRACO}>Risco e medida por envolvido</div>
+              <ul className="mt-1 space-y-1">
+                {r.envolvidos.map((e) => (
+                  <li key={e.id} className="text-slate-700 dark:text-slate-300">
+                    <span className="font-medium text-slate-800 dark:text-slate-200">{e.colaborador_nome}</span>
+                    {' · '}risco {CLASSIFICACOES.find((c) => c.valor === e.classificacao)?.rotulo.toLowerCase() ?? '—'}
+                    {' · '}{e.medida_nome ?? 'sem medida'}
+                    {e.ia_divergencia_justificativa && (
+                      <span className={`block text-xs ${TEXTO_FRACO}`}>Divergiu da IA: {e.ia_divergencia_justificativa}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <Campo rotulo="Descrição" valor={r.descricao} />
           <Campo rotulo="Providências imediatas" valor={r.providencias_imediatas} />
           <Campo rotulo="Impactos" valor={r.impactos} />

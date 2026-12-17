@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
-import { compararSetores, importarGuias, type ComparacaoSetor } from '../hooks/api';
+import { compararSetores, type ComparacaoSetor } from '../hooks/api';
 import {
   useAlterarAtivoMotivoSugerido,
   useExcluirFonteExcluida,
@@ -11,23 +11,15 @@ import {
   useMotivosSugeridos,
   useSalvarFonteExcluida,
 } from '../hooks/useConfigGuias';
-import {
-  formatarResumoImportacao,
-  intervaloImportacao,
-  periodoPadraoImportacao,
-  proximaOrdemMotivo,
-  validarFonteExcluida,
-} from '../utils/configuracao';
-import { diaLab } from '../utils/datas';
+import { proximaOrdemMotivo, validarFonteExcluida } from '../utils/configuracao';
 import { ROTULO_SETOR, type SetorGuia } from '../utils/dominio';
 import { BOTAO_SEC, CAMPO, CARD } from './compartilhados';
 
 // Configuração da Situação de Guias (canGerenciarGuias; RLS de guia_fontes_excluidas e
-// guia_motivos_sugeridos): quais fontes pagadoras ficam fora da fila, as sugestões de motivo e o
-// reprocessamento manual de um período (guias-importar). "Setores dos usuários" compara o setor
-// no apLIS com o cargo no FlowLab (guias-setores-usuarios), que decide o setor das guias.
+// guia_motivos_sugeridos): quais fontes pagadoras ficam fora da fila e as sugestões de motivo.
+// "Setores dos usuários" compara o setor no apLIS com o cargo no FlowLab (guias-setores-usuarios), que decide o setor das guias.
 
-type Aba = 'fontes' | 'motivos' | 'importar' | 'setores';
+type Aba = 'fontes' | 'motivos' | 'setores';
 
 const mensagemErro = (e: unknown): string | null => (e instanceof Error ? e.message : null);
 
@@ -57,7 +49,6 @@ const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
             [
               ['fontes', 'Fontes excluídas'],
               ['motivos', 'Motivos sugeridos'],
-              ['importar', 'Importar período'],
               ['setores', 'Setores dos usuários'],
             ] as const
           ).map(([id, rotulo]) => (
@@ -76,7 +67,6 @@ const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
         <div className="min-h-0 flex-1 overflow-y-auto">
           {aba === 'fontes' && <Fontes />}
           {aba === 'motivos' && <Motivos />}
-          {aba === 'importar' && <Importar />}
           {aba === 'setores' && <Setores />}
         </div>
       </div>
@@ -221,66 +211,6 @@ const Motivos: React.FC = () => {
           </li>
         ))}
       </ul>
-    </div>
-  );
-};
-
-const Importar: React.FC = () => {
-  const [periodo, setPeriodo] = useState(periodoPadraoImportacao);
-  const [rodando, setRodando] = useState(false);
-  const [resultado, setResultado] = useState<string | null>(null);
-
-  const rodar = async () => {
-    const intervalo = intervaloImportacao(periodo.desde, periodo.ate);
-    if (!intervalo) {
-      setResultado('Informe um período válido.');
-      return;
-    }
-    setRodando(true);
-    setResultado(null);
-    try {
-      const resumos = await importarGuias(intervalo.desdeIso, intervalo.ateIso);
-      setResultado(formatarResumoImportacao(resumos));
-    } catch (e) {
-      setResultado(e instanceof Error ? e.message : 'Não foi possível importar.');
-    } finally {
-      setRodando(false);
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <p className="text-sm text-gray-600 dark:text-gray-400">
-        Relê no backup do apLIS um período (até 31 dias) e inclui na fila as requisições admitidas que ainda faltam. Nenhuma guia existente muda de status. Use para a carga inicial ou para recuperar uma falha de leitura.
-      </p>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
-          De
-          <input
-            type="date"
-            className={CAMPO}
-            value={periodo.desde}
-            max={periodo.ate}
-            onChange={(e) => setPeriodo((p) => ({ ...p, desde: e.target.value }))}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
-          Até
-          <input
-            type="date"
-            className={CAMPO}
-            value={periodo.ate}
-            min={periodo.desde}
-            max={diaLab(0)}
-            onChange={(e) => setPeriodo((p) => ({ ...p, ate: e.target.value }))}
-          />
-        </label>
-        <button type="button" className={BOTAO_SEC} onClick={() => void rodar()} disabled={rodando || !periodo.desde || !periodo.ate}>
-          {rodando && <Loader2 className="h-4 w-4 animate-spin" />}
-          Importar
-        </button>
-      </div>
-      {resultado && <p className="text-sm text-gray-700 dark:text-gray-300" aria-live="polite">{resultado}</p>}
     </div>
   );
 };

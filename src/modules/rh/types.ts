@@ -16,7 +16,8 @@ export interface Colaborador {
   matricula: string | null;
   createdAt: string;
   updatedAt: string;
-  usuarioVinculado: { nome: string; email: string } | null;
+  /** desativado: login bloqueado em Usuários (user_profiles.disabled_at), dados intactos. */
+  usuarioVinculado: { nome: string; email: string; desativado: boolean } | null;
   /**
    * Nomes dos gestores do departamento (departamento_responsaveis), em ordem de nome.
    * Vazio sem departamento ou com departamento sem gestor. O antigo gestor por pessoa

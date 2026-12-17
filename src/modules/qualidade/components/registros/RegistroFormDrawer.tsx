@@ -21,6 +21,9 @@ import {
   type Registro,
 } from '../../ocorrenciaRegistros.js';
 import { CLASSIFICACOES, formatarData } from '../../domain/ocorrenciaRegistro.js';
+import { maiorRisco, pendencia, vazia, type ClassificacaoEnvolvido } from '../../domain/classificacaoEnvolvido.js';
+import { listarDegraus } from '../../medidasDisciplinares.js';
+import { ClassificacaoEnvolvidos } from './ClassificacaoEnvolvidos.js';
 import { ComboboxBusca } from '../ui/ComboboxBusca.js';
 import { DrawerLateral } from '../../../../components/ui/DrawerLateral.js';
 import { TEXTO_FRACO, TOM } from '../ui/tons.js';
@@ -44,7 +47,15 @@ function dadosIniciais(registro?: Registro, origem?: OcorrenciaDTO): DadosRascun
     setores_relacionados: registro?.setores_relacionados ?? [],
     classificacao: registro?.classificacao ?? '',
     justificativa_classificacao: registro?.justificativa_classificacao ?? '',
-    envolvidos: registro?.envolvidos.map((e) => e.colaborador_id) ?? [],
+    envolvidos:
+      registro?.envolvidos.map((e): ClassificacaoEnvolvido => ({
+        colaborador_id: e.colaborador_id,
+        classificacao: e.classificacao ?? '',
+        medida_id: e.medida_id ?? '',
+        justificativa: e.justificativa ?? '',
+        ia_sugestao: e.ia_sugestao,
+        ia_divergencia_justificativa: e.ia_divergencia_justificativa ?? '',
+      })) ?? [],
   };
 }
 
@@ -108,6 +119,7 @@ export function RegistroFormDrawer({
   const { data: colaboradores } = useQuery({ queryKey: ['oc-colaboradores'], queryFn: colaboradoresOpcoes });
   const { data: prazo } = useQuery({ queryKey: ['oc-prazo-previsto'], queryFn: prazoPrevisto });
   const { data: registros } = useQuery({ queryKey: ['oc-registros'], queryFn: listarRegistros });
+  const { data: degraus } = useQuery({ queryKey: ['qa-medidas'], queryFn: listarDegraus });
   const anexos = registros?.find((r) => r.id === id)?.anexos ?? [];
 
   const mudar = <K extends keyof DadosRascunho>(campo: K, valor: DadosRascunho[K]) => {
@@ -116,16 +128,20 @@ export function RegistroFormDrawer({
   };
 
   const nomeColaborador = (cid: string) => colaboradores?.find((c) => c.id === cid)?.nome ?? '…';
+  const idsEnvolvidos = dados.envolvidos.map((e) => e.colaborador_id);
   const departamento = departamentos?.find((d) => d.id === dados.departamento_id);
   // Mesma regra de qa_oc_enviar_supervisor: responsáveis do setor que não são envolvidos.
-  const candidatos = (departamento?.responsaveis ?? []).filter((cid) => !dados.envolvidos.includes(cid));
+  const candidatos = (departamento?.responsaveis ?? []).filter((cid) => !idsEnvolvidos.includes(cid));
   const supervisorId = candidatos.length === 1 ? candidatos[0] : supervisorEscolhido;
-  const semConta = dados.envolvidos.filter((cid) => colaboradores?.find((c) => c.id === cid)?.tem_conta === false);
+  const semConta = idsEnvolvidos.filter((cid) => colaboradores?.find((c) => c.id === cid)?.tem_conta === false);
   const motivoNome = motivos?.find((m) => m.id === dados.motivo_id)?.nome;
-  const risco = CLASSIFICACOES.find((c) => c.valor === dados.classificacao);
+  const risco = CLASSIFICACOES.find((c) => c.valor === maiorRisco(dados.envolvidos));
+  const pendentes = dados.envolvidos
+    .map((e) => ({ nome: nomeColaborador(e.colaborador_id), falta: pendencia(e) }))
+    .filter((x): x is { nome: string; falta: string } => !!x.falta);
 
   const opcoesEnvolvidos = useMemo(
-    () => (colaboradores ?? []).filter((c) => !dados.envolvidos.includes(c.id)),
+    () => (colaboradores ?? []).filter((c) => !dados.envolvidos.some((e) => e.colaborador_id === c.id)),
     [colaboradores, dados.envolvidos],
   );
 
@@ -197,7 +213,7 @@ export function RegistroFormDrawer({
               <button
                 type="button"
                 className={BTN_PRIMARIO}
-                disabled={!!ocupado || !supervisorId}
+                disabled={!!ocupado || !supervisorId || pendentes.length > 0}
                 onClick={() =>
                   executar('enviar', async () => {
                     const rid = await salvar();
@@ -368,17 +384,17 @@ export function RegistroFormDrawer({
               <ComboboxBusca
                 itens={opcoesEnvolvidos}
                 valor=""
-                onMudar={(cid) => cid && mudar('envolvidos', [...dados.envolvidos, cid])}
+                onMudar={(cid) => cid && mudar('envolvidos', [...dados.envolvidos, vazia(cid)])}
                 placeholder="Buscar colaborador"
                 ariaLabel="Adicionar colaborador envolvido"
               />
               <Chips
-                itens={dados.envolvidos.map((cid) => ({
+                itens={idsEnvolvidos.map((cid) => ({
                   id: cid,
                   nome: nomeColaborador(cid),
                   aviso: semConta.includes(cid) ? 'Sem conta no FlowLab: não consegue assinar. Peça à TI.' : undefined,
                 }))}
-                aoRemover={(cid) => mudar('envolvidos', dados.envolvidos.filter((x) => x !== cid))}
+                aoRemover={(cid) => mudar('envolvidos', dados.envolvidos.filter((x) => x.colaborador_id !== cid))}
               />
               {semConta.length > 0 && (
                 <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">
@@ -409,36 +425,17 @@ export function RegistroFormDrawer({
 
         {passo === 3 && (
           <div className="space-y-4">
-            <p className={TEXTO_FRACO}>A Qualidade escolhe o nível e justifica, como no POP-QL-01.</p>
-            <fieldset>
-              <legend className={ROTULO}>Classificação do risco</legend>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {CLASSIFICACOES.map((c) => (
-                  <button
-                    key={c.valor}
-                    type="button"
-                    aria-pressed={dados.classificacao === c.valor}
-                    onClick={() => mudar('classificacao', c.valor)}
-                    className={`rounded-xl border px-4 py-2 text-sm font-medium ${
-                      dados.classificacao === c.valor
-                        ? `${TOM[c.tom].pilula} ${TOM[c.tom].anel}`
-                        : 'border-gray-200 text-slate-600 dark:border-white/10 dark:text-slate-300'
-                    }`}
-                  >
-                    {c.rotulo}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <label className={ROTULO}>
-              Justificativa da classificação
-              <textarea
-                className={CAMPO}
-                rows={3}
-                value={dados.justificativa_classificacao}
-                onChange={(e) => mudar('justificativa_classificacao', e.target.value)}
-              />
-            </label>
+            <ClassificacaoEnvolvidos
+              envolvidos={dados.envolvidos}
+              aoMudar={(envolvidos) => mudar('envolvidos', envolvidos)}
+              colaboradores={colaboradores ?? []}
+              degraus={degraus ?? []}
+              departamentos={departamentos ?? []}
+              motivoId={dados.motivo_id}
+              departamentoId={dados.departamento_id}
+              descricao={dados.descricao}
+              registroId={id}
+            />
 
             <div>
               <span className={ROTULO}>Evidências (opcional)</span>
@@ -507,12 +504,23 @@ export function RegistroFormDrawer({
               {motivoNome ?? 'Sem motivo'} · fato em {formatarData(dados.data_fato)}
             </Resumo>
             <Resumo titulo="Setor e envolvidos" aoEditar={() => setPasso(2)}>
-              {departamento?.nome ?? 'Sem setor'} · {dados.envolvidos.map(nomeColaborador).join(', ') || 'sem envolvidos'}
+              {departamento?.nome ?? 'Sem setor'} · {idsEnvolvidos.map(nomeColaborador).join(', ') || 'sem envolvidos'}
             </Resumo>
             <Resumo titulo="Classificação" aoEditar={() => setPasso(3)}>
-              {risco ? `Risco ${risco.rotulo.toLowerCase()}` : 'Sem classificação'} · {anexos.length} evidência(s),{' '}
+              {risco ? `Risco ${risco.rotulo.toLowerCase()}` : 'Sem classificação'}
+              {dados.envolvidos.some((e) => e.medida_id) &&
+                ` · medidas: ${dados.envolvidos
+                  .filter((e) => e.medida_id)
+                  .map((e) => `${nomeColaborador(e.colaborador_id)} (${degraus?.find((d) => d.id === e.medida_id)?.nome ?? '—'})`)
+                  .join(', ')}`}{' '}
+              · {anexos.length} evidência(s),{' '}
               {anexos.filter((a) => a.visivel_colaborador).length} visível(is) ao colaborador
             </Resumo>
+            {pendentes.length > 0 && (
+              <p className={`rounded-xl border px-4 py-3 text-sm ${TOM.amber.pilula}`}>
+                Antes de enviar, na Classificação: {pendentes.map((x) => `${x.nome} (${x.falta})`).join('; ')}.
+              </p>
+            )}
             {supervisorId ? (
               <p className={`rounded-xl border px-4 py-3 text-sm ${TOM.blue.pilula}`}>
                 <strong>{nomeColaborador(supervisorId)}</strong> recebe agora e tem até <strong>{formatarData(prazo)}</strong> para

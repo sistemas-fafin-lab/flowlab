@@ -99,6 +99,7 @@ const RiscosDashboardPage = telaSobDemanda(carregarQualidade, 'RiscosDashboardPa
 const RiscosMatrizPage = telaSobDemanda(carregarQualidade, 'RiscosMatrizPage');
 const ContingenciasPage = telaSobDemanda(carregarQualidade, 'ContingenciasPage');
 const CorrelacaoRiscosOcorrenciasPage = telaSobDemanda(carregarQualidade, 'CorrelacaoRiscosOcorrenciasPage');
+const MedidasDisciplinaresPage = telaSobDemanda(carregarQualidade, 'MedidasDisciplinaresPage');
 const QualidadeEpisPage = telaSobDemanda(carregarQualidade, 'EpisPage');
 
 const BoardPage = telaSobDemanda(() => import('./modules/board'), 'BoardPage');
@@ -587,6 +588,16 @@ const AuthenticatedApp: React.FC = () => {
             <ProtectedRoute anyOf={['canViewQualidade', 'canManageQualidade']} permissions={userPermissions}>
               <QualidadeProviders>
                 <ContingenciasPage />
+              </QualidadeProviders>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/qualidade/riscos/medidas"
+          element={
+            <ProtectedRoute anyOf={['canViewQualidade', 'canManageQualidade']} permissions={userPermissions}>
+              <QualidadeProviders>
+                <MedidasDisciplinaresPage />
               </QualidadeProviders>
             </ProtectedRoute>
           }

@@ -1,11 +1,11 @@
 // api/_lib/guias/sincronizar.ts
 // Leituras que alimentam a fila de guias, com log em guia_importacoes:
-//   reconciliarBackup     backup do apLIS (bdlab, ~1 dia de atraso): toda requisição admitida no
-//                         apLIS e os pedidos externos, menos as fontes excluídas. É a fonte da fila;
+//   reconciliarBackup     backup do apLIS (bdlab, ~1 dia de atraso), DESLIGADO (BACKUP_APLIS_ATIVO):
+//                         devolve 'nao_configurado' sem ler nada;
 //   sincronizarAdmissao   banco do sistema de Admissão, DESLIGADO (bancoAdmissao.ts, ADMISSAO_ATIVA):
 //                         devolve 'nao_configurado' sem ler nada.
-// As telas disparam e a trava do banco limita a uma leitura a cada 5 min. A outra entrada é o
-// envio bipado (envio.ts). Falha de leitura nunca derruba a tela: vira `erro` no resumo e no log,
+// Com as duas desligadas, a única entrada da fila é o envio bipado (envio.ts). Religadas, as telas
+// disparam e a trava do banco limita a uma leitura a cada 5 min. Falha de leitura nunca derruba a tela: vira `erro` no resumo e no log,
 // e a próxima leitura recomeça da mesma marca d'água.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -19,6 +19,9 @@ import { registrarAdmissoes, type AdmissaoLida, type ResumoRegistro } from './re
 
 export type Fonte = 'admissao' | 'aplis';
 export type Disparo = 'tela' | 'rotina' | 'manual';
+
+/** Leitura do backup do apLIS desligada em 17/12/2026: a fila só recebe guias pelo bipe. */
+export const BACKUP_APLIS_ATIVO = false;
 
 export const INTERVALO_TELA_S = 5 * 60;
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -148,7 +151,7 @@ export function dependenciasPadrao(cliente: SupabaseClient = getSupabaseAdminCli
     configurado: (fonte) =>
       fonte === 'admissao'
         ? bancoAdmissaoConfigurado()
-        : Boolean(process.env.DB_HOST?.trim() && process.env.DB_USER?.trim()),
+        : BACKUP_APLIS_ATIVO && Boolean(process.env.DB_HOST?.trim() && process.env.DB_USER?.trim()),
     async reservar(fonte, intervaloSegundos) {
       const { data, error } = await cliente.rpc('guia_reservar_sincronizacao', {
         p_fonte: fonte,
