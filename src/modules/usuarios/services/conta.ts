@@ -174,6 +174,13 @@ function enviarAvisoTrocaDeEmail(params: { nome: string; emailAntigo: string; em
 export interface EntradaSalvarEdicaoUsuario {
   userId: string;
   nome: string;
+  nomeAtual: string;
+  /**
+   * Quem edita tem `canManageRoles`: grava nome, cargo e departamento direto no perfil. Sem ela,
+   * o nome vai pela RPC `usuario_definir_nome` (`canManageUsers`), o cargo não muda e o
+   * departamento só muda pelo colaborador do RH.
+   */
+  podeGerirCargos: boolean;
   email: string;
   emailAtual: string;
   loginAplis: string;
@@ -194,6 +201,7 @@ export interface ResultadoSalvarEdicaoUsuario {
   emailAlterado: boolean;
   novoEmail: string;
   departamentoRh: ResultadoDepartamentoRh | null;
+  departamentoNaoGravado: boolean;
 }
 
 /**
@@ -202,7 +210,8 @@ export interface ResultadoSalvarEdicaoUsuario {
  *    e a troca de e-mail derruba o acesso antigo na hora
  * 2. E-mail (RPC `change_user_email` + aviso `user_email_changed` best-effort)
  * 3. Login do apLIS (RPC `definir_login_aplis`)
- * 4. Update de `user_profiles` (nome, cargo e, só se mudou, departamento)
+ * 4. Com `canManageRoles`: update de `user_profiles` (nome, cargo e, só se mudou, departamento),
+ *    conferindo a linha alterada. Sem ela: só o nome, pela RPC `usuario_definir_nome`
  * 5. Alçada (upsert em `user_approval_limits`; erro apenas no console)
  * 6. Departamento pelo RH (`definirDepartamentoDoUsuario`)
  */
@@ -240,17 +249,30 @@ export async function salvarEdicaoUsuario(
   // departamento do RH passa para a conta pelo trigger colaboradores_seguir_departamento, e regravar
   // o valor antigo do formulário desfaria isso. Quando muda, definirDepartamentoDoUsuario (abaixo)
   // leva a troca para o colaborador.
-  const { error } = await supabase
-    .from('user_profiles')
-    .update({
-      name: entrada.nome,
-      custom_role_id: entrada.customRoleId || null,
-      ...(entrada.departamento !== entrada.departamentoAtual ? { department: entrada.departamento } : {}),
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', entrada.userId);
+  if (entrada.podeGerirCargos) {
+    // A RLS recusa sem erro (0 linhas): sem a conferência a tela dizia que salvou.
+    const { data, error } = await supabase
+      .from('user_profiles')
+      .update({
+        name: entrada.nome,
+        custom_role_id: entrada.customRoleId || null,
+        ...(entrada.departamento !== entrada.departamentoAtual ? { department: entrada.departamento } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', entrada.userId)
+      .select('id');
 
-  if (error) throw error;
+    if (error) throw error;
+    if (!data?.length) {
+      throw new ErroContaUsuario('O usuário não foi alterado: sem permissão, ou ele não existe mais. Recarregue a página.');
+    }
+  } else if (entrada.nome.trim() !== entrada.nomeAtual.trim()) {
+    const { error } = await supabase.rpc('usuario_definir_nome', {
+      p_user: entrada.userId,
+      p_nome: entrada.nome,
+    });
+    if (error) throw new ErroContaUsuario(error.message);
+  }
 
   if (entrada.alcada) {
     await salvarAlcadaDoUsuario(entrada.userId, entrada.alcada);
@@ -265,5 +287,7 @@ export async function salvarEdicaoUsuario(
     emailAlterado,
     novoEmail,
     departamentoRh,
+    departamentoNaoGravado:
+      !entrada.podeGerirCargos && departamentoRh !== null && departamentoRh.situacao !== 'ok',
   };
 }

@@ -7,6 +7,7 @@ import { textoFormatadoHtml } from '../../../../utils/textoFormatado';
 import { ROTULO_DO_TIPO } from '../../domain/rotulos';
 import { avisarEstoqueDaNovaSolicitacao } from '../../services/avisos';
 import { validarAnexos } from './compartilhado';
+import { mensagemDoErro } from '../../../../utils/mensagemDoErro';
 
 interface Props {
   /** Fechado, não aparece, mas o rascunho continua guardado para quando reabrir. */
@@ -220,7 +221,7 @@ const NovaSolicitacaoForm: React.FC<Props> = ({
       showSuccess('Solicitação criada com sucesso!');
     } catch (error) {
       console.error('Erro ao criar solicitação:', error);
-      showError('Erro ao criar solicitação. Tente novamente.');
+      showError('Erro ao criar solicitação', mensagemDoErro(error, 'Tente novamente.'));
     } finally {
       setIsSubmitting(false);
     }

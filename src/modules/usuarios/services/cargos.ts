@@ -60,7 +60,7 @@ export async function criarCargo(dados: DadosCargo): Promise<void> {
 }
 
 export async function editarCargo(id: string, dados: DadosCargo): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('custom_roles')
     .update({
       name: dados.name.trim(),
@@ -69,16 +69,21 @@ export async function editarCargo(id: string, dados: DadosCargo): Promise<void> 
       board_id: dados.boardId || null,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', id);
+    .eq('id', id)
+    .select('id');
 
   if (error) throw error;
+  // A RLS recusa sem erro (0 linhas) quem não tem canManageRoles.
+  if (!data?.length) throw new Error('Sem permissão para alterar cargos.');
 }
 
 export async function excluirCargo(id: string): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('custom_roles')
     .delete()
-    .eq('id', id);
+    .eq('id', id)
+    .select('id');
 
   if (error) throw error;
+  if (!data?.length) throw new Error('Sem permissão para excluir cargos, ou o cargo é de sistema.');
 }

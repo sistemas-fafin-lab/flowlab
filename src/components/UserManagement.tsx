@@ -6,6 +6,7 @@ import { useNotification } from '../hooks/useNotification';
 import { useDialog } from '../hooks/useDialog';
 import { UserProfile, CustomRole } from '../types';
 import { DEPARTMENTS, getDepartmentLabel, ALL_PERMISSION_KEYS, hasPermission } from '../utils/permissions';
+import { mensagemDoErro } from '../utils/mensagemDoErro';
 import { useBoards } from '../modules/board';
 import Notification from './Notification';
 import ConfirmDialog from './ConfirmDialog';
@@ -217,10 +218,12 @@ const UserManagement: React.FC = () => {
   };
 
   // ─── Roles CRUD helpers ─────────────────────────────────────────────────────
+  // Cargos: o banco só deixa gravar com canManageRoles; sem ela a aba é só leitura.
+  const podeGerirCargos = hasPermission(userProfile?.permissions || [], 'canManageRoles');
   const handleEditRole = (role: CustomRole) => setCargoEmEdicao(role);
 
   const handleDeleteRole = async (role: CustomRole) => {
-    if (role.isSystem) return;
+    if (role.isSystem || !podeGerirCargos) return;
     if (!window.confirm(`Deseja realmente excluir o cargo "${role.name}"? Usuários vinculados ficarão sem cargo.`)) return;
 
     try {
@@ -228,7 +231,7 @@ const UserManagement: React.FC = () => {
       showSuccess('Cargo excluído com sucesso!');
     } catch (error) {
       console.error('Erro ao excluir cargo:', error);
-      showError('Erro ao excluir cargo.');
+      showError(mensagemDoErro(error, 'Erro ao excluir cargo.'));
     }
   };
 
@@ -743,6 +746,12 @@ const UserManagement: React.FC = () => {
       {/* ─── Aba: Cargos e Permissões ─────────────────────────────────────── */}
       {activeTab === 'roles' && (
         <div className="space-y-6 animate-fade-in-up">
+          {!podeGerirCargos && (
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Só leitura: criar, editar e excluir cargos é para quem gerencia cargos.
+            </p>
+          )}
+          {podeGerirCargos && (
           <div className="flex justify-end">
             <button
               onClick={() => setCargoEmEdicao('novo')}
@@ -752,6 +761,7 @@ const UserManagement: React.FC = () => {
               Novo Cargo
             </button>
           </div>
+          )}
 
           {/* Roles List */}
           {loadingRoles ? (
@@ -800,6 +810,7 @@ const UserManagement: React.FC = () => {
                             }
                           </div>
                         </div>
+                        {podeGerirCargos && (
                         <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
                           <button
                             onClick={() => handleEditRole(role)}
@@ -818,6 +829,7 @@ const UserManagement: React.FC = () => {
                             </button>
                           )}
                         </div>
+                        )}
                       </div>
 
                       {/* Description */}

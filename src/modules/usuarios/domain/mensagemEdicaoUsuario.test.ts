@@ -114,4 +114,39 @@ describe('mensagemAposSalvarUsuario', () => {
         'Os 3 pedidos de pagamento que aguardavam autorização foram para o gestor do novo departamento, que recebe um e-mail.',
     });
   });
+
+  it('sem gerir cargos, avisa que o departamento não mudou quando o usuário não tem colaborador no RH', () => {
+    expect(
+      mensagemAposSalvarUsuario({
+        emailAlterado: false,
+        ehProprioUsuario: false,
+        novoEmail: 'ana@lab.com',
+        departamento: 'TI',
+        departamentoRh: { situacao: 'sem_colaborador', movidos: 0 },
+        departamentoNaoGravado: true,
+      }),
+    ).toEqual({
+      tipo: 'warning',
+      titulo: 'Usuário atualizado, mas o departamento não mudou',
+      texto:
+        'Este usuário não tem colaborador no RH. Vincule-o a um colaborador, ou peça a quem gerencia cargos para trocar o departamento.',
+    });
+  });
+
+  it('sem gerir cargos, avisa que o departamento não mudou quando ele não existe ativo no RH', () => {
+    expect(
+      mensagemAposSalvarUsuario({
+        emailAlterado: false,
+        ehProprioUsuario: false,
+        novoEmail: 'ana@lab.com',
+        departamento: 'Compras',
+        departamentoRh: { situacao: 'sem_departamento', movidos: 0 },
+        departamentoNaoGravado: true,
+      }),
+    ).toEqual({
+      tipo: 'warning',
+      titulo: 'Usuário atualizado, mas o departamento não mudou',
+      texto: 'Não há departamento "Compras" ativo no RH. Crie-o na aba Departamentos ou escolha outro.',
+    });
+  });
 });

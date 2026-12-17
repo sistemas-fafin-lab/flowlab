@@ -7,7 +7,10 @@ export const PERIODO_AREA_TECNICA = 'Área técnica';
 
 export type DepartamentoDoPeriodo = typeof PERIODO_GERAL | typeof PERIODO_AREA_TECNICA;
 
-/** Departamentos que seguem o período da Área Técnica; os outros seguem o geral. */
+/**
+ * Departamentos que seguem o período da Área Técnica; os outros seguem o geral.
+ * A mesma lista está no banco (`solicitacao_periodo_do_departamento`): mude os dois juntos.
+ */
 const DEPARTAMENTOS_DO_PERIODO_TECNICO = [PERIODO_AREA_TECNICA, 'Biologia Molecular', 'Qualidade', 'Transporte'];
 
 /** Qual período vale para o departamento do usuário. */
@@ -24,12 +27,16 @@ export interface PeriodoDeSolicitacoes {
 
 /**
  * Se o período está aberto no dia do mês: do início ao fim, inclusive. Sem
- * configuração, está aberto. Um período que vira o mês (início 25, fim 5) nunca
- * abre com esta regra; é o comportamento de hoje, mantido de propósito.
+ * configuração, está aberto. Um período que vira o mês (início 25, fim 5) vale do
+ * dia 25 ao fim do mês e do dia 1 ao 5. A mesma regra está no banco
+ * (`solicitacao_periodo_aberto`), que barra a SM fora do período.
  */
 export function periodoAberto(periodo: PeriodoDeSolicitacoes | null, diaDoMes: number): boolean {
   if (!periodo) return true;
-  return diaDoMes >= periodo.start_day && diaDoMes <= periodo.end_day;
+  const { start_day: inicio, end_day: fim } = periodo;
+  return inicio <= fim
+    ? diaDoMes >= inicio && diaDoMes <= fim
+    : diaDoMes >= inicio || diaDoMes <= fim;
 }
 
 /**

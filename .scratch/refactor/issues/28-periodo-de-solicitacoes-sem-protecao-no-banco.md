@@ -6,7 +6,7 @@ Técnica deixa de ter duas linhas.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-triage
+**Status:** ready-for-human — código pronto e aplicado no teste (migration `20261217150000`); falta produção e o teste logado.
 
 - [x] Conferir na **produção**, só leitura, as políticas da tabela de períodos e as linhas
       que existem: iguais ao teste (09/12).
@@ -75,3 +75,18 @@ Proposta (a decidir):
    departamento do perfil de quem grava e o dia em `America/Sao_Paulo`, e deixa passar quem tem
    `canApproveRequests`. É o mesmo que a tela faz hoje.
 5. Junto: INSERT de `requests` só em nome próprio.
+
+**17/Dez/2026 — decisões do usuário e implementação.** Tudo da proposta, e o período que vira
+o mês passa a valer (25 a 5 = do dia 25 ao fim do mês e do 1 ao 5).
+- Migration `20261217150000_periodo_de_solicitacoes_no_banco.sql`: leitura do período para
+  logado e gravação só com `canConfigureRequestPeriods`; `anon` sem privilégios; sai a linha
+  `Área Técnica` e entra um único em `lower(department)` (o `unique_department` fica, porque o
+  upsert da tela usa `ON CONFLICT (department)`); o gatilho `trigger_requests_sm_no_periodo`
+  recusa SM fora do período (mesma regra da tela, dia de São Paulo, quem tem
+  `canApproveRequests` passa); INSERT de `requests` só em nome próprio.
+- `periodoAberto` aceita o período que vira o mês (com teste). A mensagem do banco chega à tela
+  ao criar a solicitação (`useInventory.addRequest` e `NovaSolicitacaoForm`).
+- Ensaiada no teste com `ROLLBACK` e aplicada/registrada: o usuário comum é barrado na SM fora
+  do período, abre SC, não grava em nome de outro e não altera o período; quem configura
+  altera; quem aprova abre SM fora do período; com o período aberto, o comum abre SM.
+- **Falta:** produção e o teste logado (configurar o período e abrir SM dentro e fora dele).

@@ -3,6 +3,7 @@ import { AlertTriangle, Check, DollarSign, Lock } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { UserProfile, Department, CustomRole } from '../../types';
 import { DEPARTMENTS, getDepartmentLabel, ALL_PERMISSION_KEYS, hasPermission } from '../../utils/permissions';
+import { mensagemDoErro } from '../../utils/mensagemDoErro';
 import { cpfDaEdicao, formatCPF } from '../../utils/cpf';
 import {
   ErroContaUsuario,
@@ -50,6 +51,8 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
   usuario, limite, cargos, niveis, rotuloNivel, notificar, aoFechar,
 }) => {
   const { userProfile } = useAuth();
+  // Cargo só muda com canManageRoles (a mesma chave do banco); sem ela o seletor é só leitura.
+  const podeGerirCargos = hasPermission(userProfile?.permissions || [], 'canManageRoles');
   const { showSuccess, showError, showWarning } = notificar;
   const salvarEdicaoMutation = useSalvarEdicaoUsuario();
   const isSubmitting = salvarEdicaoMutation.isPending;
@@ -134,6 +137,8 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
       const resultado = await salvarEdicaoMutation.mutateAsync({
         userId: usuario.id,
         nome: formData.name,
+        nomeAtual: usuario.name || '',
+        podeGerirCargos,
         email: formData.email,
         emailAtual: usuario.email,
         loginAplis,
@@ -162,6 +167,7 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
         novoEmail: resultado.novoEmail,
         departamento: formData.department,
         departamentoRh: resultado.departamentoRh,
+        departamentoNaoGravado: resultado.departamentoNaoGravado,
       });
 
       if (mensagem.tipo === 'warning') {
@@ -177,7 +183,7 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
         return;
       }
       console.error('Erro ao salvar usuário:', error);
-      showError('Erro ao salvar usuário. Tente novamente.');
+      showError(mensagemDoErro(error, 'Erro ao salvar usuário. Tente novamente.'));
     }
   };
 
@@ -335,6 +341,11 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
           <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
             Cargo *
           </label>
+          {!podeGerirCargos && (
+            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
+              Só quem gerencia cargos troca o cargo de um usuário.
+            </p>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
             {cargos.map(role => {
               const isSelected = formData.customRoleId === role.id;
@@ -344,8 +355,9 @@ const UsuarioEdicaoModal: React.FC<UsuarioEdicaoModalProps> = ({
                 <button
                   key={role.id}
                   type="button"
-                  onClick={() => setFormData(prev => ({ ...prev, customRoleId: role.id }))}
-                  className={`relative group text-left rounded-xl border-2 p-3 transition-all duration-150 ${
+                  onClick={() => podeGerirCargos && setFormData(prev => ({ ...prev, customRoleId: role.id }))}
+                  disabled={!podeGerirCargos && !isSelected}
+                  className={`relative group text-left rounded-xl border-2 p-3 transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed ${
                     isSelected
                       ? 'border-blue-500 dark:border-blue-400 bg-blue-50 dark:bg-blue-900/20 shadow-md shadow-blue-500/10'
                       : 'border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700/30 hover:border-blue-300 dark:hover:border-blue-600 hover:shadow-sm'

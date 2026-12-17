@@ -38,9 +38,14 @@ describe('periodoAberto', () => {
     expect(periodoAberto(null, 20)).toBe(true);
   });
 
-  it('um período que vira o mês (25 a 5) nunca abre, como hoje', () => {
-    expect(periodoAberto({ start_day: 25, end_day: 5 }, 28)).toBe(false);
-    expect(periodoAberto({ start_day: 25, end_day: 5 }, 3)).toBe(false);
+  it('um período que vira o mês (25 a 5) abre do dia 25 ao fim do mês e do dia 1 ao 5', () => {
+    const do25Ao5 = { start_day: 25, end_day: 5 };
+    expect(periodoAberto(do25Ao5, 25)).toBe(true);
+    expect(periodoAberto(do25Ao5, 31)).toBe(true);
+    expect(periodoAberto(do25Ao5, 1)).toBe(true);
+    expect(periodoAberto(do25Ao5, 5)).toBe(true);
+    expect(periodoAberto(do25Ao5, 6)).toBe(false);
+    expect(periodoAberto(do25Ao5, 24)).toBe(false);
   });
 });
 

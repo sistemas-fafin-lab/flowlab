@@ -11,6 +11,11 @@ export interface EntradaMensagemEdicaoUsuario {
   novoEmail: string;
   departamento: string;
   departamentoRh: ResultadoDepartamentoRh | null;
+  /**
+   * Quem não gerencia cargos só muda o departamento pelo colaborador do RH: se o RH não
+   * levou a troca (sem colaborador ou sem o departamento), a conta ficou como estava.
+   */
+  departamentoNaoGravado?: boolean;
 }
 
 export interface MensagemAposSalvarUsuario {
@@ -22,6 +27,17 @@ export interface MensagemAposSalvarUsuario {
 export function mensagemAposSalvarUsuario(
   entrada: EntradaMensagemEdicaoUsuario,
 ): MensagemAposSalvarUsuario {
+  if (entrada.departamentoNaoGravado) {
+    return {
+      tipo: 'warning',
+      titulo: 'Usuário atualizado, mas o departamento não mudou',
+      texto:
+        entrada.departamentoRh?.situacao === 'sem_departamento'
+          ? `Não há departamento "${entrada.departamento}" ativo no RH. Crie-o na aba Departamentos ou escolha outro.`
+          : 'Este usuário não tem colaborador no RH. Vincule-o a um colaborador, ou peça a quem gerencia cargos para trocar o departamento.',
+    };
+  }
+
   if (entrada.departamentoRh?.situacao === 'sem_colaborador') {
     return {
       tipo: 'warning',

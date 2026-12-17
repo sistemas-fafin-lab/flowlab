@@ -6,6 +6,7 @@
 import { useCallback, type SetStateAction } from 'react';
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
+import { mensagemDoErro as textoDoErro } from '../utils/mensagemDoErro';
 import type {
   Product,
   StockMovement,
@@ -594,7 +595,8 @@ export const useInventory = ({ include = ALL_DATASETS }: UseInventoryOptions = {
       await invalidarSolicitacoes();
       return data;
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : 'Failed to add request');
+      // O erro do banco (ex.: SM fora do período) chega à tela com a mensagem dele.
+      throw new Error(textoDoErro(err, 'Não foi possível criar a solicitação.'));
     }
   };
 

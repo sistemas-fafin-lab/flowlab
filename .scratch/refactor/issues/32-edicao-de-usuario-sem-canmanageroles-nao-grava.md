@@ -7,7 +7,7 @@ e avisa quando a gravação não alterou nada.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-triage
+**Status:** ready-for-human — código pronto e aplicado no teste (migration `20261217160000`); falta produção e o teste logado.
 
 - [ ] Reproduzir no banco de teste logado com um usuário do cargo RH: editar o nome de um
       colega e salvar; editar um cargo na aba de cargos e salvar.
@@ -78,3 +78,18 @@ Proposta (a decidir):
 3. O UPDATE de `user_profiles` e as gravações de cargo conferem `.select('id')` e avisam quando
    nada foi alterado.
 4. A aba de cargos fica só leitura (ou escondida) sem `canManageRoles`.
+
+**17/Dez/2026 — decisões do usuário e implementação.** Quem gerencia usuários corrige o nome;
+cargos ficam só leitura sem `canManageRoles`.
+- Migration `20261217160000_usuario_definir_nome.sql`: RPC `usuario_definir_nome` (com
+  `canManageUsers` ou `canManageRoles`), que grava só o nome; o UPDATE da tabela continua fechado.
+- `salvarEdicaoUsuario`: com `canManageRoles`, o UPDATE direto confere `.select('id')`; sem ela,
+  o nome vai pela RPC e o cargo não é enviado. Se o departamento não muda pelo RH (sem
+  colaborador ou sem o departamento), a tela avisa que ele não mudou (`departamentoNaoGravado`,
+  com teste).
+- Modal de edição: seletor de cargo só leitura sem `canManageRoles`. Aba de cargos: sem os botões
+  de criar, editar e excluir, com aviso de só leitura. `editarCargo` e `excluirCargo` conferem
+  `.select('id')`.
+- Ensaiada no teste com `ROLLBACK` (cargo temporário só com `canManageUsers`) e
+  aplicada/registrada.
+- **Falta:** produção e o teste logado com o cargo Supervisor de RH (ou um igual no teste).
