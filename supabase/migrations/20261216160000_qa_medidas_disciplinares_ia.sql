@@ -1,6 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- Qualidade — Medidas disciplinares, classificação por IA, POPs e importação
--- Migration: 20261216120000_qa_medidas_disciplinares_ia.sql
+-- Migration: 20261216160000_qa_medidas_disciplinares_ia.sql
 -- (openspec/changes/qualidade-medidas-disciplinares-ia)
 --
 -- • Escada de medidas por departamento do RH (qa_medidas_disciplinares) e
@@ -142,6 +142,12 @@ CREATE TABLE IF NOT EXISTS public.qa_importacao_itens (
   atualizado_em      timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS qa_imp_itens_lote_idx ON public.qa_importacao_itens(lote_id);
+
+-- SHA-256 do arquivo, calculado no navegador: o mesmo arquivo não entra de novo
+-- enquanto não for descartado (descartar libera para reenviar).
+ALTER TABLE public.qa_importacao_itens ADD COLUMN IF NOT EXISTS hash text;
+CREATE UNIQUE INDEX IF NOT EXISTS qa_imp_itens_hash_uq
+  ON public.qa_importacao_itens(hash) WHERE status <> 'descartado';
 
 -- ═══════════════════════════════════════════════════════════════════════════════
 -- 5. RLS: leitura por View/Manage; escrita direta por Manage onde é cadastro
@@ -690,6 +696,18 @@ CREATE POLICY qa_oc_anexos_storage_insert_importacao ON storage.objects
     bucket_id = 'qa-ocorrencias-anexos'
     AND (storage.foldername(name))[1] = 'importacoes'
     AND public.current_user_has_permission('canManageQualidade')
+  );
+
+-- Descartar um envio apaga os arquivos; o que virou registro (confirmado) fica.
+DROP POLICY IF EXISTS qa_oc_anexos_storage_delete_importacao ON storage.objects;
+CREATE POLICY qa_oc_anexos_storage_delete_importacao ON storage.objects
+  FOR DELETE TO authenticated
+  USING (
+    bucket_id = 'qa-ocorrencias-anexos'
+    AND (storage.foldername(name))[1] = 'importacoes'
+    AND public.current_user_has_permission('canManageQualidade')
+    AND NOT EXISTS (SELECT 1 FROM public.qa_importacao_itens i
+                     WHERE i.caminho = storage.objects.name AND i.status = 'confirmado')
   );
 
 -- ═══════════════════════════════════════════════════════════════════════════════

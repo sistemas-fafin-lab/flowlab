@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../lib/supabase', () => ({ supabase: {} }));
 vi.mock('./qualidadeApi', () => ({ chamarQualidadeApi: vi.fn() }));
 
-const { degrauDaMedida, statusVisivel, validarArquivos, MIME_DOCX } = await import('./importacaoOcorrencias');
+const { degrauDaMedida, hashDoArquivo, motivoDaFalha, statusVisivel, validarArquivos, MIME_DOCX } = await import('./importacaoOcorrencias');
 
 const escada = [
   { id: 'd1', nome: 'Orientação verbal' },
@@ -12,6 +12,17 @@ const escada = [
 ];
 
 describe('importação de ocorrências antigas', () => {
+  it('o hash depende só do conteúdo, não do nome', async () => {
+    const a = await hashDoArquivo(new File(['abc'], 'a.pdf'));
+    expect(a).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    expect(await hashDoArquivo(new File(['abc'], 'outro nome.pdf'))).toBe(a);
+  });
+
+  it('traduz a queda de rede do fetch', () => {
+    expect(motivoDaFalha(new TypeError('Failed to fetch'))).toMatch(/sem resposta do servidor/);
+    expect(motivoDaFalha({ message: 'Bucket not found' })).toBe('Bucket not found');
+  });
+
   it('casa a medida da época com o degrau', () => {
     expect(degrauDaMedida('Advertência', escada)?.id).toBe('d2');
     expect(degrauDaMedida('SUSPENSAO', escada)?.id).toBe('d3');

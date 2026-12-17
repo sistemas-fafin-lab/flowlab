@@ -4,11 +4,12 @@
 // acima, o lote vai à Batch API e a aba consulta a cada minuto enquanto aberta.
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, FileText, Loader2, Upload, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, FileText, Loader2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import {
-  ACCEPT, consultarLotes, criarLote, LIMITE_IMEDIATO, listarLotes, processarLote, statusVisivel, validarArquivos,
-  type ItemImportacao, type Lote, type StatusItem, type StatusLote,
+  ACCEPT, consultarLotes, continuarEnvio, criarLote, descartarLote, envioIncompleto, LIMITE_IMEDIATO, listarLotes, motivoDaFalha,
+  processarLote, statusVisivel, validarArquivos,
+  type EnvioDoLote, type ItemImportacao, type Lote, type StatusItem, type StatusLote,
 } from '../../importacaoOcorrencias.js';
 import { formatarDataHora } from '../../domain/ocorrenciaRegistro.js';
 import { Skeleton } from '../ui/Skeleton.js';
@@ -75,11 +76,54 @@ function useSoltarArquivos(ativo: boolean, aoSoltar: (arquivos: File[]) => void)
 
 const chave = (f: File) => `${f.name}:${f.size}`;
 
-function ModalEnvio({ iniciais, aoFechar, aoConcluir }: { iniciais: File[]; aoFechar: () => void; aoConcluir: () => void }) {
+const textoDoProgresso = (n: number, total: number, etapa: 'lendo' | 'preparando' | 'enviando') =>
+  etapa === 'lendo' ? `IA lendo ${n} de ${total}…` : etapa === 'preparando' ? `Preparando ${n} de ${total} para a IA…` : 'Enviando o lote à IA…';
+
+/** Depois do envio: o que foi, o que ficou de fora e por quê, arquivo por arquivo. */
+function ResumoEnvio({ enviados, jaImportados, falhas }: Omit<EnvioDoLote, 'lote'> & { enviados: number }) {
+  return (
+    <div className="space-y-3 text-sm">
+      {enviados > 0 && (
+        <p className={`flex items-start gap-1.5 ${TOM.emerald.texto}`}>
+          <CheckCircle2 className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
+          {enviados} arquivo(s) enviados à IA. Acompanhe o lote na lista.
+        </p>
+      )}
+      {falhas.length > 0 && (
+        <div className={`rounded-lg border px-3 py-2 ${TOM.red.pilula}`}>
+          <p className="flex items-start gap-1.5 font-semibold">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
+            {falhas.length === 1
+              ? `Somente o arquivo "${falhas[0].nome}" não foi importado.`
+              : `Somente estes ${falhas.length} arquivos não foram importados:`}
+          </p>
+          {falhas.length === 1 ? (
+            <p className="mt-1 pl-5">Motivo: {falhas[0].motivo}. Envie esse arquivo de novo sozinho.</p>
+          ) : (
+            <ul className="mt-1 max-h-32 list-disc space-y-0.5 overflow-y-auto pl-9">
+              {falhas.map((f, i) => <li key={`${f.nome}-${i}`}><strong>{f.nome}</strong>: {f.motivo}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+      {jaImportados.length > 0 && (
+        <details className={TEXTO_FRACO}>
+          <summary className="cursor-pointer">{jaImportados.length} arquivo(s) já tinham sido importados e ficaram de fora</summary>
+          <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-5">
+            {jaImportados.map((n, i) => <li key={`${n}-${i}`}>{n}</li>)}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function ModalEnvio({ iniciais, aoFechar, aoConcluir }: { iniciais: File[]; aoFechar: () => void; aoConcluir: (fechar: boolean) => void }) {
   const [arquivos, setArquivos] = useState<File[]>(() => validarArquivos(iniciais).aceitos);
   const [recusados, setRecusados] = useState<string[]>(() => validarArquivos(iniciais).recusados);
   const [progresso, setProgresso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [resultado, setResultado] = useState<(Omit<EnvioDoLote, 'lote'> & { enviados: number }) | null>(null);
   const emLote = arquivos.length > LIMITE_IMEDIATO;
 
   // Acrescenta à lista (sem repetir); arquivos recusados só geram aviso.
@@ -92,20 +136,24 @@ function ModalEnvio({ iniciais, aoFechar, aoConcluir }: { iniciais: File[]; aoFe
 
   async function enviar() {
     setErro(null);
+    setResultado(null);
+    let enviado = false;
     try {
-      setProgresso(`Enviando 0 de ${arquivos.length}…`);
-      const lote = await criarLote(arquivos, (n) => setProgresso(`Enviando ${n} de ${arquivos.length}…`));
-      await processarLote(lote, (n, etapa) =>
-        setProgresso(
-          etapa === 'lendo' ? `IA lendo ${n} de ${lote.itens.length}…`
-            : etapa === 'preparando' ? `Preparando ${n} de ${lote.itens.length} para a IA…`
-              : 'Enviando o lote à IA…',
-        ),
-      );
-      aoConcluir();
-    } catch (e) {
-      setErro(mensagemErro(e));
+      setProgresso(`Conferindo ${arquivos.length} arquivo(s)…`);
+      const { lote, jaImportados, falhas } = await criarLote(arquivos, (n) => setProgresso(`Enviando ${n} de ${arquivos.length}…`));
+      enviado = !!lote;
+      setArquivos([]);
+      if (lote) await processarLote(lote, (n, etapa) => setProgresso(textoDoProgresso(n, lote.itens.length, etapa)));
       setProgresso(null);
+      // Com arquivo de fora, o modal fica aberto para ler; sem, fecha.
+      if (jaImportados.length || falhas.length) {
+        setResultado({ enviados: lote?.itens.length ?? 0, jaImportados, falhas });
+        aoConcluir(false);
+      } else aoConcluir(true);
+    } catch (e) {
+      setErro(enviado ? `${motivoDaFalha(e)} Os arquivos já subiram: use "Continuar envio" na lista.` : motivoDaFalha(e));
+      setProgresso(null);
+      if (enviado) aoConcluir(false);
     }
   }
 
@@ -192,8 +240,131 @@ function ModalEnvio({ iniciais, aoFechar, aoConcluir }: { iniciais: File[]; aoFe
           {progresso} Não feche esta janela.
         </p>
       )}
+      {resultado && <ResumoEnvio {...resultado} />}
       <Erro texto={erro} />
     </ModalBase>
+  );
+}
+
+/** Lote que subiu mas não chegou à IA: continua de onde parou ou descarta (apaga os arquivos). */
+function EnvioIncompleto({ lote, aoMudar }: { lote: Lote; aoMudar: () => void }) {
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  async function agir(acao: () => Promise<void>, texto: string) {
+    setErro(null);
+    setOcupado(texto);
+    try {
+      await acao();
+    } catch (e) {
+      setErro(motivoDaFalha(e));
+    } finally {
+      setOcupado(null);
+      aoMudar();
+    }
+  }
+  const pendentes = lote.itens.filter((i) => i.status === 'pendente').length;
+  return (
+    <div className={`mx-4 mb-3 space-y-2 rounded-lg border px-3 py-2 text-sm ${TOM.amber.pilula}`}>
+      <p>Se o envio parou no meio, continue daqui ({pendentes} arquivo(s) já subiram) ou descarte e envie de novo.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          className={BTN_PRIMARIO}
+          disabled={!!ocupado || !pendentes}
+          onClick={() => void agir(() => continuarEnvio(lote, (n, etapa) => setOcupado(textoDoProgresso(n, pendentes, etapa))), 'Continuando…')}
+        >
+          Continuar envio
+        </button>
+        <button
+          type="button"
+          className={BTN_SECUNDARIO}
+          disabled={!!ocupado}
+          onClick={() => {
+            if (window.confirm(`Descartar este envio e apagar os ${lote.itens.length} arquivo(s)?`)) void agir(() => descartarLote(lote), 'Descartando…');
+          }}
+        >
+          Descartar envio
+        </button>
+        {ocupado && (
+          <span className="flex items-center gap-1.5" aria-live="polite">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+            {ocupado}
+          </span>
+        )}
+      </div>
+      <Erro texto={erro} />
+    </div>
+  );
+}
+
+/**
+ * Um lote da lista. Recolhido enquanto a IA lê (só o cabeçalho, com a faixa
+ * animada) e quando não há nada a fazer; aberto quando há o que revisar.
+ */
+function CartaoLote({ lote, canManage, aoMudar, aoAbrir }: {
+  lote: Lote; canManage: boolean; aoMudar: () => void; aoAbrir: (itemId: string) => void;
+}) {
+  const visivel = statusVisivel(lote);
+  const [aberto, setAberto] = useState(visivel === 'pronto');
+  const st = STATUS_LOTE[visivel];
+  const lendo = lote.status === 'processando';
+  const aRevisar = lote.itens.filter((i) => i.status === 'lido' && !i.item_principal_id).length;
+  const idLista = `lote-${lote.id}`;
+  return (
+    <section className={`glass-surface overflow-hidden rounded-2xl text-slate-700 dark:text-slate-300 ${lendo ? 'ring-1 ring-blue-500/30' : ''}`}>
+      <button
+        type="button"
+        aria-expanded={aberto}
+        aria-controls={idLista}
+        onClick={() => setAberto((a) => !a)}
+        className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-white/5"
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <ChevronDown className={`h-4 w-4 flex-none text-slate-400 transition-transform ${aberto ? '' : '-rotate-90'}`} aria-hidden />
+          <div className="min-w-0">
+            <h2 className="font-semibold text-slate-800 dark:text-slate-100">
+              {lote.itens.length} arquivo(s) · {formatarDataHora(lote.criado_em)}
+            </h2>
+            <p className={`text-xs ${TEXTO_FRACO}`}>
+              {lendo
+                ? 'A IA está lendo os arquivos. Você recebe um aviso no sino quando terminar.'
+                : lote.modo === 'batch' ? 'Leitura em lote' : 'Leitura imediata'}
+              {aRevisar > 0 && ` · ${aRevisar} para revisar`}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {lendo && (
+            <span className="relative flex h-2.5 w-2.5" aria-hidden>
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" />
+              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-500" />
+            </span>
+          )}
+          <Pilula tom={st.tom}>{st.rotulo}</Pilula>
+        </div>
+      </button>
+      {lendo && (
+        // Faixa indeterminada: o Batch do Gemini não informa progresso, só que está lendo.
+        <div className="h-1 w-full overflow-hidden bg-blue-500/10" role="progressbar" aria-label="IA lendo os arquivos">
+          <div className="h-full w-full animate-[shimmer_1.6s_linear_infinite] bg-[linear-gradient(90deg,transparent_0%,#3b82f6_50%,transparent_100%)] bg-[length:200%_100%]" />
+        </div>
+      )}
+      {lote.erro && (
+        <p className={`mx-4 my-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-sm ${TOM.red.pilula}`}>
+          <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
+          {lote.erro} Envie os arquivos de novo.
+        </p>
+      )}
+      {canManage && envioIncompleto(lote) && <EnvioIncompleto lote={lote} aoMudar={aoMudar} />}
+      {aberto && (
+        <ul id={idLista} className="border-t border-gray-100 dark:border-white/5">
+          {lote.itens.map((item) => (
+            // Lote imediato com item pendente: a leitura parou no meio (aba fechada); dá para ler de novo.
+            <LinhaItem key={item.id} item={item} podeRelerPendente={lote.modo === 'imediato'} aoAbrir={() => aoAbrir(item.id)} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -280,48 +451,22 @@ export function ImportacoesOcorrencias({ canManage, seletor }: { canManage: bool
         </p>
       )}
 
-      {data?.map((lote) => {
-        const st = STATUS_LOTE[statusVisivel(lote)];
-        const aRevisar = lote.itens.filter((i) => i.status === 'lido' && !i.item_principal_id).length;
-        return (
-          <section key={lote.id} className="glass-surface overflow-hidden rounded-2xl text-slate-700 dark:text-slate-300">
-            <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-              <div>
-                <h2 className="font-semibold text-slate-800 dark:text-slate-100">
-                  {lote.total} arquivo(s) · {formatarDataHora(lote.criado_em)}
-                </h2>
-                <p className={`text-xs ${TEXTO_FRACO}`}>
-                  {lote.modo === 'batch' ? 'Leitura em lote' : 'Leitura imediata'}
-                  {aRevisar > 0 && ` · ${aRevisar} para revisar`}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {lote.status === 'processando' && <Loader2 className="h-4 w-4 animate-spin text-blue-500" aria-hidden />}
-                <Pilula tom={st.tom}>{st.rotulo}</Pilula>
-              </div>
-            </header>
-            {lote.erro && (
-              <p className={`mx-4 mb-3 flex items-start gap-1.5 rounded-lg border px-3 py-2 text-sm ${TOM.red.pilula}`}>
-                <AlertTriangle className="mt-0.5 h-4 w-4 flex-none" aria-hidden />
-                {lote.erro} Envie os arquivos de novo.
-              </p>
-            )}
-            <ul>
-              {lote.itens.map((item) => (
-                // Lote imediato com item pendente: a leitura parou no meio (aba fechada); dá para ler de novo.
-                <LinhaItem key={item.id} item={item} podeRelerPendente={lote.modo === 'imediato'} aoAbrir={() => setRevisando({ lote, itemId: item.id })} />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+      {data?.map((lote) => (
+        <CartaoLote
+          key={lote.id}
+          lote={lote}
+          canManage={canManage}
+          aoMudar={() => refetch()}
+          aoAbrir={(itemId) => setRevisando({ lote, itemId })}
+        />
+      ))}
 
       {enviando && (
         <ModalEnvio
           iniciais={enviando}
           aoFechar={() => setEnviando(null)}
-          aoConcluir={() => {
-            setEnviando(null);
+          aoConcluir={(fechar) => {
+            if (fechar) setEnviando(null);
             void queryClient.invalidateQueries({ queryKey: ['qa-importacoes'] });
           }}
         />

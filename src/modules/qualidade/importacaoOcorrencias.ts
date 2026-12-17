@@ -86,7 +86,8 @@ export async function listarLotes(): Promise<Lote[]> {
     .order('criado_em', { ascending: false })
     .limit(30);
   falha('Falha ao listar as importações', error);
-  return ((data ?? []) as Lote[]).map((l) => ({ ...l, itens: [...l.itens].sort((a, b) => a.criado_em.localeCompare(b.criado_em) || a.nome.localeCompare(b.nome)) }));
+  // Lote sem nenhum item vivo (envio descartado ou que não subiu nada) sai da lista.
+  return ((data ?? []) as Lote[]).filter((l) => l.itens.some((i) => i.status !== 'descartado')).map((l) => ({ ...l, itens: [...l.itens].sort((a, b) => a.criado_em.localeCompare(b.criado_em) || a.nome.localeCompare(b.nome)) }));
 }
 
 /** Recusa formato e tamanho antes de subir; devolve os aceitos e as mensagens dos recusados. */
@@ -103,25 +104,127 @@ export function validarArquivos(arquivos: File[]): { aceitos: File[]; recusados:
 
 const extensao = (nome: string) => (nome.match(/\.([A-Za-z0-9]+)$/)?.[1] ?? 'bin').toLowerCase();
 
-/** Cria o lote, sobe os arquivos e registra os itens. */
-export async function criarLote(arquivos: File[], aoProgredir?: (feitos: number) => void): Promise<{ loteId: string; itens: string[]; modo: Lote['modo'] }> {
+/** "Failed to fetch" não diz nada a quem lê: o fetch caiu sem resposta (rede, ou o navegador não leu o arquivo). */
+export const motivoDaFalha = (e: unknown) => {
+  const m = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
+  return /failed to fetch|networkerror|load failed/i.test(m) ? 'sem resposta do servidor (conexão caiu ou o arquivo não pôde ser lido)' : m;
+};
+
+/** Uma nova tentativa depois de 1 s: quedas de rede isoladas não derrubam o envio inteiro. */
+async function comNovaTentativa<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch {
+    await new Promise((r) => setTimeout(r, 1000));
+    return fn();
+  }
+}
+
+/** SHA-256 em hex: o mesmo arquivo, com qualquer nome, tem a mesma impressão. */
+export async function hashDoArquivo(arquivo: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', await arquivo.arrayBuffer());
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function hashesJaImportados(hashes: string[]): Promise<Set<string>> {
+  const achados = new Set<string>();
+  for (let i = 0; i < hashes.length; i += 100) {
+    const { data, error } = await supabase.from('qa_importacao_itens').select('hash').in('hash', hashes.slice(i, i + 100)).neq('status', 'descartado');
+    falha('Falha ao conferir arquivos já importados', error);
+    for (const r of data ?? []) achados.add(r.hash as string);
+  }
+  return achados;
+}
+
+export interface EnvioDoLote {
+  lote: { loteId: string; itens: string[]; modo: Lote['modo'] } | null;
+  /** Nomes dos arquivos que já estão em outra importação (ou repetidos na seleção). */
+  jaImportados: string[];
+  /** Arquivos que não subiram; os outros seguem. */
+  falhas: { nome: string; motivo: string }[];
+}
+
+/**
+ * Cria o lote, registra os itens e sobe os arquivos. Pula o que já foi importado
+ * (hash) e segue quando um arquivo falha: ele vira item descartado com o motivo.
+ */
+export async function criarLote(arquivos: File[], aoProgredir?: (feitos: number) => void): Promise<EnvioDoLote> {
+  const falhas: EnvioDoLote['falhas'] = [];
+  const lidos: { arquivo: File; hash: string }[] = [];
+  for (const arquivo of arquivos) {
+    try {
+      lidos.push({ arquivo, hash: await hashDoArquivo(arquivo) });
+    } catch {
+      falhas.push({ nome: arquivo.name, motivo: 'o navegador não conseguiu ler o arquivo (aberto em outro programa ou só na nuvem?)' });
+    }
+  }
+  const existentes = await hashesJaImportados(lidos.map((l) => l.hash));
+  const jaImportados: string[] = [];
+  const novos: typeof lidos = [];
+  for (const l of lidos) {
+    if (existentes.has(l.hash)) jaImportados.push(l.arquivo.name);
+    else novos.push(l);
+    existentes.add(l.hash); // repetido dentro da própria seleção
+  }
+  if (!novos.length) return { lote: null, jaImportados, falhas };
+
   const loteId = crypto.randomUUID();
-  const modo: Lote['modo'] = arquivos.length > LIMITE_IMEDIATO ? 'batch' : 'imediato';
-  const { error } = await supabase.from('qa_importacao_lotes').insert({ id: loteId, modo, total: arquivos.length });
+  const modo: Lote['modo'] = novos.length > LIMITE_IMEDIATO ? 'batch' : 'imediato';
+  const { error } = await supabase.from('qa_importacao_lotes').insert({ id: loteId, modo, total: novos.length });
   falha('Falha ao criar a importação', error);
 
   const itens: string[] = [];
-  for (const arquivo of arquivos) {
+  for (const { arquivo, hash } of novos) {
     const id = crypto.randomUUID();
     const caminho = `importacoes/${loteId}/${id}.${extensao(arquivo.name)}`;
-    const { error: eUp } = await supabase.storage.from(BUCKET).upload(caminho, arquivo, { contentType: arquivo.type, upsert: false });
-    falha(`Falha ao enviar ${arquivo.name}`, eUp);
-    const { error: eItem } = await supabase.from('qa_importacao_itens').insert({ id, lote_id: loteId, caminho, nome: arquivo.name, mime: arquivo.type, tamanho: arquivo.size });
-    falha(`Falha ao registrar ${arquivo.name}`, eItem);
-    itens.push(id);
-    aoProgredir?.(itens.length);
+    // Item antes do arquivo: o índice único do hash barra a corrida entre dois envios.
+    const { error: eItem } = await supabase.from('qa_importacao_itens')
+      .insert({ id, lote_id: loteId, caminho, nome: arquivo.name, mime: arquivo.type, tamanho: arquivo.size, hash });
+    if (eItem) {
+      if (eItem.code === '23505') jaImportados.push(arquivo.name);
+      else falhas.push({ nome: arquivo.name, motivo: eItem.message });
+      continue;
+    }
+    try {
+      await comNovaTentativa(async () => {
+        const { error: eUp } = await supabase.storage.from(BUCKET).upload(caminho, arquivo, { contentType: arquivo.type, upsert: false });
+        if (eUp) throw eUp;
+      });
+      itens.push(id);
+      aoProgredir?.(itens.length);
+    } catch (e) {
+      falhas.push({ nome: arquivo.name, motivo: motivoDaFalha(e) });
+      // Descartado libera o hash: o arquivo pode ser enviado de novo.
+      await supabase.from('qa_importacao_itens').update({ status: 'descartado', erro: `Não subiu: ${motivoDaFalha(e)}` }).eq('id', id);
+    }
   }
-  return { loteId, itens, modo };
+  if (itens.length !== novos.length) {
+    await supabase.from('qa_importacao_lotes')
+      .update(itens.length ? { total: itens.length } : { status: 'erro', erro: 'Nenhum arquivo foi enviado.' }).eq('id', loteId);
+  }
+  return { lote: itens.length ? { loteId, itens, modo } : null, jaImportados, falhas };
+}
+
+/** Envio em lote que parou antes de ir à IA (aba fechada, queda de rede). */
+export const envioIncompleto = (l: Lote) => l.modo === 'batch' && l.status === 'enviado';
+
+/** Retoma o preparo e o envio à IA dos itens que já subiram. */
+export const continuarEnvio = (l: Lote, aoProgredir?: Parameters<typeof processarLote>[1]) =>
+  processarLote({ loteId: l.id, modo: 'batch', itens: l.itens.filter((i) => i.status === 'pendente').map((i) => i.id) }, aoProgredir);
+
+/** Apaga os arquivos e descarta os itens de um envio incompleto. */
+export async function descartarLote(l: Lote): Promise<void> {
+  const caminhos = l.itens.filter((i) => i.status !== 'confirmado').map((i) => i.caminho);
+  for (let i = 0; i < caminhos.length; i += 100) {
+    const { error } = await supabase.storage.from(BUCKET).remove(caminhos.slice(i, i + 100));
+    falha('Falha ao apagar os arquivos', error);
+  }
+  const { error } = await supabase.from('qa_importacao_itens')
+    .update({ status: 'descartado', atualizado_em: new Date().toISOString() }).eq('lote_id', l.id).neq('status', 'confirmado');
+  falha('Falha ao descartar os arquivos', error);
+  const { error: eLote } = await supabase.from('qa_importacao_lotes')
+    .update({ status: 'erro', erro: 'Envio descartado.', atualizado_em: new Date().toISOString() }).eq('id', l.id);
+  falha('Falha ao descartar o envio', eLote);
 }
 
 export const lerItem = (itemId: string) =>
@@ -141,7 +244,7 @@ export async function processarLote(
     return;
   }
   for (const [i, id] of lote.itens.entries()) {
-    await chamarQualidadeApi('importacao-preparar-item', { itemId: id }, 'Falha ao preparar o arquivo.');
+    await comNovaTentativa(() => chamarQualidadeApi('importacao-preparar-item', { itemId: id }, 'Falha ao preparar o arquivo.'));
     aoProgredir?.(i + 1, 'preparando');
   }
   aoProgredir?.(lote.itens.length, 'enviando');
