@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human — divisão e roteiro no dev feitos; falta criar agendamento e anexar documento contra um LAB-HUB.
+**Status:** ready-for-human — aguardando um banco de teste do LAB-HUB para testar criar agendamento e anexar documento.
 
 - [x] Validações com teste; a de CPF continua rejeitando sequências repetidas (conferir se a comum já rejeita).
 - [ ] Roteiro: listar por posto, criar agendamento no LAB-HUB, editar, editar coleta, anexar documento.
@@ -82,3 +82,7 @@
 - Opções: (1) fechar a issue com essa conferência, sem gravar no LAB-HUB; (2) testar em
   produção, com um paciente de teste combinado com quem cuida do LAB-HUB, apagando depois;
   (3) esperar um banco de teste do LAB-HUB.
+
+**17/Dez/2026 — decisão do usuário:** esperar. O teste de criar agendamento e anexar documento
+fica para quando houver um banco de teste do LAB-HUB. Até lá, nada é gravado no LAB-HUB de
+produção.
