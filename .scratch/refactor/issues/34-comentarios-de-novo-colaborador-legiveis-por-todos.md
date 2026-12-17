@@ -7,7 +7,7 @@ nem a lista de anexos pela API.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-triage
+**Status:** ready-for-human — código pronto e aplicado no teste; falta produção e o teste logado.
 
 - [ ] Conferir na **produção**, só leitura, as políticas `SELECT` de `it_requests`,
       `it_task_comments` e `it_task_attachments`.
@@ -91,3 +91,5 @@ registro primeiro conferindo `.select('id')` e o drawer mostra o erro. Ensaiada 
 `ROLLBACK` (Solicitante vê só o próprio chamado e nenhum comentário alheio; TI vê os 128 e o
 comentário de Novo Colaborador; Solicitante não apaga anexo do TI; TI apaga o do Solicitante)
 e aplicada/registrada no teste. **Falta:** produção e o teste logado no `npm run dev`.
+
+**17/Dez/2026 — status atualizado.** Código e migration `20261216170000` prontos (commit `a00e8721`), aplicada no teste. Falta: aplicar em produção e o teste logado no `npm run dev`.

@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** ready-for-human — divisão e roteiro no dev feitos; falta criar agendamento e anexar documento contra um LAB-HUB.
 
 - [x] Validações com teste; a de CPF continua rejeitando sequências repetidas (conferir se a comum já rejeita).
 - [ ] Roteiro: listar por posto, criar agendamento no LAB-HUB, editar, editar coleta, anexar documento.
@@ -63,3 +63,4 @@
   lista de documentos do detalhe dá 504 em `/api/analises-clinicas/get-documentos`, porque o
   LAB-HUB não respondeu no dev. Os únicos erros no console são esses.
 
+**17/Dez/2026 — status atualizado.** Resta só a parte do roteiro que grava no LAB-HUB (criar agendamento e anexar documento), deixada de fora por combinação com o usuário.
