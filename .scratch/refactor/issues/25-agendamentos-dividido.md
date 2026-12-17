@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human — aguardando um banco de teste do LAB-HUB para testar criar agendamento e anexar documento.
+**Status:** ready-for-human — criar agendamento e anexar documento serão testados em produção, depois do deploy (decisão do usuário em 17/Dez/2026).
 
 - [x] Validações com teste; a de CPF continua rejeitando sequências repetidas (conferir se a comum já rejeita).
 - [ ] Roteiro: listar por posto, criar agendamento no LAB-HUB, editar, editar coleta, anexar documento.
@@ -86,3 +86,5 @@
 **17/Dez/2026 — decisão do usuário:** esperar. O teste de criar agendamento e anexar documento
 fica para quando houver um banco de teste do LAB-HUB. Até lá, nada é gravado no LAB-HUB de
 produção.
+
+**17/Dez/2026 — decisão do usuário.** Não esperar um banco de teste do LAB-HUB: criar agendamento e anexar documento serão testados em produção depois do deploy. O código desses dois caminhos é idêntico ao original, conferido linha a linha (ver o comentário de pesquisa acima).
