@@ -93,3 +93,30 @@ comentário de Novo Colaborador; Solicitante não apaga anexo do TI; TI apaga o 
 e aplicada/registrada no teste. **Falta:** produção e o teste logado no `npm run dev`.
 
 **17/Dez/2026 — status atualizado.** Código e migration `20261216170000` prontos (commit `a00e8721`), aplicada no teste. Falta: aplicar em produção e o teste logado no `npm run dev`.
+
+**17/Dez/2026 — pesquisa antes de levar à produção (só leitura, `supabase db query --linked`).**
+- A produção está como em 16/Dez: a `20261216170000` não foi aplicada, e as regras de
+  `it_requests`, `it_task_comments`, `it_task_attachments` e do bucket são as antigas. A
+  `ti_agente_pode` já existe, então a checagem do início da migration passa.
+- Os números mudaram pouco: 16 chamados `novo_colaborador`, agora com **22 comentários** (eram
+  19). O bucket continua público, com 91 arquivos e 9 registros de anexo, todos com o arquivo
+  existente.
+- Quem muda: dos 63 usuários ativos, 8 têm `canManageIT` (Desenvolvedor Master 1 e II,
+  Administrador e Diretor) e continuam vendo tudo. Os outros 55 passam a ver só os próprios
+  chamados. Hoje nenhum cargo tem chave da EVA sem `canManageIT`.
+- Os 2 Solicitantes do departamento TI (sem `canManageIT`) aparecem na lista de responsáveis
+  (`derivarUsuariosTI` usa `department = 'TI'`), mas não abriram nem são responsáveis por nenhum
+  chamado. Perder a leitura de Novo Colaborador não afeta nada que eles usem.
+- Telas: todas as rotas `/it/*` que leem chamados de outras pessoas exigem `canManageIT`.
+  `/it/requests` (`ITRequestManagement`) já filtra por `requested_by` para quem não tem. O
+  servidor (EVA, Lab Brain) usa service role. No banco, a única função invoker que lê
+  `it_requests` é `it_resolver_chamado`, usada só pela TI.
+- **Achados fora da migration (não corrigidos):**
+  - `get_it_project_dashboard_metrics(uuid)` e `get_it_request_tags()` são SECURITY DEFINER e
+    podem ser executadas por `anon`, ou seja, sem login (o `GRANT ... TO authenticated` não
+    revogou o `PUBLIC`). A primeira devolve nome, descrição, sprints e contagens do projeto,
+    mas exige o UUID do projeto. A segunda devolve as tags de todos os chamados e não é usada
+    por nenhuma tela.
+  - `it_task_comments_insert` e `it_task_attachments_insert` conferem só `user_id = auth.uid()`.
+    Depois da migration, quem não lê um chamado ainda consegue comentar nele ou registrar um
+    anexo pela API, se souber o id.

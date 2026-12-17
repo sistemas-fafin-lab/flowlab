@@ -64,3 +64,21 @@
   LAB-HUB não respondeu no dev. Os únicos erros no console são esses.
 
 **17/Dez/2026 — status atualizado.** Resta só a parte do roteiro que grava no LAB-HUB (criar agendamento e anexar documento), deixada de fora por combinação com o usuário.
+
+**17/Dez/2026 — pesquisa: como testar o que grava no LAB-HUB.**
+- O dev do FlowLab carrega o `.env` (`vite.config.ts`, `loadEnv` sem prefixo), que aponta
+  `LABHUB_API_URL` para `http://localhost:3333`. O 504 em `get-documentos` de 16/Dez aconteceu
+  porque não havia nada rodando nessa porta.
+- O LAB-HUB local (`~/projects/LAB-HUB`, `npm run dev:api:solo`, porta 3333) grava no Supabase
+  `rhiopafwojxujghscavi`, que é **o mesmo da produção do LAB-HUB** (a própria spec deles diz
+  "Local e produção compartilham o mesmo projeto Supabase"). Não existe banco de teste do LAB-HUB.
+- Criar agendamento por ali grava um paciente (às vezes um paciente "fantasma") e um agendamento
+  que **ocupa um horário real** na produção do LAB-HUB. Anexar documento sobe o arquivo para o
+  storage de produção. Enquanto isso, o lado do FlowLab grava no banco de teste: os dois lados
+  ficam com dados que não batem.
+- O código desses dois caminhos foi conferido contra o original (`164e3cda^`): o envio do
+  `NovoAgendamentoModal` e o upload do `DetalheAgendamentoModal` são linha a linha iguais. A
+  única diferença é `validarCpf` → `validateCPF`, que era a mudança pretendida e tem teste.
+- Opções: (1) fechar a issue com essa conferência, sem gravar no LAB-HUB; (2) testar em
+  produção, com um paciente de teste combinado com quem cuida do LAB-HUB, apagando depois;
+  (3) esperar um banco de teste do LAB-HUB.
