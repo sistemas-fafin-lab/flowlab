@@ -7,8 +7,9 @@ import { hasPermission } from './utils/permissions';
 // troca de senha obrigatória e a moldura (menu). Cada tela é carregada sob
 // demanda, ao abrir a rota; importe aqui só constantes de rota (arquivos
 // constants/routes), nunca o index.ts de um módulo, que puxaria as telas dele.
-import Auth from './components/Auth';
-import ForcePasswordChange from './components/ForcePasswordChange';
+// Login e troca obrigatória de senha só carregam quando aparecem: quem já está logado não baixa.
+const Auth = lazy(() => import('./components/Auth'));
+const ForcePasswordChange = lazy(() => import('./components/ForcePasswordChange'));
 import Layout from './components/Layout';
 import { LoadingSpinner } from './components/PageLoadingSkeleton';
 import { QUOTATIONS_MANAGER_APPROVALS_PATH } from './modules/quotations/routes';
@@ -164,14 +165,22 @@ const AuthenticatedApp: React.FC = () => {
   }
 
   if (!user) {
-    return <Auth />;
+    return (
+      <Suspense fallback={<LoadingSpinner />}>
+        <Auth />
+      </Suspense>
+    );
   }
 
   // Conta criada por admin ainda usando a senha temporária do e-mail: nada do
   // sistema é montado antes da troca. A própria troca limpa a flag e derruba
   // esta tela (ver ForcePasswordChange).
   if (user.user_metadata?.must_change_password === true) {
-    return <ForcePasswordChange />;
+    return (
+      <Suspense fallback={<LoadingSpinner />}>
+        <ForcePasswordChange />
+      </Suspense>
+    );
   }
 
   const userPermissions = userProfile?.permissions || [];

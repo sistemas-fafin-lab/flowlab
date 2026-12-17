@@ -251,7 +251,7 @@ const statusConfig = {
 - Configured via `RequestPeriodConfig` component
 - Read and saved through `usePeriodoDeSolicitacoes` / `useSalvarPeriodoDeSolicitacoes` (`src/modules/solicitacoes`); which period applies to a department and whether it is open on a day are pure rules in `src/modules/solicitacoes/domain/periodo.ts`
 - Checks current day against `start_day` and `end_day` in `request_periods` table (no configuration means open)
-- Applied in the request management to block SM creation outside allowed periods (SC and approvers are never blocked); browser-only, see `.scratch/refactor/issues/28`
+- Applied in the request management to block SM creation outside allowed periods (SC and approvers are never blocked). The database enforces the same rule (`.scratch/refactor/issues/28`): trigger `requests_sm_no_periodo` refuses an SM outside the period (functions `solicitacao_periodo_aberto`/`solicitacao_periodo_do_departamento` mirror `periodo.ts`; change both together), a period may wrap the month (25 to 5), only `canConfigureRequestPeriods` writes `request_periods`, and an insert into `requests` gets `requested_by`, `department` and `request_date` from the logged-in profile and today in São Paulo
 
 ### Custom Role System
 - Users are assigned custom roles via the `UserManagement` component
@@ -268,7 +268,7 @@ const statusConfig = {
 - `src/types/index.ts` - Application type definitions
 - `src/index.css` - Custom Tailwind utilities and animations
 - `api/umami/[action].ts` - Analytics API proxy for Vercel
-- `vite.config.ts` - Vite configuration; dev `/api/*` middleware lives in `vite.devApi.ts`
+- `vite.config.ts` - Vite configuration; dev `/api/*` middleware lives in `vite.devApi.ts`. `manualChunks` puts the libraries of the initial bundle in their own chunks (`react`, `supabase`, `motion`, `react-query`); add only libraries that are already in the initial bundle, never one used by a single screen. The app stays on Vite, not Next.js (`docs/adr/0003-continuar-no-vite-sem-nextjs.md`)
 
 ## Documentation
 
