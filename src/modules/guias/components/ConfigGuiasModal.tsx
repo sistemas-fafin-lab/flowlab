@@ -2,17 +2,16 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import { supabase } from '../../../lib/supabase';
-import { compararSetores, importarGuias, type ComparacaoSetor } from '../hooks/api';
+import { compararSetores, type ComparacaoSetor } from '../hooks/api';
 import { ROTULO_SETOR, type SetorGuia } from '../utils/dominio';
 import type { FonteExcluida, MotivoSugerido } from '../types';
 import { BOTAO_SEC, CAMPO, CARD } from './compartilhados';
 
 // Configuração da Situação de Guias (canGerenciarGuias; RLS de guia_fontes_excluidas e
-// guia_motivos_sugeridos): quais fontes pagadoras ficam fora da fila, as sugestões de motivo e o
-// reprocessamento manual de um período (guias-importar). "Setores dos usuários" compara o setor
+// guia_motivos_sugeridos): quais fontes pagadoras ficam fora da fila e as sugestões de motivo. "Setores dos usuários" compara o setor
 // no apLIS com o cargo no FlowLab (guias-setores-usuarios), que decide o setor das guias.
 
-type Aba = 'fontes' | 'motivos' | 'importar' | 'setores';
+type Aba = 'fontes' | 'motivos' | 'setores';
 
 const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
   const [aba, setAba] = useState<Aba>('fontes');
@@ -40,7 +39,6 @@ const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
             [
               ['fontes', 'Fontes excluídas'],
               ['motivos', 'Motivos sugeridos'],
-              ['importar', 'Importar período'],
               ['setores', 'Setores dos usuários'],
             ] as const
           ).map(([id, rotulo]) => (
@@ -59,7 +57,6 @@ const ConfigGuiasModal: React.FC<{ onFechar: () => void }> = ({ onFechar }) => {
         <div className="min-h-0 flex-1 overflow-y-auto">
           {aba === 'fontes' && <Fontes />}
           {aba === 'motivos' && <Motivos />}
-          {aba === 'importar' && <Importar />}
           {aba === 'setores' && <Setores />}
         </div>
       </div>
@@ -198,57 +195,6 @@ const Motivos: React.FC = () => {
           </li>
         ))}
       </ul>
-    </div>
-  );
-};
-
-const hojeIso = () => new Date().toISOString().slice(0, 10);
-const diasAtras = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
-
-const Importar: React.FC = () => {
-  const [desde, setDesde] = useState(diasAtras(7));
-  const [ate, setAte] = useState(hojeIso());
-  const [rodando, setRodando] = useState(false);
-  const [resultado, setResultado] = useState<string | null>(null);
-
-  const rodar = async () => {
-    setRodando(true);
-    setResultado(null);
-    try {
-      // Dias inteiros no relógio de Brasília: 00h do início até 00h do dia seguinte ao fim.
-      const resumos = await importarGuias(`${desde}T00:00:00-03:00`, new Date(Date.parse(`${ate}T00:00:00-03:00`) + 86_400_000).toISOString());
-      setResultado(
-        resumos
-          .map((r) => `${r.fonte === 'admissao' ? 'Sistema de Admissão' : 'Backup do apLIS'}: ${r.status === 'ok' ? `${r.lidas} lidas, ${r.importadas} novas na fila` : r.erro ?? r.status}`)
-          .join(' · '),
-      );
-    } catch (e) {
-      setResultado(e instanceof Error ? e.message : 'Não foi possível importar.');
-    } finally {
-      setRodando(false);
-    }
-  };
-
-  return (
-    <div className="space-y-3">
-      <p className="text-sm text-gray-600 dark:text-gray-400">
-        Relê no backup do apLIS um período (até 31 dias) e inclui na fila as requisições admitidas que ainda faltam. Nenhuma guia existente muda de status. Use para a carga inicial ou para recuperar uma falha de leitura.
-      </p>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
-          De
-          <input type="date" className={CAMPO} value={desde} max={ate} onChange={(e) => setDesde(e.target.value)} />
-        </label>
-        <label className="flex flex-col gap-1 text-xs font-medium text-gray-600 dark:text-gray-400">
-          Até
-          <input type="date" className={CAMPO} value={ate} min={desde} max={hojeIso()} onChange={(e) => setAte(e.target.value)} />
-        </label>
-        <button type="button" className={BOTAO_SEC} onClick={() => void rodar()} disabled={rodando}>
-          {rodando && <Loader2 className="h-4 w-4 animate-spin" />}
-          Importar
-        </button>
-      </div>
-      {resultado && <p className="text-sm text-gray-700 dark:text-gray-300" aria-live="polite">{resultado}</p>}
     </div>
   );
 };
