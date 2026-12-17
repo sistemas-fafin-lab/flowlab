@@ -6,7 +6,7 @@ Técnica deixa de ter duas linhas.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human — código pronto e aplicado no teste (migrations `20261217150000` e `20261217170000`); falta produção e o teste logado.
+**Status:** ready-for-human — testado logado no teste; falta só produção (`20261217150000` e depois `20261217170000`).
 
 - [x] Conferir na **produção**, só leitura, as políticas da tabela de períodos e as linhas
       que existem: iguais ao teste (09/12).
@@ -100,3 +100,8 @@ o mês passa a valer (25 a 5 = do dia 25 ao fim do mês e do 1 ao 5).
 - Trocar SC por SM depois de gravar, para fugir do período, já era recusado pelo
   `requests_proteger_decisao_sc` (20261020230000): achado da revisão descartado.
 - **Produção:** `20261217150000` e depois `20261217170000`.
+
+**17/Dez/2026 — teste logado no `npm run dev` contra o banco de teste.** Usuários `teste.calendario.*` com cargos trocados só durante o teste (Administrador, Solicitante e RH) e devolvidos no fim; os dados criados foram apagados.
+- Solicitante de Faturamento no dia 17 (período 20 a 25): a tela marca a SM como "Período fechado"; pela API a SM é recusada com a mensagem do período; gravar em nome de outro é recusado; SC com nome, departamento e data falsos foi gravada com os do perfil e a data de hoje; trocar SC por SM é recusado; alterar o período é ignorado (0 linhas).
+- Gestor salvou pela tela um período que vira o mês (25 a 18): aparece "Dia 25 ao dia 18" e o Solicitante abriu SM pela tela.
+- Com o formulário aberto, o período fechou por trás: a tela mostrou "Solicitações de Material só são permitidas entre os dias 20 e 25 de cada mês." O período voltou a 20 a 25.

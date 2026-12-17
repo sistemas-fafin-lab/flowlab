@@ -7,7 +7,7 @@ fechar o chat, sem recarregar a página.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-triage
+**Status:** done (testado logado no teste em 17/Dez/2026)
 
 - [ ] Decidir entre atualizar o `@supabase/supabase-js` (que traz o realtime-js) para uma
       versão em que o `removeChannel` compara pelo nome do canal, ou trocar as chamadas por
@@ -55,3 +55,6 @@ contador da lista e o das notificações.
   Atualizar não é preciso para esta issue; é um salto grande de versão, para outra issue.
 - **Falta:** o teste no navegador (notificações abertas, entrar e sair do painel de projetos de
   TI e de um chat, e ver uma notificação nova chegar) e fechar.
+
+**17/Dez/2026 — teste logado no `npm run dev` contra o banco de teste.** Com o sino aberto, entrei no painel de um projeto e saí (o canal `it-dashboard-*` foi removido), abri o chat de uma solicitação e fechei (o canal `request-chat-*` saiu). Os canais `user_notifications-*` seguiram `joined`, e duas notificações gravadas no banco depois disso chegaram na hora (o sino foi de 1 a 3). As notificações de teste foram apagadas.
+- Observação: há dois canais `user_notifications-<usuário>` abertos ao mesmo tempo (dois componentes assinando). O sino conta certo; não mexi.

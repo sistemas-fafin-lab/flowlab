@@ -6,7 +6,7 @@ e só quem enviou (ou quem gerencia TI, se for decidido assim) apaga um arquivo.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human — código pronto e aplicado no teste (migrations `20261216170000` e `20261217140000`); falta produção e o teste logado. Fechar o bucket fica para depois.
+**Status:** ready-for-human — testado logado no teste; falta só produção (`20261216170000` e depois `20261217140000`). Fechar o bucket fica para depois.
 
 - [ ] Reproduzir no banco de teste: um gestor de TI apaga, pela aba de anexos, o anexo
       enviado por outra pessoa; reabrir o detalhe.
@@ -126,3 +126,8 @@ com a `20261216170000` e depois dela:
   o Solicitante comenta e anexa no próprio chamado e é barrado no de outra pessoa. Depois foi
   aplicada e registrada no teste.
 - **Falta:** produção (as duas migrations, em ordem) e o teste logado no `npm run dev`.
+
+**17/Dez/2026 — teste logado no `npm run dev` contra o banco de teste.** Usuários `teste.calendario.*` com cargos trocados só durante o teste (Administrador, Solicitante e RH) e devolvidos no fim; os dados criados foram apagados.
+- Solicitante: lê só os próprios 3 chamados e os comentários deles; não lê os comentários de um chamado de Novo Colaborador de outra pessoa; comentar e anexar nele é recusado; no próprio chamado comenta e anexa (arquivo enviado ao bucket).
+- RH (não é dono nem da TI) tentou apagar esse anexo: "Você não pode excluir este anexo…", e registro e arquivo ficaram.
+- Gestor de TI vê o comentário e o anexo no drawer; ao apagar pela tela, somem o registro e o arquivo do bucket.

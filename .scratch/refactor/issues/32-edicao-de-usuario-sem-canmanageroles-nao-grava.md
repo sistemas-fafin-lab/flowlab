@@ -7,7 +7,7 @@ e avisa quando a gravação não alterou nada.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human — código pronto e aplicado no teste (migration `20261217160000`); falta produção e o teste logado.
+**Status:** ready-for-human — testado logado no teste; falta só produção (`20261217160000`).
 
 - [ ] Reproduzir no banco de teste logado com um usuário do cargo RH: editar o nome de um
       colega e salvar; editar um cargo na aba de cargos e salvar.
@@ -93,3 +93,7 @@ cargos ficam só leitura sem `canManageRoles`.
 - Ensaiada no teste com `ROLLBACK` (cargo temporário só com `canManageUsers`) e
   aplicada/registrada.
 - **Falta:** produção e o teste logado com o cargo Supervisor de RH (ou um igual no teste).
+
+**17/Dez/2026 — teste logado no `npm run dev` contra o banco de teste.** Usuários `teste.calendario.*` com cargos trocados só durante o teste (Administrador, Solicitante e RH) e devolvidos no fim; os dados criados foram apagados.
+- RH (`canManageUsers` sem `canManageRoles`): aba de cargos com o aviso de só leitura, sem criar, editar ou excluir; no modal, o aviso e só o cargo atual liberado. Trocou o nome de um colega e o banco gravou, com o cargo igual. Trocar o departamento de usuário sem colaborador no RH mostrou "Usuário atualizado, mas o departamento não mudou" e o departamento ficou igual.
+- Administrador: seletor de cargo liberado, "Novo Cargo" visível, e o nome voltou ao original pela gravação direta.

@@ -8,7 +8,7 @@ de aceitar o nome do cargo `"Desenvolvedor"` sem `canManageIT`.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** done (produção: migration pendente)
+**Status:** done (produção: migration pendente; testado logado no teste)
 
 - [ ] Reproduzir no banco de teste: abrir `/it/kanban`, aplicar um filtro (ex.: por pessoa
       ou busca) e arrastar um card para outra coluna — conferir que o card movido na tela
@@ -123,3 +123,9 @@ contagem de novo na hora de aplicar.
   `resolved_at`. **Produção: falta aplicar**, recontando antes (SELECT no cabeçalho do arquivo).
 - **Não verificado no navegador:** o arrastar com filtro foi coberto pela função pura; a tela não
   foi aberta.
+
+**17/Dez/2026 — teste logado no `npm run dev` contra o banco de teste.** Usuários `teste.calendario.*` com cargos trocados só durante o teste (Administrador, Solicitante e RH) e devolvidos no fim; os dados criados foram apagados.
+- Filtro "Suporte" no Kanban: arrastei o 2º card visível de "A Fazer" (IT-084; sem filtro o 2º seria o IT-095) para "Revisão". No banco só o IT-084 mudou de coluna. Ele voltou à coluna e à data de antes.
+- Drawer, coluna "Concluído" num chamado externo: abre "Resolver chamado"; cancelando, o card fica em Backlog. Não confirmei, porque a resolução manda e-mail ao solicitante.
+- Tarefa interna nova levada a "Concluído" pelo drawer: sem modal, `status = resolved` com `resolved_at`.
+- "Kanban" → "Adicionar como Card" na tela de Solicitações com "Concluído": abre a resolução antes; cancelando, nada muda.
