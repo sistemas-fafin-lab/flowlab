@@ -6,7 +6,7 @@ e só quem enviou (ou quem gerencia TI, se for decidido assim) apaga um arquivo.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-human — código pronto e aplicado no teste; falta produção e o teste logado. Fechar o bucket fica para depois.
+**Status:** ready-for-human — código pronto e aplicado no teste (migrations `20261216170000` e `20261217140000`); falta produção e o teste logado. Fechar o bucket fica para depois.
 
 - [ ] Reproduzir no banco de teste: um gestor de TI apaga, pela aba de anexos, o anexo
       enviado por outra pessoa; reabrir o detalhe.
@@ -113,3 +113,16 @@ e aplicada/registrada no teste. **Falta:** produção e o teste logado no `npm r
   - `it_task_comments_insert` e `it_task_attachments_insert` conferem só `user_id = auth.uid()`.
     Depois da migration, quem não lê um chamado ainda consegue comentar nele ou registrar um
     anexo pela API, se souber o id.
+
+**17/Dez/2026 — achados incluídos (decisão do usuário).** Nova migration
+`20261217140000_it_chamados_funcoes_e_gravacao_por_leitura.sql`, que vai para produção junto
+com a `20261216170000` e depois dela:
+- `get_it_project_dashboard_metrics` e `get_it_request_tags` viram `SECURITY INVOKER`, sem
+  `EXECUTE` para `PUBLIC`/`anon` (só logado). O corpo não foi reescrito, porque no teste e na
+  produção ele difere (`\r\n`).
+- Comentar e registrar anexo exigem ler o chamado.
+- Ensaiada no teste com `ROLLBACK`: `anon` não executa mais as funções; para o gestor de TI, o
+  painel de um projeto e as tags saem iguais aos de antes; o gestor comenta em qualquer chamado;
+  o Solicitante comenta e anexa no próprio chamado e é barrado no de outra pessoa. Depois foi
+  aplicada e registrada no teste.
+- **Falta:** produção (as duas migrations, em ordem) e o teste logado no `npm run dev`.
