@@ -35,3 +35,46 @@ logado):
   edição pela metade: e-mail e alçada mudam, nome e cargo não.
 
 ## Comments
+
+**17/Dez/2026 — pesquisa (produção só leitura, `supabase db query --linked`, e código).**
+
+Em produção o caso existe: o cargo **Supervisor de RH** (1 usuário ativo) tem `canManageUsers`
+sem `canManageRoles`, além de `canManageColaboradores` e `canManageDepartamentos`. Os outros
+cargos com `canManageUsers` (Administrador, Diretor, Desenvolvedor Master 1 e II) têm
+`canManageRoles`.
+
+Regras de hoje:
+- `user_profiles`: UPDATE só do próprio perfil ou com `canManageRoles`. O gatilho
+  `perm_protege_perfil` recusa, com erro, mudança de cargo, departamento, e-mail, CPF ou situação
+  sem `canManageRoles`.
+- `custom_roles`: INSERT, UPDATE e DELETE só com `canManageRoles`.
+
+O que acontece quando o Supervisor de RH edita um colega (`salvarEdicaoUsuario`, em ordem):
+| Etapa | Caminho | Resultado |
+|---|---|---|
+| CPF | RPC `usuario_trocar_cpf` (`canManageRoles`) | erro, a tela avisa e para |
+| E-mail | RPC `change_user_email` (`canManageUsers`) | grava |
+| Login do apLIS | RPC `definir_login_aplis` (`canManageUsers`) | grava |
+| Nome e cargo | UPDATE direto em `user_profiles` | **0 linhas, sem erro**: não grava e a tela segue |
+| Alçada | `user_approval_limits` (`canManageUsers`) | grava |
+| Departamento | RPC `usuario_definir_departamento` (`canManageColaboradores`) | grava pelo colaborador, e o gatilho do RH leva para a conta |
+
+Como a RLS esconde a linha antes de o gatilho rodar, nem a troca de cargo dá erro: some em
+silêncio. O resultado é a "edição pela metade" do achado, e a tela diz "Usuário atualizado com
+sucesso!".
+
+Aba "Cargos e Permissões": aparece para qualquer um que abre `/users`. Editar ou excluir cargo
+sem `canManageRoles` altera 0 linhas e a tela mostra sucesso. Criar dá erro, e a tela avisa.
+
+Cadastro de usuário: `/api/users/create` deixa quem não tem `canManageRoles` dar só cargos cujas
+permissões estão todas entre as suas (`cargosQuePodeDar`). O Supervisor de RH pode criar, por
+exemplo, Solicitante.
+
+Proposta (a decidir):
+1. Nome: o RH pode corrigir o nome dos colegas? Se sim, uma RPC `usuario_definir_nome` com
+   `canManageUsers` (sem abrir o UPDATE da tabela). Se não, o campo fica só leitura sem
+   `canManageRoles`.
+2. Cargo: sem `canManageRoles`, o seletor fica só leitura (o banco já recusa).
+3. O UPDATE de `user_profiles` e as gravações de cargo conferem `.select('id')` e avisam quando
+   nada foi alterado.
+4. A aba de cargos fica só leitura (ou escondida) sem `canManageRoles`.

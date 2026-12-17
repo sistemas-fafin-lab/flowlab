@@ -36,3 +36,42 @@ tabela, mas a política só vale para `authenticated`, então sem login a leitur
 gravação são barradas.
 
 ## Comments
+
+**17/Dez/2026 — pesquisa (produção só leitura, `supabase db query --linked`, e código).**
+
+Produção hoje:
+- `request_periods`: a mesma política única de 09/12 (`ALL` para `authenticated`, `true`/`true`).
+  `anon` e `authenticated` têm todos os privilégios de tabela, inclusive `TRUNCATE`. O índice
+  `unique_department` diferencia maiúsculas. Os CHECK só limitam cada dia a 1–31; nada impede
+  início maior que o fim, nem no banco nem na tela (`RequestPeriodConfig.tsx`).
+- Linhas: `general` 20–25 (alterada em 07/12/2026), `Área técnica` **15–20** (alterada em
+  15/12/2026; era 1–5 em 09/12) e `Área Técnica` 1–20 (de 04/08/2025, nunca mais mexida).
+  Nenhum usuário ativo tem o departamento `Área Técnica` com T maiúsculo (10 têm `Área técnica`),
+  e o app só lê `Área técnica` (`PERIODO_AREA_TECNICA`): a segunda linha é lixo.
+- Quem configura (`canConfigureRequestPeriods`): Administrador (1 ativo), Analista Financeiro
+  (2), Compras e Estoque (2), Desenvolvedor Master 1 (3) e II (2), Diretor (2) e Operador (0).
+  Não há registro de quem fez as mudanças de 07/12 e 15/12.
+
+SM fora do período:
+- A SM é gravada direto em `requests` pelo navegador (`useInventory.addRequest`); só a tela
+  (`GestaoDeSolicitacoes`, `podeAbrirSolicitacao`) barra, e quem tem `canApproveRequests` não é
+  barrado.
+- São 421 SMs desde o início, 81 nos últimos 6 meses. Muitas caem fora do período *atual*,
+  mas o período mudou e não há histórico, então isso não prova que alguém passou pela API.
+  Desde a última mudança de cada período: 3 SMs, todas dentro.
+
+Achado ao lado: a política de INSERT de `requests` é `WITH CHECK (true)`. Qualquer logado grava
+uma solicitação em nome de outra pessoa (`requested_by_user_id` livre). O único lugar que cria
+solicitação já grava `session.user.id`, então exigir `requested_by_user_id = auth.uid()` não
+quebra nada.
+
+Proposta (a decidir):
+1. `request_periods`: leitura para logado; gravação só com `canConfigureRequestPeriods`; tirar
+   os privilégios de `anon` e o `TRUNCATE`.
+2. Apagar a linha `Área Técnica` e trocar o índice por um único em `lower(department)`.
+3. Período que vira o mês: ou o banco recusa início maior que o fim (CHECK, e a tela avisa), ou
+   a regra passa a aceitar a virada (ex.: 25 a 5). Hoje um período assim nunca abre.
+4. SM fora do período no banco: gatilho no INSERT de `requests` com `type = 'SM'`, que usa o
+   departamento do perfil de quem grava e o dia em `America/Sao_Paulo`, e deixa passar quem tem
+   `canApproveRequests`. É o mesmo que a tela faz hoje.
+5. Junto: INSERT de `requests` só em nome próprio.
