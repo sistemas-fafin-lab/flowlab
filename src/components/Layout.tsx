@@ -523,6 +523,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
   const boardAccess = useBoardAccess();
   const isAdmin = hasPermission(userPermissions, 'canManageUsers');
   const canManageIT = hasPermission(userPermissions, 'canManageIT');
+  const podeConfigurarPeriodos = hasPermission(userPermissions, 'canConfigureRequestPeriods');
   // EVA (D31): quem aprova sugestões abre a administração pelas Sugestões; quem só configura, pelas Configurações.
   const canApproveAgenteTI = hasPermission(userPermissions, 'canApproveAgenteTI');
   const canConfigureAgenteTI = hasPermission(userPermissions, 'canConfigureAgenteTI');
@@ -735,9 +736,9 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       },
       {
         name: 'Sistema',
-        // Quem só configura períodos de solicitação (sem Gerenciar usuários) também vê a
-        // engrenagem; o pai leva direto à única tela que essa pessoa pode abrir.
-        href: isAdmin ? '/system' : '/request-periods',
+        // Não há tela em /system: o pai leva ao primeiro subitem que a pessoa pode abrir
+        // (Períodos com canConfigureRequestPeriods; senão Provedores, de canManageUsers).
+        href: podeConfigurarPeriodos ? '/request-periods' : '/messaging-settings',
         icon: Settings,
         anyOf: ['canManageUsers', 'canConfigureRequestPeriods'],
         category: 'ADMINISTRAÇÃO',
@@ -766,7 +767,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         ],
       },
     ],
-    [boardAccess, isAdmin, canManageIT, canApproveAgenteTI, canConfigureAgenteTI, entradaEva, entradaFaturamento, enviosAtrasados, minhasOcorrencias]
+    [boardAccess, podeConfigurarPeriodos, canManageIT, canApproveAgenteTI, canConfigureAgenteTI, entradaEva, entradaFaturamento, enviosAtrasados, minhasOcorrencias]
   );
 
   // ─── Navigation helpers ─────────────────────────────────────────────────────
