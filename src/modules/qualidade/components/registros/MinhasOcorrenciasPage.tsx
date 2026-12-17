@@ -369,6 +369,15 @@ function ModalCiencia({ c, aoFechar }: { c: MinhaCiencia; aoFechar: () => void }
         </div>
         <p className="whitespace-pre-wrap text-slate-800 dark:text-slate-200">{c.orientacao}</p>
       </div>
+      {(c.classificacao || c.medida_nome) && (
+        <div>
+          <div className={TEXTO_FRACO}>Classificação e medida aplicadas a você</div>
+          <p className="text-slate-800 dark:text-slate-200">
+            Risco {CLASSIFICACOES.find((x) => x.valor === c.classificacao)?.rotulo.toLowerCase() ?? '—'}
+            {c.medida_nome ? ` · ${c.medida_nome}` : ' · sem medida disciplinar'}
+          </p>
+        </div>
+      )}
       <ListaAnexos anexos={c.anexos} />
     </div>
   );

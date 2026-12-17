@@ -24,12 +24,15 @@ const ColaboradoresPage: React.FC = () => {
     atualizarCadastro,
     vincularUsuario,
     desvincularUsuario,
+    alterarAcessoUsuario,
   } = useColaboradores();
   const { departamentos } = useDepartamentos();
   const { userProfile } = useAuth();
   const permissoes = userProfile?.permissions || [];
   const podeMudarDepartamento = hasPermission(permissoes, 'canManageDepartamentos');
   const podeGerenciar = hasPermission(permissoes, 'canManageColaboradores');
+  // Desativar/Reativar o usuário vinculado: mesma permissão da tela de Usuários.
+  const podeAlterarAcesso = hasPermission(permissoes, 'canManageUsers');
   const podeVerRecibos = hasPermission(permissoes, 'canManageHolerites') || hasPermission(permissoes, 'canViewAllHolerites');
   const [busca, setBusca] = useState('');
   const [filtroStatus, setFiltroStatus] = useState<'todos' | ColaboradorStatus>('todos');
@@ -187,6 +190,9 @@ const ColaboradoresPage: React.FC = () => {
           atualizarCadastro={atualizarCadastro}
           vincularUsuario={vincularUsuario}
           desvincularUsuario={desvincularUsuario}
+          podeAlterarAcesso={podeAlterarAcesso}
+          meuUserProfileId={userProfile?.id ?? null}
+          alterarAcessoUsuario={alterarAcessoUsuario}
         />
       )}
     </div>

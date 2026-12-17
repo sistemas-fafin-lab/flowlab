@@ -23,6 +23,11 @@ interface ColaboradorDetalheModalProps {
   atualizarCadastro: (id: string, dados: AtualizarCadastroInput) => Promise<string | null>;
   vincularUsuario: (colaboradorId: string, userProfileId: string) => Promise<string | null>;
   desvincularUsuario: (colaboradorId: string) => Promise<string | null>;
+  /** canManageUsers: Desativar/Reativar o usuário vinculado. */
+  podeAlterarAcesso: boolean;
+  /** Usuário logado — ninguém desativa o próprio acesso. */
+  meuUserProfileId: string | null;
+  alterarAcessoUsuario: (userProfileId: string, ativar: boolean) => Promise<string | null>;
 }
 
 type Aba = 'dados' | 'documentos';
@@ -71,6 +76,9 @@ const ColaboradorDetalheModal: React.FC<ColaboradorDetalheModalProps> = ({
   atualizarCadastro,
   vincularUsuario,
   desvincularUsuario,
+  podeAlterarAcesso,
+  meuUserProfileId,
+  alterarAcessoUsuario,
 }) => {
   const [aba, setAba] = useState<Aba>('dados');
   const [secaoEmEdicao, setSecaoEmEdicao] = useState<SecaoEditavel | null>(null);
@@ -188,6 +196,8 @@ const ColaboradorDetalheModal: React.FC<ColaboradorDetalheModalProps> = ({
                     onVincular={vincularUsuario}
                     onDesvincular={desvincularUsuario}
                     podeEditar={podeGerenciar}
+                    podeAlterarAcesso={podeAlterarAcesso && colaborador.userProfileId !== meuUserProfileId}
+                    onAlterarAcesso={alterarAcessoUsuario}
                     bloqueada={emEdicao}
                   />
                 </div>

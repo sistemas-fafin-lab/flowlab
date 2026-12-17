@@ -17,7 +17,7 @@ interface ColaboradorRow {
   matricula: string | null;
   created_at: string;
   updated_at: string;
-  user_profiles: { name: string; email: string } | null;
+  user_profiles: { name: string; email: string; disabled_at: string | null } | null;
   departamento_ref: { nome: string; departamento_responsaveis: { colaborador_id: string }[] | null } | null;
 }
 
@@ -36,7 +36,9 @@ const mapColaborador = (row: ColaboradorRow): Colaborador => ({
   matricula: row.matricula,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
-  usuarioVinculado: row.user_profiles ? { nome: row.user_profiles.name, email: row.user_profiles.email } : null,
+  usuarioVinculado: row.user_profiles
+    ? { nome: row.user_profiles.name, email: row.user_profiles.email, desativado: row.user_profiles.disabled_at !== null }
+    : null,
   gestores: [],
 });
 
@@ -66,6 +68,11 @@ interface UseColaboradoresResult {
   vincularUsuario: (colaboradorId: string, userProfileId: string) => Promise<string | null>;
   /** Issue 03 — remove o vínculo sem apagar colaborador nem usuário. */
   desvincularUsuario: (colaboradorId: string) => Promise<string | null>;
+  /**
+   * Desativa (bloqueia o login, dados intactos) ou reativa o usuário vinculado — as mesmas
+   * RPCs da tela de Usuários, que exigem canManageUsers. Retorna mensagem de erro, ou null se ok.
+   */
+  alterarAcessoUsuario: (userProfileId: string, ativar: boolean) => Promise<string | null>;
   /** Coloca o colaborador num departamento (ou tira, com null). Pede canManageDepartamentos (trigger do banco). */
   definirDepartamento: (colaboradorId: string, departamentoId: string | null) => Promise<string | null>;
 }
@@ -85,7 +92,7 @@ export function useColaboradores(): UseColaboradoresResult {
         .from('colaboradores')
         // Gestores do departamento: ids pelo embed, nomes em resolverGestores.
         .select(
-          '*, user_profiles(name, email), departamento_ref:departamentos!departamento_id(nome, departamento_responsaveis(colaborador_id))',
+          '*, user_profiles(name, email, disabled_at), departamento_ref:departamentos!departamento_id(nome, departamento_responsaveis(colaborador_id))',
         )
         .order('nome', { ascending: true });
 
@@ -169,6 +176,16 @@ export function useColaboradores(): UseColaboradoresResult {
     }
   }, [fetchColaboradores]);
 
+  const alterarAcessoUsuario = useCallback(async (userProfileId: string, ativar: boolean): Promise<string | null> => {
+    const { error: erro } = await supabase.rpc(ativar ? 'reactivate_user' : 'deactivate_user', { p_user_id: userProfileId });
+    if (erro) {
+      console.error(`Erro ao ${ativar ? 'reativar' : 'desativar'} usuário:`, erro);
+      return erro.message?.trim() || `Não foi possível ${ativar ? 'reativar' : 'desativar'} o usuário.`;
+    }
+    await fetchColaboradores();
+    return null;
+  }, [fetchColaboradores]);
+
   const definirDepartamento = useCallback(async (colaboradorId: string, departamentoId: string | null): Promise<string | null> => {
     try {
       // Pela RPC: os pedidos de pagamento aguardando seguem para o gestor do departamento novo.
@@ -188,6 +205,7 @@ export function useColaboradores(): UseColaboradoresResult {
     atualizarCadastro,
     vincularUsuario,
     desvincularUsuario,
+    alterarAcessoUsuario,
     definirDepartamento,
   };
 }

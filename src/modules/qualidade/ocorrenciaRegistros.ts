@@ -8,6 +8,7 @@
 
 import { supabase } from '../../lib/supabase';
 import { chamarQualidadeApi } from './qualidadeApi';
+import type { ClassificacaoEnvolvido, SugestaoIa } from './domain/classificacaoEnvolvido.js';
 
 export type StatusRegistro =
   | 'rascunho'
@@ -30,6 +31,12 @@ export interface Envolvido {
   recusa_motivo: string | null;
   recusa_registrada_em: string | null;
   recusa_origem: 'supervisor' | 'autentique' | null;
+  classificacao: Classificacao | null;
+  medida_id: string | null;
+  medida_nome: string | null;
+  justificativa: string | null;
+  ia_sugestao: SugestaoIa | null;
+  ia_divergencia_justificativa: string | null;
 }
 
 export interface Signatario {
@@ -108,6 +115,8 @@ export interface Registro {
   devolucao_motivo: string | null;
   concluido_em: string | null;
   cancelamento_motivo: string | null;
+  origem: 'flowlab' | 'importada';
+  registrado_originalmente_por: string | null;
   departamento: { nome: string } | null;
   envolvidos: Envolvido[];
   documentos: Documento[];
@@ -130,6 +139,9 @@ export interface MinhaCiencia {
   manifestacao: string | null;
   recusa_motivo: string | null;
   recusa_origem: 'supervisor' | 'autentique' | null;
+  /** Só a do próprio colaborador. */
+  classificacao: Classificacao | null;
+  medida_nome: string | null;
   /** O último termo não cancelado; link só do próprio e só em andamento. */
   termo: {
     id: string;
@@ -153,9 +165,10 @@ export interface DadosRascunho {
   impactos: string;
   departamento_id: string;
   setores_relacionados: string[];
+  /** Derivados dos envolvidos no banco (maior risco, junção das justificativas). */
   classificacao: Classificacao | '';
   justificativa_classificacao: string;
-  envolvidos: string[];
+  envolvidos: ClassificacaoEnvolvido[];
 }
 
 export interface OpcaoColaborador {
@@ -226,6 +239,9 @@ export async function departamentosOpcoes(): Promise<OpcaoDepartamento[]> {
 // ─── Etapa 1 · Qualidade ─────────────────────────────────────────────────────
 export const salvarRascunho = (id: string | null, dados: DadosRascunho) =>
   rpc<string>('qa_oc_salvar_rascunho', { p_id: id, p_dados: dados });
+/** Sugestão da IA para um envolvido (não grava: vai no próximo salvar). */
+export const classificarEnvolvido = (p: { colaboradorId: string; motivoId: string; departamentoId: string; descricao: string; registroId: string | null }) =>
+  chamarQualidadeApi<{ sugestao: SugestaoIa; avisos: string[] }>('classificar-envolvido', p, 'Não foi possível sugerir. Preencha manualmente.');
 export const enviarSupervisor = (id: string, supervisorId: string | null) =>
   rpc('qa_oc_enviar_supervisor', { p_id: id, p_supervisor_id: supervisorId });
 /** Pela API: cancela também os documentos em andamento no Autentique. */

@@ -26,6 +26,9 @@ export interface DadosTermo {
   supervisor_nome: string | null;
   colaborador_nome: string;
   manifestacao: string | null;
+  /** Classificação e medida deste colaborador (opcionais em termos antigos). */
+  classificacao?: string | null;
+  medida_nome?: string | null;
   signatarios: Signatario[];
 }
 
@@ -54,7 +57,10 @@ export interface DadosRegistroFinal {
     acoes_tomadas: string[];
     prazo_supervisor_em: string | null;
   };
-  envolvidos: { nome: string; manifestacao: string | null; recusa_motivo: string | null; recusa_origem: string | null; ciencia_em: string | null }[];
+  envolvidos: {
+    nome: string; manifestacao: string | null; recusa_motivo: string | null; recusa_origem: string | null; ciencia_em: string | null;
+    classificacao?: string | null; medida_nome?: string | null;
+  }[];
   eventos: { acao: string; autor_nome: string | null; ocorrido_em: string; justificativa: string | null }[];
   signatarios: Signatario[];
 }
@@ -72,6 +78,7 @@ export interface ConteudoPdf {
 
 const ou = (v: string | null | undefined, vazio = '—') => (v && v.trim() ? v.trim() : vazio);
 const CLASSIFICACAO: Record<string, string> = { baixo: 'Baixo', medio: 'Médio', alto: 'Alto', critico: 'Crítico' };
+const rotuloRisco = (c: string | null | undefined) => (c ? CLASSIFICACAO[c] ?? c : '—');
 const PAPEL: Record<Signatario['papel'], string> = {
   colaborador: 'Colaborador',
   supervisor: 'Supervisor',
@@ -84,7 +91,7 @@ const secaoSignatarios = (s: Signatario[]): Secao => ({
   linhas: s.map((x) => `${PAPEL[x.papel]}: ${x.nome} <${x.email}>`),
 });
 
-/** Só os dados deste colaborador: sem análise, classificação nem outros envolvidos. */
+/** Só os dados deste colaborador: sem análise nem outros envolvidos; a classificação e a medida são só as dele. */
 export function conteudoTermo(d: DadosTermo): ConteudoPdf {
   return {
     titulo: 'Termo de ciência de ocorrência',
@@ -95,6 +102,9 @@ export function conteudoTermo(d: DadosTermo): ConteudoPdf {
         linhas: [`Data do fato: ${formatarData(d.data_fato)}`, `Motivo: ${ou(d.motivo_nome)}`, ou(d.descricao)],
       },
       { titulo: `Orientação dada por ${ou(d.supervisor_nome, 'supervisor')}`, linhas: [ou(d.orientacao)] },
+      ...(d.medida_nome
+        ? [{ titulo: 'Medida disciplinar', linhas: [`Classificação: ${rotuloRisco(d.classificacao)}`, `Medida aplicada: ${d.medida_nome}`] }]
+        : []),
       { titulo: 'Manifestação do colaborador', linhas: [ou(d.manifestacao, 'Sem manifestação.')] },
       {
         titulo: 'Declaração',
@@ -129,7 +139,11 @@ export function conteudoRegistroFinal(d: DadosRegistroFinal): ConteudoPdf {
       { titulo: '3. Impactos', linhas: [ou(r.impactos)] },
       {
         titulo: '4. Classificação e justificativa',
-        linhas: [`Classificação: ${r.classificacao ? CLASSIFICACAO[r.classificacao] ?? r.classificacao : '—'}`, ou(r.justificativa_classificacao)],
+        linhas: [
+          `Classificação: ${rotuloRisco(r.classificacao)}`,
+          ou(r.justificativa_classificacao),
+          ...d.envolvidos.map((e) => `${e.nome}: ${rotuloRisco(e.classificacao)} · medida: ${ou(e.medida_nome, 'nenhuma')}`),
+        ],
       },
       {
         titulo: `5. Tratativa do supervisor (${ou(r.supervisor_nome)})`,

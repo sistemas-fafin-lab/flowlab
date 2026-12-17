@@ -57,7 +57,23 @@ Em 09/12/2026 também:
 
 ## Como aplicar uma migration nova no teste
 
-**Não use `supabase db push --db-url ...`.** O histórico do teste não bate com o repositório, então o CLI recusa o push ou tenta rodar todas as migrations desde o início.
+### Pelo Supabase CLI (`npm run db`)
+
+`tools/supabase-db.mjs` chama o CLI do projeto (`supabase` em devDependencies) com `--remote=<url do session pooler>`, montada com `SUPABASE_TEST_SENHA` ou `SUPABASE_PROD_SENHA` do `.env`. Não precisa de `supabase login` nem de `supabase link`.
+
+```bash
+npm run db -- teste migration list          # local x histórico do banco
+npm run db -- teste db push --dry-run       # o que seria aplicado
+npm run db -- teste db push
+npm run db -- producao db push --dry-run
+npm run db -- producao db push --confirmo-producao   # escrita em produção exige a flag
+```
+
+Antes do primeiro `db push` em cada banco, o histórico precisa bater com o repositório. Rode `migration list`; as migrations que já estão no schema mas não no histórico são marcadas com `npm run db -- teste migration repair --status applied <versões...>`, sem rodar o SQL. As que só existem no banco (`00000000000000 prod_baseline`, `00000000000001 fase5_cutover`) fazem o CLI recusar o push até virarem arquivos em `supabase/migrations/` ou serem marcadas `--status reverted`.
+
+### À mão, com psql
+
+**Enquanto o histórico não for acertado (acima), não use `db push`:** o CLI recusa o push ou tenta rodar todas as migrations desde o início.
 
 Aplique com `psql`, numa transação, e registre no histórico:
 

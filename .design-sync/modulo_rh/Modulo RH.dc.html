@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="stylesheet" href="_ds/flow-lab-design-system-019df954-8ca8-70be-901a-61627e39b8b5/colors_and_type.css">
+  <script src="_ds/flow-lab-design-system-019df954-8ca8-70be-901a-61627e39b8b5/_ds_bundle.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; }
+    a { color: var(--blue-600); text-decoration: none; }
+    a:hover { color: var(--blue-700); text-decoration: underline; }
+    button, input, select, textarea { font-family: inherit; }
+    .dark { color-scheme: dark; --success-600: #34d399; --warning-600: #fbbf24; --danger-600: #f87171; --blue-600: #60a5fa; --blue-700: #93c5fd; --slate-600: #cbd5e1; --grad-headline: linear-gradient(to right, #93c5fd, #60a5fa, #a5b4fc); --grad-sidebar-hdr: linear-gradient(to right, rgba(30, 58, 138, .35), rgba(49, 46, 129, .3), rgba(88, 28, 135, .25)); --rh-sb: rgba(17, 24, 39, .96); --rh-seg: #111827; --rh-seg-on: #374151; --rh-lock: rgba(55, 65, 81, .5); --rh-sk1: #374151; --rh-sk2: #4b5563; }
+    @keyframes rh-shimmer { 0% { background-position: -600px 0; } 100% { background-position: 600px 0; } }
+    @keyframes rh-spin { to { transform: rotate(360deg); } }
+    @keyframes rh-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+  </style>
+</helmet>
+<div class="{{ themeClass }}" style="min-height: 100vh; box-sizing: border-box; padding: {{ stagePad }}; background: var(--bg-page); color: var(--fg-1); font-family: var(--font-sans); font-size: 14px;">
+  <div ref="{{ setApp }}" data-app-root="true" data-screen-label="{{ screenLabel }}" style="position: relative; display: flex; overflow: hidden; margin: 0 auto; width: {{ appW }}; height: {{ appH }}; border: {{ appBorder }}; border-radius: {{ appRadius }}; box-shadow: {{ appShadow }}; background: var(--bg-page);">
+    <sc-if value="{{ overlay }}"><div onClick="{{ closeNav }}" style="position: absolute; inset: 0; z-index: 35; background: rgba(0, 0, 0, .5);"></div></sc-if>
+    <aside aria-label="Menu principal" style="position: {{ sbPos }}; top: 0; left: 0; bottom: 0; z-index: 40; width: {{ sbW }}; height: 100%; flex-shrink: 0; display: flex; flex-direction: column; box-sizing: border-box; background: var(--rh-sb, rgba(255, 255, 255, .95)); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-right: 1px solid var(--border-soft); transform: {{ sbX }}; transition: transform .3s cubic-bezier(.22, 1, .36, 1); box-shadow: {{ sbShadow }};">
+      <div style="display: flex; align-items: center; gap: 4px; height: 64px; flex-shrink: 0; box-sizing: border-box; padding: 0 10px 0 16px; border-bottom: 1px solid var(--border-soft); background: var(--grad-sidebar-hdr);">
+        <span style="flex: 1; text-align: center; font-family: var(--font-display); font-size: 18px; font-weight: 800; background: var(--grad-headline); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;">FlowLab</span>
+        <button type="button" onClick="{{ toggleTheme }}" title="Alternar tema" aria-label="Alternar tema claro ou escuro" style="display: flex; padding: 8px; border: none; border-radius: 12px; background: transparent; color: var(--fg-4); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-2)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ themeIcon }}" size="16" hint-size="16px,16px"></x-import></button>
+        <sc-if value="{{ compact }}"><button type="button" onClick="{{ closeNav }}" aria-label="Fechar menu" style="display: flex; padding: 8px; border: none; border-radius: 12px; background: transparent; color: var(--fg-4); cursor: pointer;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="18" hint-size="18px,18px"></x-import></button></sc-if>
+      </div>
+      <nav style="flex: 1; min-height: 0; overflow-y: auto; padding: 16px 12px;">
+        <sc-for list="{{ navGroups }}" as="g" hint-placeholder-count="3">
+          <div style="display: flex; flex-direction: column; gap: 4px; margin-bottom: 20px;">
+            <p style="margin: 0 0 8px; padding: 0 12px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--slate-500);">{{ g.label }}</p>
+            <sc-for list="{{ g.items }}" as="it" hint-placeholder-count="2">
+              <div style="display: flex; flex-direction: column; gap: 2px;">
+                <button type="button" onClick="{{ it.onClick }}" title="{{ it.title }}" style="display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: none; border-radius: 12px; font-size: 14px; text-align: left; cursor: pointer; font-weight: {{ it.weight }}; background: {{ it.bg }}; color: {{ it.fg }};" style-hover="background: var(--border-subtle)">
+                  <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ it.icon }}" size="18" hint-size="18px,18px"></x-import>
+                  <span style="flex: 1;">{{ it.label }}</span>
+                  <sc-if value="{{ it.hasSub }}"><span style="display: flex; transform: {{ it.rot }}; transition: transform .2s;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-down" size="16" hint-size="16px,16px"></x-import></span></sc-if>
+                </button>
+                <sc-if value="{{ it.showSub }}">
+                  <div style="display: flex; flex-direction: column; gap: 2px; padding: 2px 0 4px 30px;">
+                    <sc-for list="{{ it.sub }}" as="sb"><button type="button" onClick="{{ sb.onClick }}" title="{{ sb.title }}" style="width: 100%; padding: 8px 12px; border: none; border-radius: 10px; text-align: left; font-size: 14px; font-weight: 500; background: {{ sb.bg }}; color: {{ sb.fg }}; cursor: pointer;">{{ sb.label }}</button></sc-for>
+                  </div>
+                </sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </sc-for>
+      </nav>
+      <div style="flex-shrink: 0; padding: 12px; border-top: 1px solid var(--border-soft);">
+        <div style="display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg-card); box-shadow: var(--shadow-sm); border: 1px solid {{ meBorder }};">
+          <button type="button" onClick="{{ goPerfil }}" title="Meu perfil" style="flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px; border: none; border-radius: 10px; background: transparent; text-align: left; cursor: pointer;" style-hover="background: var(--border-subtle)">
+            <span style="width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: linear-gradient(to bottom right, #3b82f6, #6366f1); color: #fff; font-size: 13px; font-weight: 700;">{{ me.ini }}</span>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
+              <span style="font-size: 13px; font-weight: 600; color: var(--fg-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ me.nome }}</span>
+              <span style="font-size: 11px; color: var(--fg-4);">Meu perfil</span>
+            </span>
+          </button>
+          <button type="button" title="Sair" aria-label="Sair" style="display: flex; padding: 8px; border: none; border-radius: 10px; background: transparent; color: var(--fg-5); cursor: pointer;" style-hover="background: rgba(239, 68, 68, .1); color: var(--danger-600)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="log-out" size="18" hint-size="18px,18px"></x-import></button>
+        </div>
+      </div>
+    </aside>
+    <main ref="{{ mainRef }}" style="flex: 1; min-width: 0; height: 100%; overflow-y: auto; position: relative;">
+      <sc-if value="{{ compact }}">
+        <div style="position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 8px; background: var(--rh-sb, rgba(255, 255, 255, .95)); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--border-soft);">
+          <button type="button" onClick="{{ openNav }}" aria-label="Abrir menu" style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: var(--fg-3); cursor: pointer;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="menu" size="20" hint-size="20px,20px"></x-import></button>
+          <span style="flex: 1; font-family: var(--font-display); font-size: 16px; font-weight: 800; background: var(--grad-headline); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;">FlowLab</span>
+          <button type="button" onClick="{{ goPerfil }}" aria-label="Meu perfil" style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: none; background: transparent; cursor: pointer;"><span style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: linear-gradient(to bottom right, #3b82f6, #6366f1); color: #fff; font-size: 12px; font-weight: 700;">{{ me.ini }}</span></button>
+        </div>
+      </sc-if>
+      <div style="max-width: 1280px; margin: 0 auto; box-sizing: border-box; padding: {{ pagePad }};">
+        <sc-if value="{{ onLista }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; gap: 24px;">
+            <div>
+              <h2 style="margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1.3; color: var(--fg-1);">Colaboradores</h2>
+              <p style="margin: 4px 0 0; font-size: 14px; color: var(--fg-4); text-wrap: pretty;">Funcionários e ex-funcionários do laboratório, com o vínculo de usuário do sistema quando houver</p>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; padding: 16px; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+              <div style="position: relative; flex: 1 1 260px; min-width: 0;">
+                <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: flex; color: var(--fg-5); pointer-events: none;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="search" size="16" hint-size="16px,16px"></x-import></span>
+                <input type="text" value="{{ busca }}" onChange="{{ onBusca }}" placeholder="Buscar por nome, CPF ou departamento..." aria-label="Buscar colaboradores" style="width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px 10px 38px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)">
+              </div>
+              <select value="{{ fStatus }}" onChange="{{ onFStatus }}" aria-label="Filtrar por status" style="flex: 1 1 180px; max-width: 240px; min-height: 42px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none; cursor: pointer;"><option value="todos">Todos os status</option><option value="ativo">Ativos</option><option value="desligado">Desligados</option></select>
+            </div>
+            <div style="overflow: hidden; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+              <sc-if value="{{ lLoading }}">
+                <sc-for list="{{ skel }}" as="r">
+                  <div style="display: flex; align-items: center; gap: 16px; padding: 18px 16px; border-top: 1px solid var(--border-subtle);">
+                    <div style="flex: 1.6; height: 14px; border-radius: 8px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                    <div style="flex: 1; height: 14px; border-radius: 8px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                    <div style="width: 64px; height: 20px; border-radius: 9999px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                  </div>
+                </sc-for>
+              </sc-if>
+              <sc-if value="{{ lReady }}" hint-placeholder-val="{{ true }}">
+                <sc-if value="{{ lTable }}" hint-placeholder-val="{{ true }}">
+                  <div style="display: grid; grid-template-columns: {{ lCols }}; gap: 16px; padding: 12px 16px; font-size: 12px; font-weight: 500; letter-spacing: .025em; text-transform: uppercase; color: var(--fg-4);"><span>Nome</span><span>CPF</span><span>Departamento</span><span>Status</span><span>Usuário do sistema</span></div>
+                </sc-if>
+                <sc-for list="{{ lista }}" as="c" hint-placeholder-count="6">
+                  <button type="button" onClick="{{ c.open }}" style="display: grid; grid-template-columns: {{ lCols }}; gap: {{ lGap }}; align-items: center; width: 100%; padding: {{ lPad }}; border: none; border-top: {{ c.bt }}; background: transparent; color: var(--fg-3); font-size: 14px; text-align: left; cursor: pointer;" style-hover="background: var(--bg-card-soft)">
+                    <span style="display: flex; flex-direction: column; gap: 4px; min-width: 0;">
+                      <span style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px;">
+                        <span style="font-weight: 500; color: var(--fg-1);">{{ c.nome }}</span>
+                        <sc-if value="{{ c.pend }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="warning" hint-size="130px,22px">Alteração pendente</x-import></sc-if>
+                      </span>
+                      <sc-if value="{{ lCards }}">
+                        <span style="font-size: 13px; color: var(--fg-4); font-variant-numeric: tabular-nums;">{{ c.meta }}</span>
+                        <sc-if value="{{ c.linked }}"><span style="font-size: 12px; color: var(--fg-4); overflow-wrap: anywhere;">{{ c.uEmail }}</span></sc-if>
+                        <sc-if value="{{ c.unlinked }}"><span style="font-size: 12px; color: var(--fg-5);">Sem usuário vinculado</span></sc-if>
+                      </sc-if>
+                    </span>
+                    <sc-if value="{{ lTable }}">
+                      <span style="font-variant-numeric: tabular-nums;">{{ c.cpf }}</span>
+                      <span>{{ c.depto }}</span>
+                    </sc-if>
+                    <span style="display: flex; align-self: center;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ c.tone }}" hint-size="70px,22px">{{ c.status }}</x-import></span>
+                    <sc-if value="{{ lTable }}">
+                      <span style="min-width: 0;">
+                        <sc-if value="{{ c.linked }}">
+                          <span style="display: flex; align-items: center; gap: 8px; min-width: 0;">
+                            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: var(--success-500); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg>
+                            <span style="display: flex; flex-direction: column; min-width: 0;">
+                              <span style="color: var(--fg-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ c.uNome }}</span>
+                              <span style="font-size: 12px; color: var(--fg-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ c.uEmail }}</span>
+                            </span>
+                          </span>
+                        </sc-if>
+                        <sc-if value="{{ c.unlinked }}"><span style="color: var(--fg-5);">Sem usuário vinculado</span></sc-if>
+                      </span>
+                    </sc-if>
+                  </button>
+                </sc-for>
+                <sc-if value="{{ lEmpty }}">
+                  <div style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 48px 16px; border-top: 1px solid var(--border-subtle); text-align: center; color: var(--fg-5);">
+                    <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="users" size="28" hint-size="28px,28px"></x-import>
+                    <span style="font-size: 14px;">Nenhum colaborador encontrado para esse filtro.</span>
+                  </div>
+                </sc-if>
+              </sc-if>
+            </div>
+          </div>
+        </sc-if>
+        <sc-if value="{{ onPerfil }}">
+          <div style="display: flex; flex-direction: column; gap: 24px;">
+            <div>
+              <h2 style="margin: 0; font-family: var(--font-display); font-size: 24px; font-weight: 700; line-height: 1.3; color: var(--fg-1);">Meu perfil</h2>
+              <p style="margin: 4px 0 0; font-size: 14px; color: var(--fg-4); text-wrap: pretty;">Consulte seus dados pessoais, holerites e documentos assinados.</p>
+            </div>
+            <sc-if value="{{ pLoading }}">
+              <div style="display: grid; grid-template-columns: {{ pCols }}; gap: 24px; align-items: start;">
+                <div style="display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 28px 20px; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card);">
+                  <div style="width: 72px; height: 72px; border-radius: 24px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                  <div style="width: 60%; height: 16px; border-radius: 8px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                  <div style="width: 40%; height: 12px; border-radius: 8px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 22px 24px; padding: 24px; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card);">
+                  <sc-for list="{{ skel }}" as="r">
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                      <div style="width: 40%; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                      <div style="width: 80%; height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                    </div>
+                  </sc-for>
+                </div>
+              </div>
+            </sc-if>
+            <sc-if value="{{ pReady }}">
+              <div style="display: grid; grid-template-columns: {{ pCols }}; gap: 24px; align-items: start;">
+                <sc-if value="{{ card.A }}">
+                  <aside aria-label="Resumo do colaborador" style="position: {{ card.pos }}; top: 16px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+                    <div style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 20px 20px; background: linear-gradient(to bottom, rgba(59, 130, 246, .10), rgba(99, 102, 241, 0) 110px);">
+                      <span style="width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; border-radius: 24px; background: linear-gradient(to bottom right, #3b82f6, #6366f1); color: #fff; font-family: var(--font-display); font-size: 24px; font-weight: 700; box-shadow: var(--shadow-blue-glow-lg);">{{ card.ini }}</span>
+                      <h3 style="margin: 14px 0 0; font-family: var(--font-display); font-size: 19px; font-weight: 700; line-height: 1.3; color: var(--fg-1);">{{ card.nome }}</h3>
+                      <p style="margin: 4px 0 0; font-size: 13px; font-weight: 500; color: var(--fg-3);">{{ card.cargo }}</p>
+                      <p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ card.depto }}</p>
+                      <sc-if value="{{ card.toggle }}">
+                        <button type="button" onClick="{{ card.onToggle }}" style="margin-top: 14px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-2); font-size: 13px; font-weight: 500; cursor: pointer;"><span>{{ card.toggleLabel }}</span><span style="display: flex; transform: {{ card.rot }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-down" size="14" hint-size="14px,14px"></x-import></span></button>
+                      </sc-if>
+                    </div>
+                    <sc-if value="{{ card.details }}" hint-placeholder-val="{{ true }}">
+                      <div style="display: flex; flex-direction: column; padding: 0 20px 20px;">
+                        <div style="display: flex; flex-direction: column; gap: 14px; padding: 16px 0; border-top: 1px solid var(--border-subtle);">
+                          <div><p style="margin: 0; font-size: 12px; color: var(--fg-4);">Data de admissão</p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1);">{{ card.adm }}</p></div>
+                          <div><p style="margin: 0; font-size: 12px; color: var(--fg-4);">Gestor</p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: {{ card.gColor }};">{{ card.gestor }}</p><sc-if value="{{ card.hasGSub }}"><p style="margin: 1px 0 0; font-size: 12px; color: var(--fg-4);">{{ card.gSub }}</p></sc-if></div>
+                          <div><p style="margin: 0; font-size: 12px; color: var(--fg-4);">Centro de custo</p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: {{ card.ccColor }};">{{ card.cc }}</p></div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 14px; padding: 16px 0; border-top: 1px solid var(--border-subtle);">
+                          <div><p style="margin: 0; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fg-4);"><span>CPF</span><svg width="11" height="11" viewBox="0 0 24 24" aria-label="Somente leitura" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1); font-variant-numeric: tabular-nums;">{{ card.cpf }}</p></div>
+                          <div><p style="margin: 0; font-size: 12px; color: var(--fg-4);">E-mail</p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1); overflow-wrap: anywhere;">{{ card.email }}</p></div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft);">
+                          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                            <div><p style="margin: 0; font-size: 13px; font-weight: 600; color: var(--fg-2);">Remuneração</p><p style="margin: 1px 0 0; font-size: 11px; color: var(--fg-4);">{{ card.salRef }}</p></div>
+                            <sc-if value="{{ card.hasSal }}"><button type="button" onClick="{{ card.onEye }}" aria-label="{{ card.eyeLabel }}" title="{{ card.eyeLabel }}" style="display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: none; border-radius: 10px; background: transparent; color: var(--fg-4); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ card.eyeIcon }}" size="16" hint-size="16px,16px"></x-import></button></sc-if>
+                          </div>
+                          <sc-if value="{{ card.hasSal }}">
+                            <div style="display: flex; flex-direction: column; gap: 6px;">
+                              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;"><span style="font-size: 12px; color: var(--fg-4);">Salário-base</span><span style="font-size: 13px; font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums;">{{ card.base }}</span></div>
+                              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;"><span style="font-size: 12px; color: var(--fg-4);">Total de vencimentos</span><span style="font-size: 15px; font-weight: 700; color: var(--fg-1); font-variant-numeric: tabular-nums;">{{ card.bruto }}</span></div>
+                              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 6px; border-top: 1px dashed var(--border-soft);"><span style="font-size: 12px; color: var(--fg-4);">Líquido a receber</span><span style="font-size: 13px; font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums;">{{ card.liq }}</span></div>
+                            </div>
+                          </sc-if>
+                          <sc-if value="{{ card.noSal }}"><p style="margin: 0; font-size: 13px; color: var(--fg-5);">Nenhum holerite disponível</p></sc-if>
+                        </div>
+                      </div>
+                    </sc-if>
+                  </aside>
+                </sc-if>
+                <sc-if value="{{ card.B }}">
+                  <aside aria-label="Resumo do colaborador" style="position: {{ card.pos }}; top: 16px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+                    <div style="display: flex; align-items: center; gap: 14px; padding: 20px;">
+                      <span style="width: 52px; height: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 16px; background: linear-gradient(to bottom right, #3b82f6, #6366f1); color: #fff; font-family: var(--font-display); font-size: 18px; font-weight: 700; box-shadow: var(--shadow-blue-glow);">{{ card.ini }}</span>
+                      <div style="flex: 1; min-width: 0;">
+                        <h3 style="margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 700; line-height: 1.3; color: var(--fg-1);">{{ card.nome }}</h3>
+                        <p style="margin: 2px 0 0; font-size: 13px; color: var(--fg-4);">{{ card.cargo }}</p>
+                      </div>
+                      <sc-if value="{{ card.toggle }}"><button type="button" onClick="{{ card.onToggle }}" aria-label="{{ card.toggleLabel }}" style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-3); cursor: pointer;"><span style="display: flex; transform: {{ card.rot }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-down" size="16" hint-size="16px,16px"></x-import></span></button></sc-if>
+                    </div>
+                    <sc-if value="{{ card.details }}" hint-placeholder-val="{{ true }}">
+                      <div style="display: flex; flex-direction: column; gap: 2px; padding: 6px 12px 12px; border-top: 1px solid var(--border-subtle);">
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="building-2" size="16" hint-size="16px,16px"></x-import></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">Departamento</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1);">{{ card.depto }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">Data de admissão</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1);">{{ card.adm }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="users" size="16" hint-size="16px,16px"></x-import></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">Gestor</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: {{ card.gColor }};">{{ card.gestor }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="dollar-sign" size="16" hint-size="16px,16px"></x-import></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">Centro de custo</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: {{ card.ccColor }};">{{ card.cc }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="shield" size="16" hint-size="16px,16px"></x-import></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">CPF · somente leitura</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1); font-variant-numeric: tabular-nums;">{{ card.cpf }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">E-mail</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1); overflow-wrap: anywhere;">{{ card.email }}</p></div></div>
+                      </div>
+                      <div style="margin: 0 16px 16px; padding: 16px; border-radius: 14px; border: 1px solid rgba(59, 130, 246, .2); background: rgba(59, 130, 246, .06);">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                          <p style="margin: 0; font-size: 12px; font-weight: 600; color: var(--blue-600);">Total de vencimentos</p>
+                          <sc-if value="{{ card.hasSal }}"><button type="button" onClick="{{ card.onEye }}" aria-label="{{ card.eyeLabel }}" title="{{ card.eyeLabel }}" style="display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin: -8px -8px -8px 0; border: none; border-radius: 10px; background: transparent; color: var(--blue-600); cursor: pointer;" style-hover="background: rgba(59, 130, 246, .12)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ card.eyeIcon }}" size="16" hint-size="16px,16px"></x-import></button></sc-if>
+                        </div>
+                        <sc-if value="{{ card.hasSal }}">
+                          <p style="margin: 6px 0 0; font-size: 22px; font-weight: 700; color: var(--fg-1); font-variant-numeric: tabular-nums;">{{ card.bruto }}</p>
+                          <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(59, 130, 246, .18); font-size: 12px; color: var(--fg-4);">
+                            <div style="display: flex; justify-content: space-between; gap: 8px;"><span>Salário-base</span><span style="font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums;">{{ card.base }}</span></div>
+                            <div style="display: flex; justify-content: space-between; gap: 8px;"><span>Líquido a receber</span><span style="font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums;">{{ card.liq }}</span></div>
+                          </div>
+                          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 10px;">
+                            <span style="font-size: 12px; color: var(--fg-4);">{{ card.salRef }}</span>
+                            <button type="button" onClick="{{ card.onVer }}" style="padding: 0; border: none; background: none; color: var(--blue-600); font-size: 12px; font-weight: 600; cursor: pointer;" style-hover="text-decoration: underline">Ver holerite</button>
+                          </div>
+                        </sc-if>
+                        <sc-if value="{{ card.noSal }}"><p style="margin: 6px 0 0; font-size: 13px; color: var(--fg-5);">Nenhum holerite disponível</p></sc-if>
+                      </div>
+                    </sc-if>
+                  </aside>
+                </sc-if>
+                <div style="min-width: 0; display: flex; flex-direction: column; gap: 16px;">
+                  <div role="tablist" aria-label="Subabas do perfil" style="display: inline-flex; align-self: flex-start; max-width: 100%; gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--border-subtle); background: var(--rh-seg, var(--gray-100));">
+                    <sc-for list="{{ pTabs }}" as="t">
+                      <button type="button" role="tab" aria-selected="{{ t.on }}" onClick="{{ t.onClick }}" style="display: inline-flex; align-items: center; gap: 8px; min-height: {{ tabH }}; padding: 0 16px; border: none; border-radius: 9px; font-size: 14px; white-space: nowrap; cursor: pointer; font-weight: {{ t.weight }}; background: {{ t.bg }}; color: {{ t.fg }}; box-shadow: {{ t.shadow }};"><span>{{ t.label }}</span><sc-if value="{{ t.dot }}"><span title="{{ t.dotTitle }}" style="width: 7px; height: 7px; border-radius: 9999px; background: var(--warning-500);"></span></sc-if></button>
+                    </sc-for>
+                  </div>
+                  <sc-if value="{{ pTabP }}" hint-placeholder-val="{{ true }}">
+                    <div style="display: flex; flex-direction: column; gap: 16px;">
+                      <sc-if value="{{ form.aprovada }}">
+                        <div role="status" style="display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(16, 185, 129, .25); background: rgba(16, 185, 129, .07);">
+                          <span style="display: flex; margin-top: 1px; color: var(--success-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="check-circle" size="18" hint-size="18px,18px"></x-import></span>
+                          <div style="flex: 1; min-width: 0;"><p style="margin: 0; font-size: 14px; font-weight: 600; color: var(--fg-1);">Alteração aprovada pelo RH</p><p style="margin: 2px 0 0; font-size: 13px; color: var(--fg-3);">{{ form.decTexto }}</p></div>
+                          <button type="button" onClick="{{ form.onDismiss }}" aria-label="Dispensar aviso" style="display: flex; padding: 6px; border: none; border-radius: 8px; background: transparent; color: var(--fg-4); cursor: pointer;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="16" hint-size="16px,16px"></x-import></button>
+                        </div>
+                      </sc-if>
+                      <sc-if value="{{ form.recusada }}">
+                        <div role="status" style="display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(239, 68, 68, .25); background: rgba(239, 68, 68, .06);">
+                          <span style="display: flex; margin-top: 1px; color: var(--danger-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="alert-triangle" size="18" hint-size="18px,18px"></x-import></span>
+                          <div style="flex: 1; min-width: 0;"><p style="margin: 0; font-size: 14px; font-weight: 600; color: var(--fg-1);">Alteração recusada pelo RH</p><p style="margin: 2px 0 0; font-size: 13px; color: var(--fg-3);">{{ form.decTexto }}</p><sc-if value="{{ form.hasMotivo }}"><p style="margin: 4px 0 0; font-size: 13px; color: var(--fg-2);">{{ form.motivo }}</p></sc-if></div>
+                          <button type="button" onClick="{{ form.onDismiss }}" aria-label="Dispensar aviso" style="display: flex; padding: 6px; border: none; border-radius: 8px; background: transparent; color: var(--fg-4); cursor: pointer;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="16" hint-size="16px,16px"></x-import></button>
+                        </div>
+                      </sc-if>
+                      <sc-if value="{{ form.hasPend }}">
+                        <div role="status" style="display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(245, 158, 11, .3); background: rgba(245, 158, 11, .07);">
+                          <span style="display: flex; margin-top: 1px; color: var(--warning-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="clock" size="18" hint-size="18px,18px"></x-import></span>
+                          <div style="flex: 1 1 240px; min-width: 0;">
+                            <p style="margin: 0; font-size: 14px; font-weight: 600; color: var(--fg-1);">Alteração em análise pelo RH</p>
+                            <p style="margin: 2px 0 0; font-size: 13px; color: var(--fg-3); text-wrap: pretty;">{{ form.pendMeta }}</p>
+                            <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 8px;">
+                              <sc-for list="{{ form.pendChanges }}" as="ch">
+                                <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px;"><span style="font-weight: 600; color: var(--fg-2);">{{ ch.label }}:</span><span style="color: var(--fg-4); text-decoration: line-through;">{{ ch.from }}</span><span style="display: flex; color: var(--fg-5);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-right" size="14" hint-size="14px,14px"></x-import></span><span style="font-weight: 600; color: var(--fg-1);">{{ ch.to }}</span></div>
+                              </sc-for>
+                            </div>
+                          </div>
+                          <button type="button" onClick="{{ form.onCancelReq }}" style="padding: 7px 12px; border-radius: 10px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-3); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer;" style-hover="border-color: var(--border-strong); color: var(--fg-1)">Cancelar solicitação</button>
+                        </div>
+                      </sc-if>
+                      <sc-if value="{{ form.subErr }}">
+                        <div role="alert" style="display: flex; align-items: flex-start; flex-wrap: wrap; gap: 12px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(239, 68, 68, .3); background: rgba(239, 68, 68, .06);">
+                          <span style="display: flex; margin-top: 1px; color: var(--danger-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="alert-triangle" size="18" hint-size="18px,18px"></x-import></span>
+                          <div style="flex: 1 1 240px; min-width: 0;"><p style="margin: 0; font-size: 14px; font-weight: 600; color: var(--fg-1);">Não foi possível enviar sua solicitação</p><p style="margin: 2px 0 0; font-size: 13px; color: var(--fg-3); text-wrap: pretty;">O servidor não respondeu a tempo. Os dados preenchidos foram mantidos. Verifique sua conexão e tente novamente.</p></div>
+                          <button type="button" onClick="{{ form.onSubmit }}" style="padding: 7px 12px; border-radius: 10px; border: 1px solid rgba(239, 68, 68, .35); background: var(--bg-card); color: var(--danger-600); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer;">Tentar novamente</button>
+                        </div>
+                      </sc-if>
+                      <section aria-label="Dados pessoais" style="border-radius: 16px; border: 1px solid {{ form.cardBd }}; background: var(--bg-card); box-shadow: {{ form.cardShadow }};">
+                        <div style="display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 20px {{ form.px }}; border-bottom: 1px solid var(--border-subtle);">
+                          <div style="flex: 1 1 240px; min-width: 0;">
+                            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;"><h3 style="margin: 0; font-size: 16px; font-weight: 600; color: var(--fg-1);">Dados pessoais</h3><sc-if value="{{ form.editing }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info" hint-size="110px,22px">Modo de edição</x-import></sc-if></div>
+                            <p style="margin: 4px 0 0; font-size: 13px; color: var(--fg-4); text-wrap: pretty;">{{ form.subtitle }}</p>
+                          </div>
+                          <sc-if value="{{ form.canEdit }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ form.onEdit }}" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-2); font-size: 14px; font-weight: 500; white-space: nowrap; cursor: pointer;" style-hover="border-color: var(--border-strong); background: var(--bg-card-soft)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="edit" size="16" hint-size="16px,16px"></x-import><span>Editar</span></button></sc-if>
+                          <sc-if value="{{ form.blocked }}"><button type="button" disabled title="Aguarde a análise da solicitação em andamento" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-2); font-size: 14px; font-weight: 500; white-space: nowrap; opacity: .5; cursor: not-allowed;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="edit" size="16" hint-size="16px,16px"></x-import><span>Editar</span></button></sc-if>
+                        </div>
+                        <div style="padding: 24px {{ form.px }};"><sc-for list="{{ form.sections }}" as="sec"><div style="display: flex; flex-direction: column; gap: 22px;">
+  <sc-for list="{{ sec.groups }}" as="g">
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <sc-if value="{{ g.hasTitle }}"><p style="margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--slate-500);">{{ g.title }}</p></sc-if>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 18px 24px;">
+        <sc-for list="{{ g.fields }}" as="f">
+          <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+            <label for="{{ f.id }}" style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; font-weight: 500; color: var(--fg-4);"><span>{{ f.label }}</span><sc-if value="{{ f.lock }}"><span title="Somente para consulta" style="display: flex; color: var(--fg-5);"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span></sc-if><sc-if value="{{ f.changed }}"><span style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--blue-600);"><span style="width: 6px; height: 6px; border-radius: 9999px; background: var(--blue-500);"></span>Alterado</span></sc-if></label>
+            <sc-if value="{{ f.vView }}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 14px; font-weight: 500; line-height: 1.45; color: {{ f.dColor }}; overflow-wrap: anywhere;">{{ f.display }}</p></sc-if>
+            <sc-if value="{{ f.vBadge }}"><div style="display: flex;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ f.tone }}" hint-size="70px,22px">{{ f.display }}</x-import></div></sc-if>
+            <sc-if value="{{ f.vText }}"><input id="{{ f.id }}" type="text" value="{{ f.value }}" onChange="{{ f.onChange }}" placeholder="{{ f.ph }}" aria-invalid="{{ f.hasErr }}" style="width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px; border-radius: 12px; border: 1px solid {{ f.bd }}; box-shadow: {{ f.ring }}; background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)"></sc-if>
+            <sc-if value="{{ f.vSelect }}"><select id="{{ f.id }}" value="{{ f.value }}" onChange="{{ f.onChange }}" aria-invalid="{{ f.hasErr }}" style="width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px; border-radius: 12px; border: 1px solid {{ f.bd }}; box-shadow: {{ f.ring }}; background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none; cursor: pointer;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)">{{ f.opts }}</select></sc-if>
+            <sc-if value="{{ f.vDate }}"><input id="{{ f.id }}" type="date" value="{{ f.value }}" max="{{ f.max }}" onChange="{{ f.onChange }}" aria-invalid="{{ f.hasErr }}" style="width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px; border-radius: 12px; border: 1px solid {{ f.bd }}; box-shadow: {{ f.ring }}; background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)"></sc-if>
+            <sc-if value="{{ f.vLocked }}"><div id="{{ f.id }}" role="textbox" aria-readonly="true" aria-disabled="true" title="Campo bloqueado para edição" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--border-strong); background: var(--rh-lock, var(--slate-100)); color: var(--fg-4); font-size: 14px; cursor: not-allowed; font-variant-numeric: tabular-nums;"><span>{{ f.display }}</span><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div></sc-if>
+            <sc-if value="{{ f.hasErr }}"><p role="alert" style="margin: 0; font-size: 12px; font-weight: 500; color: var(--danger-600);">{{ f.err }}</p></sc-if>
+            <sc-if value="{{ f.hasHint }}"><p style="margin: 0; font-size: 12px; color: var(--fg-4); text-wrap: pretty;">{{ f.hint }}</p></sc-if>
+            <sc-if value="{{ f.hasPend }}"><p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--warning-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="clock" size="12" hint-size="12px,12px"></x-import><span>Em análise: {{ f.pend }}</span></p></sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </sc-for>
+</div></sc-for></div>
+                        <sc-if value="{{ form.editing }}">
+                          <div style="position: sticky; bottom: {{ form.stickyB }}; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px {{ form.px }}; border-top: 1px solid var(--border-subtle); border-radius: 0 0 16px 16px; background: var(--bg-card);">
+                            <p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: {{ form.footColor }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="edit" size="14" hint-size="14px,14px"></x-import><span>{{ form.footMsg }}</span></p>
+                            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto;">
+                              <button type="button" onClick="{{ form.onCancel }}" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-2); font-size: 14px; font-weight: 500; cursor: pointer;" style-hover="border-color: var(--border-strong)">Cancelar</button>
+                              <div style="display: flex; opacity: {{ form.submitOp }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" onClick="{{ form.onSubmit }}" disabled="{{ form.submitDisabled }}" hint-size="190px,40px"><sc-if value="{{ form.submitting }}"><span style="width: 14px; height: 14px; box-sizing: border-box; border-radius: 9999px; border: 2px solid rgba(255, 255, 255, .4); border-top-color: #ffffff; animation: rh-spin .8s linear infinite;"></span></sc-if><span>{{ form.submitLabel }}</span></x-import></div>
+                            </div>
+                          </div>
+                        </sc-if>
+                      </section>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ pTabD }}">
+                    <div style="display: flex; flex-direction: column; gap: 16px;">
+                      <div style="display: grid; grid-template-columns: {{ ov.cols }}; gap: 16px; align-items: stretch;">
+  <section aria-label="Recibos de pagamento" style="display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 18px 20px 14px;"><span style="display: flex; padding: 8px; border-radius: 12px; background: rgba(59, 130, 246, .10); color: var(--blue-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="receipt" size="18" hint-size="18px,18px"></x-import></span><div style="min-width: 0;"><h3 style="margin: 0; font-size: 15px; font-weight: 600; color: var(--fg-1);">Recibos de pagamento</h3><p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ ov.hol.meta }}</p></div></div>
+    <sc-if value="{{ ov.loading }}"><sc-for list="{{ ov.skel }}" as="r"><div style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border-subtle);"><div style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="flex: 1; display: flex; flex-direction: column; gap: 6px;"><div style="width: 45%; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="width: 65%; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div></div></div></sc-for></sc-if>
+    <sc-if value="{{ ov.hol.empty }}"><div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 28px 20px 32px; border-top: 1px solid var(--border-subtle); text-align: center;"><span style="display: flex; padding: 12px; border-radius: 9999px; background: var(--bg-card-soft); color: var(--fg-5);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="receipt" size="22" hint-size="22px,22px"></x-import></span><p style="margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--fg-2);">Nenhum recibo de pagamento disponível</p><p style="margin: 0; max-width: 320px; font-size: 13px; color: var(--fg-4); text-wrap: pretty;">{{ ov.hol.emptyMsg }}</p></div></sc-if>
+    <sc-if value="{{ ov.hol.has }}">
+      <div style="flex: 1;">
+        <sc-for list="{{ ov.hol.rows }}" as="it">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 20px; border-top: 1px solid var(--border-subtle);">
+            <span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: {{ it.iconBg }}; color: {{ it.iconFg }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="16" hint-size="16px,16px"></x-import></span>
+            <div style="flex: 1; min-width: 0;"><div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;"><span style="font-size: 14px; font-weight: 600; color: var(--fg-1);">{{ it.comp }}</span><sc-if value="{{ it.latest }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info" hint-size="96px,22px">Mais recente</x-import></sc-if></div><p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ it.dispShort }}</p></div>
+            <div style="display: flex; gap: 2px; flex-shrink: 0;"><button type="button" onClick="{{ it.onView }}" aria-label="{{ it.viewLabel }}" title="Visualizar" style="display: flex; align-items: center; justify-content: center; width: {{ ov.ib }}; height: {{ ov.ib }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="eye" size="16" hint-size="16px,16px"></x-import></button><button type="button" onClick="{{ it.onDown }}" aria-label="{{ it.downLabel }}" title="Baixar" style="display: flex; align-items: center; justify-content: center; width: {{ ov.ib }}; height: {{ ov.ib }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button></div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="padding: 12px 16px; border-top: 1px solid var(--border-subtle);"><button type="button" onClick="{{ ov.hol.open }}" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--blue-600); font-size: 14px; font-weight: 600; cursor: pointer;" style-hover="border-color: rgba(59, 130, 246, .4); background: rgba(59, 130, 246, .06)"><span>{{ ov.hol.more }}</span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-right" size="16" hint-size="16px,16px"></x-import></button></div>
+    </sc-if>
+  </section>
+  <section aria-label="Documentos assinados" style="display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 18px 20px 14px;"><span style="display: flex; padding: 8px; border-radius: 12px; background: rgba(99, 102, 241, .12); color: var(--indigo-500);"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><polyline points="9 15 11 17 15 13"></polyline></svg></span><div style="min-width: 0;"><h3 style="margin: 0; font-size: 15px; font-weight: 600; color: var(--fg-1);">Documentos assinados</h3><p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ ov.ass.meta }}</p></div></div>
+    <sc-if value="{{ ov.ass.has }}"><div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 14px;"><sc-for list="{{ ov.ass.chips }}" as="ch"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ ch.tone }}" hint-size="90px,22px">{{ ch.label }}</x-import></sc-for></div></sc-if>
+    <sc-if value="{{ ov.loading }}"><sc-for list="{{ ov.skel }}" as="r"><div style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border-subtle);"><div style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="flex: 1; display: flex; flex-direction: column; gap: 6px;"><div style="width: 45%; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="width: 65%; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div></div></div></sc-for></sc-if>
+    <sc-if value="{{ ov.ass.empty }}"><div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 28px 20px 32px; border-top: 1px solid var(--border-subtle); text-align: center;"><span style="display: flex; padding: 12px; border-radius: 9999px; background: var(--bg-card-soft); color: var(--fg-5);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="22" hint-size="22px,22px"></x-import></span><p style="margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--fg-2);">Nenhum documento assinado</p><p style="margin: 0; max-width: 320px; font-size: 13px; color: var(--fg-4); text-wrap: pretty;">{{ ov.ass.emptyMsg }}</p></div></sc-if>
+    <sc-if value="{{ ov.ass.has }}">
+      <div style="flex: 1;">
+        <sc-for list="{{ ov.ass.rows }}" as="d">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 20px; border-top: 1px solid var(--border-subtle);">
+            <span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: {{ d.iconBg }}; color: {{ d.iconFg }};"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><polyline points="9 15 11 17 15 13"></polyline></svg></span>
+            <div style="flex: 1; min-width: 0;"><p style="margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--fg-1); overflow-wrap: anywhere; text-wrap: pretty;">{{ d.nome }}</p><div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ d.tone }}" hint-size="90px,22px">{{ d.label }}</x-import><span style="font-size: 12px; color: var(--fg-4);">{{ d.sline }}</span></div></div>
+            <div style="display: flex; gap: 2px; flex-shrink: 0;"><button type="button" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" title="Visualizar" style="display: flex; align-items: center; justify-content: center; width: {{ ov.ib }}; height: {{ ov.ib }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="eye" size="16" hint-size="16px,16px"></x-import></button><button type="button" onClick="{{ d.onDown }}" aria-label="{{ d.downLabel }}" title="Baixar" style="display: flex; align-items: center; justify-content: center; width: {{ ov.ib }}; height: {{ ov.ib }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button></div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="padding: 12px 16px; border-top: 1px solid var(--border-subtle);"><button type="button" onClick="{{ ov.ass.open }}" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--blue-600); font-size: 14px; font-weight: 600; cursor: pointer;" style-hover="border-color: rgba(59, 130, 246, .4); background: rgba(59, 130, 246, .06)"><span>{{ ov.ass.more }}</span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-right" size="16" hint-size="16px,16px"></x-import></button></div>
+    </sc-if>
+  </section>
+</div>
+                      <p style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg-4);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="shield" size="14" hint-size="14px,14px"></x-import><span>Somente você e o RH têm acesso a estes documentos.</span></p>
+                    </div>
+                  </sc-if>
+                </div>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+      </div>
+    </main>
+    <sc-if value="{{ m.open }}">
+      <div onClick="{{ m.close }}" style="position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: {{ m.ovPad }}; background: rgba(0, 0, 0, .6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);">
+        <div role="dialog" aria-modal="true" aria-label="{{ m.nome }}" onClick="{{ stop }}" style="display: flex; flex-direction: column; width: 100%; max-width: {{ m.maxW }}; height: {{ m.h }}; max-height: 100%; overflow: hidden; border-radius: {{ m.radius }}; background: var(--bg-card); box-shadow: var(--shadow-2xl); animation: rh-in .2s cubic-bezier(.4, 0, .2, 1);">
+          <div style="display: flex; align-items: center; gap: 14px; padding: 18px {{ m.px }}; border-bottom: 1px solid var(--border-subtle);">
+            
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;">
+                <h2 style="margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; line-height: 1.3; color: var(--fg-1);">{{ m.nome }}</h2>
+                <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ m.tone }}" hint-size="70px,22px">{{ m.status }}</x-import>
+              </div>
+              <p style="margin: 2px 0 0; font-size: 13px; color: var(--fg-4); text-wrap: pretty;">{{ m.meta }}</p>
+            </div>
+            <button type="button" onClick="{{ m.close }}" aria-label="Fechar" style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex-shrink: 0; border: none; border-radius: 12px; background: transparent; color: var(--fg-4); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="20" hint-size="20px,20px"></x-import></button>
+          </div>
+          <div style="flex: 1; min-height: 0; display: flex; flex-direction: {{ m.bodyDir }}; overflow-y: {{ m.bodyOv }};">
+            <div style="flex-shrink: 0; width: {{ m.leftW }}; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: {{ m.leftPad }}; overflow-y: {{ m.leftOv }}; border-right: {{ m.railBr }}; border-bottom: {{ m.railBb }}; background: var(--bg-card-soft);">
+              <sc-if value="{{ card.A }}">
+                  <aside aria-label="Resumo do colaborador" style="position: {{ card.pos }}; top: 16px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+                    <div style="display: flex; flex-direction: column; align-items: center; text-align: center; padding: 28px 20px 20px; background: linear-gradient(to bottom, rgba(59, 130, 246, .10), rgba(99, 102, 241, 0) 110px);">
+                      <span style="width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; border-radius: 24px; background: linear-gradient(to bottom right, #3b82f6, #6366f1); color: #fff; font-family: var(--font-display); font-size: 24px; font-weight: 700; box-shadow: var(--shadow-blue-glow-lg);">{{ card.ini }}</span>
+                      <h3 style="margin: 14px 0 0; font-family: var(--font-display); font-size: 19px; font-weight: 700; line-height: 1.3; color: var(--fg-1);">{{ card.nome }}</h3>
+                      <p style="margin: 4px 0 0; font-size: 13px; font-weight: 500; color: var(--fg-3);">{{ card.cargo }}</p>
+                      <p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ card.depto }}</p>
+                      <sc-if value="{{ card.toggle }}">
+                        <button type="button" onClick="{{ card.onToggle }}" style="margin-top: 14px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-2); font-size: 13px; font-weight: 500; cursor: pointer;"><span>{{ card.toggleLabel }}</span><span style="display: flex; transform: {{ card.rot }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-down" size="14" hint-size="14px,14px"></x-import></span></button>
+                      </sc-if>
+                    </div>
+                    <sc-if value="{{ card.details }}" hint-placeholder-val="{{ true }}">
+                      <div style="display: flex; flex-direction: column; padding: 0 20px 20px;">
+                        <div style="display: flex; flex-direction: column; gap: 14px; padding: 16px 0; border-top: 1px solid var(--border-subtle);">
+                          <div><p style="margin: 0; font-size: 12px; color: var(--fg-4);">Data de admissão</p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1);">{{ card.adm }}</p></div>
+                          <div><p style="margin: 0; font-size: 12px; color: var(--fg-4);">Gestor</p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: {{ card.gColor }};">{{ card.gestor }}</p><sc-if value="{{ card.hasGSub }}"><p style="margin: 1px 0 0; font-size: 12px; color: var(--fg-4);">{{ card.gSub }}</p></sc-if></div>
+                          <div><p style="margin: 0; font-size: 12px; color: var(--fg-4);">Centro de custo</p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: {{ card.ccColor }};">{{ card.cc }}</p></div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 14px; padding: 16px 0; border-top: 1px solid var(--border-subtle);">
+                          <div><p style="margin: 0; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--fg-4);"><span>CPF</span><svg width="11" height="11" viewBox="0 0 24 24" aria-label="Somente leitura" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1); font-variant-numeric: tabular-nums;">{{ card.cpf }}</p></div>
+                          <div><p style="margin: 0; font-size: 12px; color: var(--fg-4);">E-mail</p><p style="margin: 2px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1); overflow-wrap: anywhere;">{{ card.email }}</p></div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft);">
+                          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                            <div><p style="margin: 0; font-size: 13px; font-weight: 600; color: var(--fg-2);">Remuneração</p><p style="margin: 1px 0 0; font-size: 11px; color: var(--fg-4);">{{ card.salRef }}</p></div>
+                            <sc-if value="{{ card.hasSal }}"><button type="button" onClick="{{ card.onEye }}" aria-label="{{ card.eyeLabel }}" title="{{ card.eyeLabel }}" style="display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: none; border-radius: 10px; background: transparent; color: var(--fg-4); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ card.eyeIcon }}" size="16" hint-size="16px,16px"></x-import></button></sc-if>
+                          </div>
+                          <sc-if value="{{ card.hasSal }}">
+                            <div style="display: flex; flex-direction: column; gap: 6px;">
+                              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;"><span style="font-size: 12px; color: var(--fg-4);">Salário-base</span><span style="font-size: 13px; font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums;">{{ card.base }}</span></div>
+                              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px;"><span style="font-size: 12px; color: var(--fg-4);">Total de vencimentos</span><span style="font-size: 15px; font-weight: 700; color: var(--fg-1); font-variant-numeric: tabular-nums;">{{ card.bruto }}</span></div>
+                              <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 6px; border-top: 1px dashed var(--border-soft);"><span style="font-size: 12px; color: var(--fg-4);">Líquido a receber</span><span style="font-size: 13px; font-weight: 600; color: var(--fg-2); font-variant-numeric: tabular-nums;">{{ card.liq }}</span></div>
+                            </div>
+                          </sc-if>
+                          <sc-if value="{{ card.noSal }}"><p style="margin: 0; font-size: 13px; color: var(--fg-5);">Nenhum holerite disponível</p></sc-if>
+                        </div>
+                      </div>
+                    </sc-if>
+                  </aside>
+                </sc-if>
+                <sc-if value="{{ card.B }}">
+                  <aside aria-label="Resumo do colaborador" style="position: {{ card.pos }}; top: 16px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+                    <div style="display: flex; align-items: center; gap: 14px; padding: 20px;">
+                      <span style="width: 52px; height: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 16px; background: linear-gradient(to bottom right, #3b82f6, #6366f1); color: #fff; font-family: var(--font-display); font-size: 18px; font-weight: 700; box-shadow: var(--shadow-blue-glow);">{{ card.ini }}</span>
+                      <div style="flex: 1; min-width: 0;">
+                        <h3 style="margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 700; line-height: 1.3; color: var(--fg-1);">{{ card.nome }}</h3>
+                        <p style="margin: 2px 0 0; font-size: 13px; color: var(--fg-4);">{{ card.cargo }}</p>
+                      </div>
+                      <sc-if value="{{ card.toggle }}"><button type="button" onClick="{{ card.onToggle }}" aria-label="{{ card.toggleLabel }}" style="display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-3); cursor: pointer;"><span style="display: flex; transform: {{ card.rot }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-down" size="16" hint-size="16px,16px"></x-import></span></button></sc-if>
+                    </div>
+                    <sc-if value="{{ card.details }}" hint-placeholder-val="{{ true }}">
+                      <div style="display: flex; flex-direction: column; gap: 2px; padding: 6px 12px 12px; border-top: 1px solid var(--border-subtle);">
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="building-2" size="16" hint-size="16px,16px"></x-import></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">Departamento</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1);">{{ card.depto }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">Data de admissão</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1);">{{ card.adm }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="users" size="16" hint-size="16px,16px"></x-import></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">Gestor</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: {{ card.gColor }};">{{ card.gestor }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="dollar-sign" size="16" hint-size="16px,16px"></x-import></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">Centro de custo</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: {{ card.ccColor }};">{{ card.cc }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="shield" size="16" hint-size="16px,16px"></x-import></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">CPF · somente leitura</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1); font-variant-numeric: tabular-nums;">{{ card.cpf }}</p></div></div>
+                        <div style="display: flex; align-items: center; gap: 12px; padding: 8px;"><span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: var(--bg-card-soft); color: var(--fg-4);"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="2" y="4" width="20" height="16" rx="2"></rect><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path></svg></span><div style="min-width: 0;"><p style="margin: 0; font-size: 11px; color: var(--fg-4);">E-mail</p><p style="margin: 1px 0 0; font-size: 14px; font-weight: 500; color: var(--fg-1); overflow-wrap: anywhere;">{{ card.email }}</p></div></div>
+                      </div>
+                      <div style="margin: 0 16px 16px; padding: 16px; border-radius: 14px; border: 1px solid rgba(59, 130, 246, .2); background: rgba(59, 130, 246, .06);">
+                        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                          <p style="margin: 0; font-size: 12px; font-weight: 600; color: var(--blue-600);">Total de vencimentos</p>
+                          <sc-if value="{{ card.hasSal }}"><button type="button" onClick="{{ card.onEye }}" aria-label="{{ card.eyeLabel }}" title="{{ card.eyeLabel }}" style="display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; margin: -8px -8px -8px 0; border: none; border-radius: 10px; background: transparent; color: var(--blue-600); cursor: pointer;" style-hover="background: rgba(59, 130, 246, .12)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ card.eyeIcon }}" size="16" hint-size="16px,16px"></x-import></button></sc-if>
+                        </div>
+                        <sc-if value="{{ card.hasSal }}">
+                          <p style="margin: 6px 0 0; font-size: 22px; font-weight: 700; color: var(--fg-1); font-variant-numeric: tabular-nums;">{{ card.bruto }}</p>
+                          <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(59, 130, 246, .18); font-size: 12px; color: var(--fg-4);">
+                            <div style="display: flex; justify-content: space-between; gap: 8px;"><span>Salário-base</span><span style="font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums;">{{ card.base }}</span></div>
+                            <div style="display: flex; justify-content: space-between; gap: 8px;"><span>Líquido a receber</span><span style="font-weight: 500; color: var(--fg-2); font-variant-numeric: tabular-nums;">{{ card.liq }}</span></div>
+                          </div>
+                          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 8px; margin-top: 10px;">
+                            <span style="font-size: 12px; color: var(--fg-4);">{{ card.salRef }}</span>
+                            <button type="button" onClick="{{ card.onVer }}" style="padding: 0; border: none; background: none; color: var(--blue-600); font-size: 12px; font-weight: 600; cursor: pointer;" style-hover="text-decoration: underline">Ver holerite</button>
+                          </div>
+                        </sc-if>
+                        <sc-if value="{{ card.noSal }}"><p style="margin: 6px 0 0; font-size: 13px; color: var(--fg-5);">Nenhum holerite disponível</p></sc-if>
+                      </div>
+                    </sc-if>
+                  </aside>
+                </sc-if>
+              <sc-if value="{{ m.B }}">
+              <nav aria-label="Seções do colaborador" style="flex-shrink: 0; display: flex; flex-direction: {{ m.railDir }}; gap: 4px; overflow-x: auto;">
+                <sc-for list="{{ m.rail }}" as="rg">
+                  <div style="display: flex; flex-direction: {{ m.railDir }}; gap: 2px; flex-shrink: 0;">
+                    <sc-if value="{{ m.railLabels }}"><p style="margin: {{ rg.margin }}; padding: 0 12px; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--slate-500);">{{ rg.label }}</p></sc-if>
+                    <sc-for list="{{ rg.items }}" as="ri">
+                      <button type="button" onClick="{{ ri.onClick }}" aria-current="{{ ri.current }}" style="display: flex; align-items: center; gap: 8px; width: {{ m.riW }}; padding: 9px 12px; border: none; border-radius: 10px; text-align: left; white-space: nowrap; font-size: 14px; cursor: pointer; font-weight: {{ ri.weight }}; background: {{ ri.bg }}; color: {{ ri.fg }};">
+                        <span style="flex: 1;">{{ ri.label }}</span>
+                        <sc-if value="{{ ri.dot }}"><span title="Alteração pendente de aprovação" style="width: 7px; height: 7px; border-radius: 9999px; background: var(--warning-500);"></span></sc-if>
+                        <sc-if value="{{ ri.hasCount }}"><span style="font-size: 12px; font-weight: 500; color: var(--fg-5); font-variant-numeric: tabular-nums;">{{ ri.count }}</span></sc-if>
+                      </button>
+                    </sc-for>
+                  </div>
+                </sc-for>
+              </nav>
+            </sc-if>
+            </div>
+            <div style="flex: {{ m.rightFlex }}; min-width: 0; min-height: 0; display: flex; flex-direction: column;">
+              <sc-if value="{{ m.A }}">
+            <div style="padding: 14px {{ m.px }} 0;">
+              <div role="tablist" aria-label="Subabas do colaborador" style="display: inline-flex; max-width: 100%; gap: 4px; padding: 4px; border-radius: 12px; border: 1px solid var(--border-subtle); background: var(--rh-seg, var(--gray-100));">
+                <sc-for list="{{ m.tabs }}" as="t">
+                  <button type="button" role="tab" aria-selected="{{ t.on }}" onClick="{{ t.onClick }}" style="display: inline-flex; align-items: center; gap: 8px; min-height: {{ m.tabH }}; padding: 0 14px; border: none; border-radius: 9px; font-size: 14px; white-space: nowrap; cursor: pointer; font-weight: {{ t.weight }}; background: {{ t.bg }}; color: {{ t.fg }}; box-shadow: {{ t.shadow }};"><span>{{ t.label }}</span><sc-if value="{{ t.dot }}"><span title="{{ t.dotTitle }}" style="width: 7px; height: 7px; border-radius: 9999px; background: var(--warning-500);"></span></sc-if></button>
+                </sc-for>
+              </div>
+            </div>
+          </sc-if>
+              <div style="flex: {{ m.rightFlex }}; min-width: 0; min-height: 0; overflow-y: {{ m.contentOv }}; box-sizing: border-box; padding: {{ m.bodyPad }};">
+              <sc-if value="{{ m.loading }}">
+                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 20px 24px;">
+                  <sc-for list="{{ skel }}" as="r">
+                    <div style="display: flex; flex-direction: column; gap: 8px;">
+                      <div style="width: 45%; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                      <div style="width: 80%; height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-if>
+              <sc-if value="{{ m.ready }}">
+                <sc-for list="{{ m.sections }}" as="sec">
+                  <section aria-label="{{ sec.title }}" style="margin-top: {{ sec.mt }}; padding-top: {{ sec.pt }}; border-top: {{ sec.bt }};">
+                    <sc-if value="{{ sec.hdr }}">
+                      <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; margin-bottom: 14px;">
+                        <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
+                          <h3 style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-4);">{{ sec.title }}</h3>
+                          <sc-if value="{{ sec.editing }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info" hint-size="80px,22px">Em edição</x-import></sc-if>
+                        </div>
+                        <sc-if value="{{ sec.canEdit }}"><button type="button" onClick="{{ sec.onEdit }}" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: none; border-radius: 8px; background: transparent; color: var(--blue-600); font-size: 13px; font-weight: 500; cursor: pointer;" style-hover="background: rgba(59, 130, 246, .1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="edit" size="14" hint-size="14px,14px"></x-import><span>Editar</span></button></sc-if>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ sec.pendBanner }}">
+                      <div role="status" style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; padding: 14px 16px; border-radius: 14px; border: 1px solid rgba(245, 158, 11, .3); background: rgba(245, 158, 11, .07);">
+                        <div style="display: flex; align-items: flex-start; gap: 10px;">
+                          <span style="display: flex; margin-top: 1px; color: var(--warning-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="clock" size="18" hint-size="18px,18px"></x-import></span>
+                          <div style="flex: 1; min-width: 0;">
+                            <p style="margin: 0; font-size: 14px; font-weight: 600; color: var(--fg-1);">Solicitação de alteração pendente</p>
+                            <p style="margin: 2px 0 0; font-size: 13px; color: var(--fg-3);">{{ mp.quando }}</p>
+                          </div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 6px; padding-left: 28px;">
+                          <sc-for list="{{ mp.changes }}" as="ch">
+                            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px;">
+                              <span style="font-weight: 600; color: var(--fg-2);">{{ ch.label }}:</span>
+                              <span style="color: var(--fg-4); text-decoration: line-through;">{{ ch.from }}</span>
+                              <span style="display: flex; color: var(--fg-5);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-right" size="14" hint-size="14px,14px"></x-import></span>
+                              <span style="font-weight: 600; color: var(--fg-1);">{{ ch.to }}</span>
+                            </div>
+                          </sc-for>
+                        </div>
+                        <sc-if value="{{ mp.recusa }}">
+                          <div style="display: flex; flex-direction: column; gap: 6px; padding-left: 28px;">
+                            <label for="m-motivo" style="font-size: 12px; font-weight: 500; color: var(--fg-4);">Motivo da recusa (opcional, enviado ao colaborador)</label>
+                            <textarea id="m-motivo" rows="2" value="{{ mp.motivo }}" onChange="{{ mp.onMotivo }}" placeholder="Ex.: Envie a certidão de casamento ao RH para comprovar a alteração." style="width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-1); font-size: 14px; resize: vertical; outline: none;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)"></textarea>
+                          </div>
+                        </sc-if>
+                        <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;">
+                          <sc-if value="{{ mp.notRecusa }}">
+                            <button type="button" onClick="{{ mp.onRecusar }}" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-2); font-size: 14px; font-weight: 500; cursor: pointer;" style-hover="border-color: var(--border-strong)">Recusar</button>
+                            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" onClick="{{ mp.onAprovar }}" hint-size="170px,40px">Aprovar alteração</x-import>
+                          </sc-if>
+                          <sc-if value="{{ mp.recusa }}">
+                            <button type="button" onClick="{{ mp.onVoltar }}" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-2); font-size: 14px; font-weight: 500; cursor: pointer;" style-hover="border-color: var(--border-strong)">Voltar</button>
+                            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="danger" onClick="{{ mp.onConfirm }}" hint-size="160px,40px">Confirmar recusa</x-import>
+                          </sc-if>
+                        </div>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ sec.isFields }}"><div style="display: flex; flex-direction: column; gap: 22px;">
+  <sc-for list="{{ sec.groups }}" as="g">
+    <div style="display: flex; flex-direction: column; gap: 12px;">
+      <sc-if value="{{ g.hasTitle }}"><p style="margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--slate-500);">{{ g.title }}</p></sc-if>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 18px 24px;">
+        <sc-for list="{{ g.fields }}" as="f">
+          <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0;">
+            <label for="{{ f.id }}" style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; font-weight: 500; color: var(--fg-4);"><span>{{ f.label }}</span><sc-if value="{{ f.lock }}"><span title="Somente para consulta" style="display: flex; color: var(--fg-5);"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></span></sc-if><sc-if value="{{ f.changed }}"><span style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--blue-600);"><span style="width: 6px; height: 6px; border-radius: 9999px; background: var(--blue-500);"></span>Alterado</span></sc-if></label>
+            <sc-if value="{{ f.vView }}" hint-placeholder-val="{{ true }}"><p style="margin: 0; font-size: 14px; font-weight: 500; line-height: 1.45; color: {{ f.dColor }}; overflow-wrap: anywhere;">{{ f.display }}</p></sc-if>
+            <sc-if value="{{ f.vBadge }}"><div style="display: flex;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ f.tone }}" hint-size="70px,22px">{{ f.display }}</x-import></div></sc-if>
+            <sc-if value="{{ f.vText }}"><input id="{{ f.id }}" type="text" value="{{ f.value }}" onChange="{{ f.onChange }}" placeholder="{{ f.ph }}" aria-invalid="{{ f.hasErr }}" style="width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px; border-radius: 12px; border: 1px solid {{ f.bd }}; box-shadow: {{ f.ring }}; background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)"></sc-if>
+            <sc-if value="{{ f.vSelect }}"><select id="{{ f.id }}" value="{{ f.value }}" onChange="{{ f.onChange }}" aria-invalid="{{ f.hasErr }}" style="width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px; border-radius: 12px; border: 1px solid {{ f.bd }}; box-shadow: {{ f.ring }}; background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none; cursor: pointer;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)">{{ f.opts }}</select></sc-if>
+            <sc-if value="{{ f.vDate }}"><input id="{{ f.id }}" type="date" value="{{ f.value }}" max="{{ f.max }}" onChange="{{ f.onChange }}" aria-invalid="{{ f.hasErr }}" style="width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px; border-radius: 12px; border: 1px solid {{ f.bd }}; box-shadow: {{ f.ring }}; background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)"></sc-if>
+            <sc-if value="{{ f.vLocked }}"><div id="{{ f.id }}" role="textbox" aria-readonly="true" aria-disabled="true" title="Campo bloqueado para edição" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 42px; box-sizing: border-box; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--border-strong); background: var(--rh-lock, var(--slate-100)); color: var(--fg-4); font-size: 14px; cursor: not-allowed; font-variant-numeric: tabular-nums;"><span>{{ f.display }}</span><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg></div></sc-if>
+            <sc-if value="{{ f.hasErr }}"><p role="alert" style="margin: 0; font-size: 12px; font-weight: 500; color: var(--danger-600);">{{ f.err }}</p></sc-if>
+            <sc-if value="{{ f.hasHint }}"><p style="margin: 0; font-size: 12px; color: var(--fg-4); text-wrap: pretty;">{{ f.hint }}</p></sc-if>
+            <sc-if value="{{ f.hasPend }}"><p style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--warning-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="clock" size="12" hint-size="12px,12px"></x-import><span>Em análise: {{ f.pend }}</span></p></sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </sc-for>
+</div></sc-if>
+                    <sc-if value="{{ sec.isUsuario }}">
+                      <sc-if value="{{ mu.linked }}">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft);">
+                          <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: var(--success-500); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg>
+                            <div style="min-width: 0;">
+                              <p style="margin: 0; font-size: 14px; font-weight: 500; color: var(--fg-1); overflow-wrap: anywhere;">{{ mu.nome }}</p>
+                              <p style="margin: 1px 0 0; font-size: 12px; color: var(--fg-4); overflow-wrap: anywhere;">{{ mu.email }}</p>
+                            </div>
+                          </div>
+                          <button type="button" onClick="{{ mu.onDesv }}" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 8px; border: 1px solid rgba(239, 68, 68, .3); background: transparent; color: var(--danger-600); font-size: 12px; font-weight: 500; cursor: pointer;" style-hover="background: rgba(239, 68, 68, .08)">Desvincular</button>
+                        </div>
+                        <p style="margin: 8px 0 0; font-size: 12px; color: var(--fg-4);">Com o vínculo, o colaborador acessa o próprio perfil e os documentos pelo FlowLab.</p>
+                      </sc-if>
+                      <sc-if value="{{ mu.unlinked }}">
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                          <p style="margin: 0; font-size: 13px; color: var(--fg-3); text-wrap: pretty;">Sem usuário vinculado. Vincule uma conta para que o colaborador acesse o próprio perfil e os documentos.</p>
+                          <div style="position: relative;">
+                            <span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: flex; color: var(--fg-5); pointer-events: none;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="search" size="16" hint-size="16px,16px"></x-import></span>
+                            <input type="text" value="{{ mu.q }}" onChange="{{ mu.onQ }}" placeholder="Buscar usuário por nome ou e-mail..." aria-label="Buscar usuário" style="width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px 10px 38px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)">
+                          </div>
+                          <div style="max-height: 192px; overflow-y: auto; border-radius: 12px; border: 1px solid var(--border-soft);">
+                            <sc-for list="{{ mu.list }}" as="u">
+                              <button type="button" onClick="{{ u.onPick }}" style="display: block; width: 100%; padding: 8px 12px; border: none; border-top: {{ u.bt }}; background: {{ u.bg }}; color: {{ u.fg }}; text-align: left; cursor: pointer;" style-hover="background: var(--bg-card-soft)"><span style="display: block; font-size: 14px; font-weight: 500;">{{ u.nome }}</span><span style="display: block; font-size: 12px; color: var(--fg-4);">{{ u.email }}</span></button>
+                            </sc-for>
+                            <sc-if value="{{ mu.noList }}"><p style="margin: 0; padding: 12px; font-size: 13px; color: var(--fg-5);">{{ mu.emptyMsg }}</p></sc-if>
+                          </div>
+                          <div style="display: flex; opacity: {{ mu.linkOp }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" onClick="{{ mu.onLink }}" disabled="{{ mu.cantLink }}" hint-size="160px,40px">{{ mu.linkLabel }}</x-import></div>
+                        </div>
+                      </sc-if>
+                    </sc-if>
+                    <sc-if value="{{ sec.isGestor }}">
+                      <sc-if value="{{ mg.view }}">
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+                          <sc-if value="{{ mg.has }}">
+                            <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                              <span style="width: 40px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: rgba(99, 102, 241, .12); color: var(--indigo-500); font-size: 14px; font-weight: 700;">{{ mg.ini }}</span>
+                              <div style="min-width: 0;">
+                                <p style="margin: 0; font-size: 14px; font-weight: 600; color: var(--fg-1);">{{ mg.nome }}</p>
+                                <p style="margin: 1px 0 0; font-size: 12px; color: var(--fg-4);">{{ mg.meta }}</p>
+                              </div>
+                            </div>
+                          </sc-if>
+                          <sc-if value="{{ mg.none }}"><p style="margin: 0; font-size: 14px; color: var(--fg-5);">Sem gestor definido</p></sc-if>
+                          <sc-if value="{{ mg.canEdit }}"><button type="button" onClick="{{ mg.onEdit }}" style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: none; border-radius: 8px; background: transparent; color: var(--blue-600); font-size: 13px; font-weight: 500; cursor: pointer;" style-hover="background: rgba(59, 130, 246, .1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="edit" size="14" hint-size="14px,14px"></x-import><span>Alterar</span></button></sc-if>
+                        </div>
+                      </sc-if>
+                      <sc-if value="{{ mg.editing }}">
+                        <div style="display: flex; flex-direction: column; gap: 10px;">
+                          <select value="{{ mg.sel }}" onChange="{{ mg.onSel }}" aria-label="Gestor do colaborador" style="width: 100%; box-sizing: border-box; min-height: 42px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none; cursor: pointer;">{{ mg.opts }}</select>
+                          <p style="margin: 0; font-size: 12px; color: var(--fg-4);">Colaboradores desligados e subordinados não aparecem na lista.</p>
+                          <sc-if value="{{ mg.fail }}"><p role="alert" style="margin: 0; font-size: 13px; color: var(--danger-600);">Não foi possível salvar o gestor. Tente novamente.</p></sc-if>
+                          <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;">
+                            <button type="button" onClick="{{ mg.onCancel }}" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-2); font-size: 14px; font-weight: 500; cursor: pointer;" style-hover="border-color: var(--border-strong)">Cancelar</button>
+                            <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" onClick="{{ mg.onSave }}" disabled="{{ mg.saving }}" hint-size="100px,40px">{{ mg.saveLabel }}</x-import>
+                          </div>
+                        </div>
+                      </sc-if>
+                    </sc-if>
+                    <sc-if value="{{ sec.isDocs }}"><div style="display: grid; grid-template-columns: {{ ov.cols }}; gap: 16px; align-items: stretch;">
+  <section aria-label="Recibos de pagamento" style="display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 18px 20px 14px;"><span style="display: flex; padding: 8px; border-radius: 12px; background: rgba(59, 130, 246, .10); color: var(--blue-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="receipt" size="18" hint-size="18px,18px"></x-import></span><div style="min-width: 0;"><h3 style="margin: 0; font-size: 15px; font-weight: 600; color: var(--fg-1);">Recibos de pagamento</h3><p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ ov.hol.meta }}</p></div></div>
+    <sc-if value="{{ ov.loading }}"><sc-for list="{{ ov.skel }}" as="r"><div style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border-subtle);"><div style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="flex: 1; display: flex; flex-direction: column; gap: 6px;"><div style="width: 45%; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="width: 65%; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div></div></div></sc-for></sc-if>
+    <sc-if value="{{ ov.hol.empty }}"><div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 28px 20px 32px; border-top: 1px solid var(--border-subtle); text-align: center;"><span style="display: flex; padding: 12px; border-radius: 9999px; background: var(--bg-card-soft); color: var(--fg-5);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="receipt" size="22" hint-size="22px,22px"></x-import></span><p style="margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--fg-2);">Nenhum recibo de pagamento disponível</p><p style="margin: 0; max-width: 320px; font-size: 13px; color: var(--fg-4); text-wrap: pretty;">{{ ov.hol.emptyMsg }}</p></div></sc-if>
+    <sc-if value="{{ ov.hol.has }}">
+      <div style="flex: 1;">
+        <sc-for list="{{ ov.hol.rows }}" as="it">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 20px; border-top: 1px solid var(--border-subtle);">
+            <span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: {{ it.iconBg }}; color: {{ it.iconFg }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="16" hint-size="16px,16px"></x-import></span>
+            <div style="flex: 1; min-width: 0;"><div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;"><span style="font-size: 14px; font-weight: 600; color: var(--fg-1);">{{ it.comp }}</span><sc-if value="{{ it.latest }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info" hint-size="96px,22px">Mais recente</x-import></sc-if></div><p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ it.dispShort }}</p></div>
+            <div style="display: flex; gap: 2px; flex-shrink: 0;"><button type="button" onClick="{{ it.onView }}" aria-label="{{ it.viewLabel }}" title="Visualizar" style="display: flex; align-items: center; justify-content: center; width: {{ ov.ib }}; height: {{ ov.ib }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="eye" size="16" hint-size="16px,16px"></x-import></button><button type="button" onClick="{{ it.onDown }}" aria-label="{{ it.downLabel }}" title="Baixar" style="display: flex; align-items: center; justify-content: center; width: {{ ov.ib }}; height: {{ ov.ib }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button></div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="padding: 12px 16px; border-top: 1px solid var(--border-subtle);"><button type="button" onClick="{{ ov.hol.open }}" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--blue-600); font-size: 14px; font-weight: 600; cursor: pointer;" style-hover="border-color: rgba(59, 130, 246, .4); background: rgba(59, 130, 246, .06)"><span>{{ ov.hol.more }}</span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-right" size="16" hint-size="16px,16px"></x-import></button></div>
+    </sc-if>
+  </section>
+  <section aria-label="Documentos assinados" style="display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 16px; border: 1px solid var(--border-subtle); background: var(--bg-card); box-shadow: var(--shadow-sm);">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 18px 20px 14px;"><span style="display: flex; padding: 8px; border-radius: 12px; background: rgba(99, 102, 241, .12); color: var(--indigo-500);"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><polyline points="9 15 11 17 15 13"></polyline></svg></span><div style="min-width: 0;"><h3 style="margin: 0; font-size: 15px; font-weight: 600; color: var(--fg-1);">Documentos assinados</h3><p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ ov.ass.meta }}</p></div></div>
+    <sc-if value="{{ ov.ass.has }}"><div style="display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 14px;"><sc-for list="{{ ov.ass.chips }}" as="ch"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ ch.tone }}" hint-size="90px,22px">{{ ch.label }}</x-import></sc-for></div></sc-if>
+    <sc-if value="{{ ov.loading }}"><sc-for list="{{ ov.skel }}" as="r"><div style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--border-subtle);"><div style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="flex: 1; display: flex; flex-direction: column; gap: 6px;"><div style="width: 45%; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="width: 65%; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div></div></div></sc-for></sc-if>
+    <sc-if value="{{ ov.ass.empty }}"><div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 28px 20px 32px; border-top: 1px solid var(--border-subtle); text-align: center;"><span style="display: flex; padding: 12px; border-radius: 9999px; background: var(--bg-card-soft); color: var(--fg-5);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="22" hint-size="22px,22px"></x-import></span><p style="margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--fg-2);">Nenhum documento assinado</p><p style="margin: 0; max-width: 320px; font-size: 13px; color: var(--fg-4); text-wrap: pretty;">{{ ov.ass.emptyMsg }}</p></div></sc-if>
+    <sc-if value="{{ ov.ass.has }}">
+      <div style="flex: 1;">
+        <sc-for list="{{ ov.ass.rows }}" as="d">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 20px; border-top: 1px solid var(--border-subtle);">
+            <span style="width: 32px; height: 32px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: {{ d.iconBg }}; color: {{ d.iconFg }};"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><polyline points="9 15 11 17 15 13"></polyline></svg></span>
+            <div style="flex: 1; min-width: 0;"><p style="margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--fg-1); overflow-wrap: anywhere; text-wrap: pretty;">{{ d.nome }}</p><div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ d.tone }}" hint-size="90px,22px">{{ d.label }}</x-import><span style="font-size: 12px; color: var(--fg-4);">{{ d.sline }}</span></div></div>
+            <div style="display: flex; gap: 2px; flex-shrink: 0;"><button type="button" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" title="Visualizar" style="display: flex; align-items: center; justify-content: center; width: {{ ov.ib }}; height: {{ ov.ib }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="eye" size="16" hint-size="16px,16px"></x-import></button><button type="button" onClick="{{ d.onDown }}" aria-label="{{ d.downLabel }}" title="Baixar" style="display: flex; align-items: center; justify-content: center; width: {{ ov.ib }}; height: {{ ov.ib }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg></button></div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="padding: 12px 16px; border-top: 1px solid var(--border-subtle);"><button type="button" onClick="{{ ov.ass.open }}" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--blue-600); font-size: 14px; font-weight: 600; cursor: pointer;" style-hover="border-color: rgba(59, 130, 246, .4); background: rgba(59, 130, 246, .06)"><span>{{ ov.ass.more }}</span><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-right" size="16" hint-size="16px,16px"></x-import></button></div>
+    </sc-if>
+  </section>
+</div></sc-if>
+                    <sc-if value="{{ sec.editing }}">
+                      <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 20px;">
+                        <sc-if value="{{ sec.fail }}">
+                          <div role="alert" style="display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(239, 68, 68, .3); background: rgba(239, 68, 68, .06);">
+                            <span style="display: flex; color: var(--danger-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="alert-triangle" size="16" hint-size="16px,16px"></x-import></span>
+                            <p style="margin: 0; font-size: 13px; color: var(--fg-2); text-wrap: pretty;">Não foi possível salvar as alterações. O servidor não respondeu a tempo. Os dados preenchidos foram mantidos; tente novamente.</p>
+                          </div>
+                        </sc-if>
+                        <div style="display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px;">
+                          <button type="button" onClick="{{ sec.onCancel }}" style="display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card); color: var(--fg-2); font-size: 14px; font-weight: 500; cursor: pointer;" style-hover="border-color: var(--border-strong)">Cancelar</button>
+                          <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" onClick="{{ sec.onSave }}" disabled="{{ sec.saving }}" hint-size="160px,40px">{{ sec.saveLabel }}</x-import>
+                        </div>
+                      </div>
+                    </sc-if>
+                  </section>
+                </sc-for>
+              </sc-if>
+            </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ lm.open }}">
+      <div onClick="{{ lm.close }}" style="position: absolute; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: {{ lm.pad }}; background: rgba(0, 0, 0, .6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);">
+        <div role="dialog" aria-modal="true" aria-label="{{ lm.title }}" onClick="{{ stop }}" style="display: flex; flex-direction: column; width: 100%; max-width: 880px; height: {{ lm.h }}; max-height: 100%; overflow: hidden; border-radius: {{ lm.radius }}; background: var(--bg-card); box-shadow: var(--shadow-2xl); animation: rh-in .2s cubic-bezier(.4, 0, .2, 1);">
+          <div style="display: flex; align-items: center; gap: 8px; padding: 12px 12px 0 20px;">
+            <p style="flex: 1; min-width: 0; margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--slate-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ lm.eyebrow }}</p>
+            <button type="button" onClick="{{ lm.close }}" aria-label="Fechar" style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: none; border-radius: 12px; background: transparent; color: var(--fg-4); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="20" hint-size="20px,20px"></x-import></button>
+          </div>
+          <div style="flex: 1; min-height: 0; overflow-y: auto;">
+            <sc-if value="{{ lm.recibos }}"><div style="display: flex; flex-direction: column;">
+  <div style="position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: {{ docs.hPad }}; background: var(--bg-card);">
+    <div style="display: flex; align-items: center; gap: 12px; min-width: 0;"><span style="display: flex; padding: 8px; border-radius: 12px; background: rgba(59, 130, 246, .10); color: var(--blue-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="receipt" size="18" hint-size="18px,18px"></x-import></span><div style="min-width: 0;"><h3 style="margin: 0; font-size: 15px; font-weight: 600; color: var(--fg-1);">Recibos de pagamento</h3><p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ docs.holMeta }}</p></div></div>
+    <sc-if value="{{ docs.hasHol }}"><div style="display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 260px; justify-content: flex-end; max-width: 400px;"><div style="position: relative; flex: 1 1 150px;"><span style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); display: flex; color: var(--fg-5); pointer-events: none;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="search" size="16" hint-size="16px,16px"></x-import></span><input type="text" value="{{ docs.q }}" onChange="{{ docs.onQ }}" placeholder="Buscar mês ou ano" aria-label="Buscar recibos por mês ou ano" style="width: 100%; box-sizing: border-box; min-height: 40px; padding: 9px 12px 9px 36px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none;" style-focus="border-color: var(--blue-500); box-shadow: 0 0 0 3px rgba(59, 130, 246, .2)"></div><select value="{{ docs.ano }}" onChange="{{ docs.onAno }}" aria-label="Filtrar recibos por ano" style="flex: 0 0 auto; min-height: 40px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--border-soft); background: var(--bg-card-soft); color: var(--fg-1); font-size: 14px; outline: none; cursor: pointer;">{{ docs.anoOpts }}</select></div></sc-if>
+  </div>
+  <sc-if value="{{ docs.loading }}"><sc-for list="{{ docs.skel }}" as="r"><div style="display: flex; align-items: center; gap: 12px; padding: 12px {{ docs.px }}; border-top: 1px solid var(--border-subtle);"><div style="width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="flex: 1; display: flex; flex-direction: column; gap: 6px;"><div style="width: 30%; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="width: 50%; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div></div></div></sc-for></sc-if>
+  <sc-if value="{{ docs.holEmpty }}"><div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px {{ docs.px }}; border-top: 1px solid var(--border-subtle); text-align: center;"><span style="display: flex; padding: 12px; border-radius: 9999px; background: var(--bg-card-soft); color: var(--fg-5);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="receipt" size="22" hint-size="22px,22px"></x-import></span><p style="margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--fg-2);">Nenhum recibo de pagamento disponível</p><p style="margin: 0; max-width: 380px; font-size: 13px; color: var(--fg-4); text-wrap: pretty;">{{ docs.holEmptyMsg }}</p></div></sc-if>
+  <sc-if value="{{ docs.holNoRes }}"><div style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px {{ docs.px }}; border-top: 1px solid var(--border-subtle); text-align: center;"><p style="margin: 0; font-size: 13px; color: var(--fg-4);">Nenhum recibo encontrado para os filtros aplicados.</p><button type="button" onClick="{{ docs.clear }}" style="padding: 6px 12px; border: none; border-radius: 8px; background: transparent; color: var(--blue-600); font-size: 13px; font-weight: 600; cursor: pointer;" style-hover="background: rgba(59, 130, 246, .1)">Limpar filtros</button></div></sc-if>
+  <sc-if value="{{ docs.holList }}">
+    <div style="overflow: hidden; border: {{ docs.listBd }}; border-radius: {{ docs.listR }};">
+      <sc-for list="{{ docs.groups }}" as="yg">
+        <div>
+          <p style="margin: 0; padding: 7px {{ docs.px }}; border-top: {{ yg.bt }}; background: var(--bg-card-soft); font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--slate-500);">{{ yg.label }}</p>
+          <sc-for list="{{ yg.items }}" as="it">
+            <div style="display: flex; align-items: center; gap: 12px; padding: 10px {{ docs.px }}; border-top: 1px solid var(--border-subtle);">
+              <span style="width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: {{ it.iconBg }}; color: {{ it.iconFg }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="18" hint-size="18px,18px"></x-import></span>
+              <div style="flex: 1; min-width: 140px;">
+                <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;"><span style="font-size: 14px; font-weight: 600; color: var(--fg-1);">{{ it.comp }}</span><sc-if value="{{ it.latest }}"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="info" hint-size="96px,22px">Mais recente</x-import></sc-if></div>
+                <p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4); overflow-wrap: anywhere;">{{ it.meta }}</p>
+                <sc-if value="{{ it.off }}"><p style="margin: 4px 0 0; font-size: 12px; font-weight: 500; color: var(--danger-600); text-wrap: pretty;">{{ it.offMsg }}</p></sc-if>
+              </div>
+              <sc-if value="{{ docs.wide }}"><span style="width: 210px; flex-shrink: 0; font-size: 13px; white-space: nowrap; color: var(--fg-3);">{{ it.disp }}</span></sc-if>
+              <div style="display: flex; gap: 2px; flex-shrink: 0;">
+                <button type="button" onClick="{{ it.onView }}" disabled="{{ it.off }}" aria-label="{{ it.viewLabel }}" title="Visualizar" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: {{ docs.btn }}; min-height: {{ docs.btn }}; padding: {{ docs.btnPad }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); font-size: 13px; font-weight: 500; opacity: {{ it.op }}; cursor: {{ it.cur }};" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="eye" size="16" hint-size="16px,16px"></x-import><sc-if value="{{ docs.wide }}"><span>Visualizar</span></sc-if></button>
+                <button type="button" onClick="{{ it.onDown }}" disabled="{{ it.off }}" aria-label="{{ it.downLabel }}" title="Baixar" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: {{ docs.btn }}; min-height: {{ docs.btn }}; padding: {{ docs.btnPad }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); font-size: 13px; font-weight: 500; opacity: {{ it.op }}; cursor: {{ it.cur }};" style-hover="background: var(--border-subtle); color: var(--fg-1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><sc-if value="{{ docs.wide }}"><span>Baixar</span></sc-if></button>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+</div></sc-if>
+            <sc-if value="{{ lm.assinados }}"><div style="display: flex; flex-direction: column;">
+  <div style="position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: {{ docs.hPad }}; background: var(--bg-card);">
+    <div style="display: flex; align-items: center; gap: 12px; min-width: 0;"><span style="display: flex; padding: 8px; border-radius: 12px; background: rgba(99, 102, 241, .12); color: var(--indigo-500);"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><polyline points="9 15 11 17 15 13"></polyline></svg></svg></span><div style="min-width: 0;"><h3 style="margin: 0; font-size: 15px; font-weight: 600; color: var(--fg-1);">Documentos assinados</h3><p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4);">{{ docs.assMeta }}</p></div></div>
+    
+  </div>
+  <sc-if value="{{ docs.loading }}"><sc-for list="{{ docs.skel }}" as="r"><div style="display: flex; align-items: center; gap: 12px; padding: 12px {{ docs.px }}; border-top: 1px solid var(--border-subtle);"><div style="width: 36px; height: 36px; flex-shrink: 0; border-radius: 10px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="flex: 1; display: flex; flex-direction: column; gap: 6px;"><div style="width: 30%; height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div><div style="width: 50%; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--rh-sk1, #e2e8f0) 25%, var(--rh-sk2, #f1f5f9) 50%, var(--rh-sk1, #e2e8f0) 75%); background-size: 1200px 100%; animation: rh-shimmer 1.5s linear infinite;"></div></div></div></sc-for></sc-if>
+  <sc-if value="{{ docs.assEmpty }}"><div style="display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 32px {{ docs.px }}; border-top: 1px solid var(--border-subtle); text-align: center;"><span style="display: flex; padding: 12px; border-radius: 9999px; background: var(--bg-card-soft); color: var(--fg-5);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="22" hint-size="22px,22px"></x-import></span><p style="margin: 6px 0 0; font-size: 14px; font-weight: 600; color: var(--fg-2);">Nenhum documento assinado</p><p style="margin: 0; max-width: 380px; font-size: 13px; color: var(--fg-4); text-wrap: pretty;">{{ docs.assEmptyMsg }}</p></div></sc-if>
+  <sc-if value="{{ docs.assList }}">
+    <div style="overflow: hidden; border: {{ docs.listBd }}; border-radius: {{ docs.listR }};">
+      <sc-for list="{{ docs.ass }}" as="d">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 12px {{ docs.px }}; border-top: {{ d.bt }};">
+          <span style="width: 36px; height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: {{ d.iconBg }}; color: {{ d.iconFg }};"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><polyline points="9 15 11 17 15 13"></polyline></svg></svg></span>
+          <div style="flex: 1; min-width: 140px;">
+            <p style="margin: 0; font-size: 14px; font-weight: 600; color: var(--fg-1); overflow-wrap: anywhere;">{{ d.nome }}</p>
+            <p style="margin: 2px 0 0; font-size: 12px; color: var(--fg-4); text-wrap: pretty;">{{ d.line }}</p>
+            <sc-if value="{{ docs.narrow }}"><div style="display: flex; margin-top: 6px;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ d.tone }}" hint-size="90px,22px">{{ d.label }}</x-import></div></sc-if>
+          </div>
+          <sc-if value="{{ docs.wide }}"><div style="width: 190px; flex-shrink: 0; display: flex;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Badge" tone="{{ d.tone }}" hint-size="90px,22px">{{ d.label }}</x-import></div></sc-if>
+          <div style="display: flex; gap: 2px; flex-shrink: 0;">
+                <button type="button" onClick="{{ d.onView }}" aria-label="{{ d.viewLabel }}" title="Visualizar" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: {{ docs.btn }}; min-height: {{ docs.btn }}; padding: {{ docs.btnPad }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); font-size: 13px; font-weight: 500; cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="eye" size="16" hint-size="16px,16px"></x-import><sc-if value="{{ docs.wide }}"><span>Visualizar</span></sc-if></button>
+                <button type="button" onClick="{{ d.onDown }}" aria-label="{{ d.downLabel }}" title="Baixar" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: {{ docs.btn }}; min-height: {{ docs.btn }}; padding: {{ docs.btnPad }}; border: none; border-radius: 10px; background: transparent; color: var(--fg-3); font-size: 13px; font-weight: 500; cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><sc-if value="{{ docs.wide }}"><span>Baixar</span></sc-if></button>
+              </div>
+        </div>
+      </sc-for>
+    </div>
+  </sc-if>
+</div></sc-if>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+    <sc-if value="{{ v.open }}">
+      <div onClick="{{ v.close }}" style="position: absolute; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; box-sizing: border-box; padding: {{ v.pad }}; background: rgba(0, 0, 0, .6); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);">
+        <div role="dialog" aria-modal="true" aria-label="{{ v.titulo }}" onClick="{{ stop }}" style="display: flex; flex-direction: column; width: 100%; max-width: 760px; height: {{ v.h }}; max-height: 100%; overflow: hidden; border-radius: {{ v.radius }}; background: var(--bg-card); box-shadow: var(--shadow-2xl); animation: rh-in .2s cubic-bezier(.4, 0, .2, 1);">
+          <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 14px 16px 14px 20px; border-bottom: 1px solid var(--border-subtle);">
+            <div style="flex: 1 1 200px; min-width: 0;"><p style="margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--slate-500);">{{ v.tipo }}</p><h2 style="margin: 2px 0 0; font-size: 16px; font-weight: 600; color: var(--fg-1); overflow-wrap: anywhere;">{{ v.titulo }}</h2></div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <x-import component-from-global-scope="FlowLABDesignSystem_019df9.Button" variant="primary" onClick="{{ v.down }}" hint-size="110px,40px">Baixar PDF</x-import>
+              <button type="button" onClick="{{ v.close }}" aria-label="Fechar" style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: none; border-radius: 12px; background: transparent; color: var(--fg-4); cursor: pointer;" style-hover="background: var(--border-subtle); color: var(--fg-1)"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="20" hint-size="20px,20px"></x-import></button>
+            </div>
+          </div>
+          <div style="flex: 1; min-height: 0; overflow: auto; box-sizing: border-box; padding: 24px; background: var(--bg-page);">
+            <div style="box-sizing: border-box; min-height: 100%; max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 32px; border-radius: 12px; border: 1px dashed var(--border-strong); background: var(--bg-card); text-align: center;">
+              <span style="display: flex; padding: 14px; border-radius: 16px; background: rgba(59, 130, 246, .10); color: var(--blue-600);"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="file-text" size="26" hint-size="26px,26px"></x-import></span>
+              <p style="margin: 8px 0 0; font-size: 14px; font-weight: 600; color: var(--fg-2);">Pré-visualização do PDF</p>
+              <p style="margin: 0; font-size: 13px; color: var(--fg-4); overflow-wrap: anywhere;">{{ v.arq }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </sc-if>
+    <div aria-live="polite" style="position: absolute; top: {{ toastTop }}; right: 16px; z-index: 90; display: flex; flex-direction: column; gap: 8px; width: 360px; max-width: calc(100% - 32px); pointer-events: none;">
+      <sc-for list="{{ toasts }}" as="t">
+        <div role="status" style="pointer-events: auto; display: flex; align-items: flex-start; gap: 12px; padding: 12px 10px 12px 14px; border-radius: 14px; border: 1px solid var(--border-soft); background: var(--bg-card); box-shadow: var(--shadow-xl); animation: rh-in .3s cubic-bezier(.22, 1, .36, 1);">
+          <span style="display: flex; padding: 6px; border-radius: 9999px; background: {{ t.bg }}; color: {{ t.fg }};"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="{{ t.icon }}" size="16" hint-size="16px,16px"></x-import></span>
+          <div style="flex: 1; min-width: 0; padding-top: 2px;">
+            <p style="margin: 0; font-size: 14px; font-weight: 600; color: var(--fg-1);">{{ t.title }}</p>
+            <sc-if value="{{ t.hasBody }}"><p style="margin: 2px 0 0; font-size: 13px; color: var(--fg-4); overflow-wrap: anywhere;">{{ t.body }}</p></sc-if>
+          </div>
+          <button type="button" onClick="{{ t.onClose }}" aria-label="Fechar aviso" style="display: flex; padding: 4px; border: none; border-radius: 8px; background: transparent; color: var(--fg-5); cursor: pointer;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="x" size="14" hint-size="14px,14px"></x-import></button>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 200; max-width: calc(100vw - 24px);">
+    <sc-if value="{{ proto }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; padding: 8px 8px 8px 14px; border-radius: 16px; border: 1px solid rgba(148, 163, 184, .25); background: rgba(15, 23, 42, .94); color: #e2e8f0; box-shadow: 0 20px 40px -12px rgba(15, 23, 42, .5); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);">
+        <span style="font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #94a3b8;">Protótipo</span>
+        <sc-for list="{{ protoGroups }}" as="pg" hint-placeholder-count="5">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span style="font-size: 11px; color: #94a3b8;">{{ pg.label }}</span>
+            <div style="display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(51, 65, 85, .7);"><sc-for list="{{ pg.opts }}" as="o"><button type="button" onClick="{{ o.onClick }}" style="padding: 5px 10px; border: none; border-radius: 8px; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; background: {{ o.bg }}; color: {{ o.fg }};">{{ o.label }}</button></sc-for></div>
+          </div>
+        </sc-for>
+        <div style="display: flex; align-items: center; gap: 6px;">
+          <span style="font-size: 11px; color: #94a3b8;">Cenário</span>
+          <select value="{{ scen }}" onChange="{{ onScen }}" aria-label="Cenário de dados" style="padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(148, 163, 184, .3); background: #1e293b; color: #e2e8f0; font-size: 12px; font-weight: 500; color-scheme: dark; cursor: pointer;"><option value="padrao">Dados completos</option><option value="vazio">Sem documentos</option><option value="erro">Erro ao salvar</option><option value="carregando">Carregamento</option></select>
+        </div>
+        <button type="button" onClick="{{ toggleProto }}" title="Ocultar controles" aria-label="Ocultar controles do protótipo" style="display: flex; padding: 6px; border: none; border-radius: 8px; background: transparent; color: #94a3b8; cursor: pointer;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="chevron-down" size="16" hint-size="16px,16px"></x-import></button>
+      </div>
+    </sc-if>
+    <sc-if value="{{ protoOff }}">
+      <button type="button" onClick="{{ toggleProto }}" style="display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 9999px; border: 1px solid rgba(148, 163, 184, .25); background: rgba(15, 23, 42, .94); color: #e2e8f0; font-size: 12px; font-weight: 600; cursor: pointer;"><x-import component-from-global-scope="FlowLABDesignSystem_019df9.Icon" name="settings" size="14" hint-size="14px,14px"></x-import><span>Controles do protótipo</span></button>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;perfilInicial&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;RH&quot;,&quot;Colaborador&quot;],&quot;default&quot;:&quot;RH&quot;,&quot;tsType&quot;:&quot;'RH' | 'Colaborador'&quot;,&quot;section&quot;:&quot;Protótipo&quot;},&quot;tema&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;Claro&quot;,&quot;Escuro&quot;],&quot;default&quot;:&quot;Claro&quot;,&quot;tsType&quot;:&quot;'Claro' | 'Escuro'&quot;,&quot;section&quot;:&quot;Protótipo&quot;},&quot;variacaoModal&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;A&quot;,&quot;B&quot;],&quot;default&quot;:&quot;A&quot;,&quot;tsType&quot;:&quot;'A' | 'B'&quot;,&quot;section&quot;:&quot;Variações&quot;},&quot;variacaoCard&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;A&quot;,&quot;B&quot;],&quot;default&quot;:&quot;A&quot;,&quot;tsType&quot;:&quot;'A' | 'B'&quot;,&quot;section&quot;:&quot;Variações&quot;},&quot;ocultarSalario&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Comportamento&quot;}}">
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const UFS = 'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(' ');
+const DEPTOS = ['Análises clínicas', 'Atendimento', 'Compras', 'Faturamento', 'Financeiro', 'Recursos Humanos', 'TI'];
+const sel = (a) => [['', 'Selecione'], ...a.map((v) => [v, v])];
+const OPTS = {
+  nacionalidade: sel(['Brasileira', 'Brasileira naturalizada', 'Estrangeira']),
+  ufNatal: sel(UFS),
+  corRaca: sel(['Branca', 'Preta', 'Parda', 'Amarela', 'Indígena', 'Não declarar']),
+  genero: [['Masculino', 'Masculino'], ['Feminino', 'Feminino'], ['Não declarar', 'Não declarar'], ['', '-']],
+  estadoCivil: sel(['Solteiro(a)', 'Casado(a)', 'União estável', 'Divorciado(a)', 'Separado(a)', 'Viúvo(a)']),
+  departamento: sel(DEPTOS),
+};
+const F = { nomeCompleto: ['Nome completo', 'text', 'Nome e sobrenome'], nacionalidade: ['Nacionalidade', 'select'], cpf: ['CPF', 'cpf', '000.000.000-00'], ufNatal: ['UF de nascimento', 'select'], cidadeNatal: ['Cidade de nascimento', 'text', 'Ex.: Juiz de Fora'], corRaca: ['Cor/Raça', 'select'], genero: ['Gênero', 'select'], estadoCivil: ['Estado civil', 'select'], dataNascimento: ['Data de nascimento', 'date'], nomeMae: ['Nome da mãe', 'text', 'Nome completo da mãe'], nomePai: ['Nome do pai', 'text', 'Nome completo do pai'] };
+const GRUPOS = [['Identificação pessoal', ['nomeCompleto', 'nacionalidade', 'cpf']], ['Naturalidade', ['ufNatal', 'cidadeNatal']], ['Informações pessoais', ['corRaca', 'genero', 'estadoCivil', 'dataNascimento']], ['Filiação', ['nomeMae', 'nomePai']]];
+const EDIT = ['nomeCompleto', 'nacionalidade', 'ufNatal', 'cidadeNatal', 'corRaca', 'genero', 'estadoCivil', 'dataNascimento', 'nomeMae', 'nomePai'];
+const SECS = [['cadastrais', 'Dados cadastrais', 'pessoais'], ['pessoais', 'Dados pessoais', 'pessoais'], ['usuario', 'Usuário do sistema', 'pessoais'], ['gestor', 'Gestor', 'pessoais'], ['docs', 'Recibos e documentos', 'documentos']];
+const SD = { assinado: ['Assinado', 'success', 'Assinado em'], pendente: ['Pendente de assinatura', 'warning', 'Enviado para assinatura em'], recusado: ['Recusado', 'danger', 'Recusado em'], expirado: ['Expirado', 'neutral', 'Prazo de assinatura encerrado em'] };
+const TINT = { success: ['rgba(16, 185, 129, .12)', 'var(--success-600)'], warning: ['rgba(245, 158, 11, .14)', 'var(--warning-600)'], danger: ['rgba(239, 68, 68, .12)', 'var(--danger-600)'], neutral: ['rgba(100, 116, 139, .14)', 'var(--slate-500)'], info: ['rgba(59, 130, 246, .12)', 'var(--blue-600)'] };
+const noop = () => {};
+const p2 = (n) => String(n).padStart(2, '0');
+const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+const fData = (s) => (s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '');
+const fBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const fQuando = (iso) => { const d = new Date(iso); return d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+const mCPF = (v) => String(v || '').replace(/\D/g, '').slice(0, 11).replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const curto = (n) => { const p = String(n || '').trim().split(/\s+/); return p.length > 1 ? p[0] + ' ' + p[p.length - 1] : p[0] || ''; };
+const inic = (n) => { const p = String(n || '').trim().split(/\s+/); return (((p[0] || '')[0] || '') + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase(); };
+const show = (k, v) => (!v ? '' : k.indexOf('data') === 0 ? fData(v) : k === 'cpf' ? mCPF(v) : v);
+const validar = (tipo, d) => {
+  const e = {}, t = hoje();
+  if (tipo === 'cad') { if (d.dataAdmissao && d.dataAdmissao > t) e.dataAdmissao = 'A data de admissão não pode ser futura.'; return e; }
+  const n = String(d.nomeCompleto || '').trim();
+  if (!n) e.nomeCompleto = 'Informe o nome completo.'; else if (n.split(/\s+/).length < 2) e.nomeCompleto = 'Informe nome e sobrenome.';
+  if (d.dataNascimento && d.dataNascimento > t) e.dataNascimento = 'A data de nascimento não pode ser futura.';
+  if (tipo === 'rh' && String(d.cpf || '').replace(/\D/g, '').length !== 11) e.cpf = 'Informe os 11 dígitos do CPF.';
+  return e;
+};
+const gerarHol = (c) => {
+  const out = [], fim = c.dataDesligamento ? c.dataDesligamento.slice(0, 7) : '2026-09';
+  const ini = c.dataAdmissao && c.dataAdmissao.slice(0, 7) > '2025-01' ? c.dataAdmissao.slice(0, 7) : '2025-01';
+  let y = +fim.slice(0, 4), m = +fim.slice(5, 7);
+  while (y + '-' + p2(m) >= ini) {
+    const ny = m === 12 ? y + 1 : y, nm = m === 12 ? 1 : m + 1;
+    out.push({ id: c.id + y + p2(m), y, comp: MESES[m - 1] + '/' + y, busca: norm(MESES[m - 1] + ' ' + p2(m) + '/' + y), disp: '05/' + p2(nm) + '/' + ny, arq: 'holerite-' + y + '-' + p2(m) + '.pdf', off: y === 2025 && m === 2 });
+    m -= 1; if (m === 0) { m = 12; y -= 1; }
+  }
+  return out;
+};
+const gerarAss = (c) => {
+  const a = c.dataAdmissao || '2025-01-02';
+  const L = [['Contrato individual de trabalho', 'assinado', a], ['Termo de confidencialidade e proteção de dados (LGPD)', 'assinado', a], ['Acordo de compensação de horas', 'assinado', '2025-01-10'], ['Termo de responsabilidade por equipamentos', 'assinado', '2025-06-02'], ['Adesão ao plano odontológico', 'expirado', '2026-04-30'], ['Autorização de uso de imagem', 'recusado', '2026-09-03'], c.status === 'desligado' ? ['Termo de rescisão do contrato de trabalho', 'assinado', c.dataDesligamento] : ['Aditivo contratual de jornada de trabalho', 'pendente', '2026-10-22']];
+  return L.map(([nome, st, d], i) => ({ id: c.id + 'd' + i, nome, st, d, arq: norm(nome).replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') + '.pdf' })).sort((x, y) => (x.st === 'pendente' ? -1 : y.st === 'pendente' ? 1 : y.d.localeCompare(x.d)));
+};
+const P = (a) => { const o = {}; EDIT.forEach((k, i) => (o[k] = a[i] || '')); return o; };
+const C = (id, nome, email, cpf, departamento, cargo, dataAdmissao, gestorId, matricula, user, cc, sal, pes, extra) => Object.assign({ id, nome, email, cpf, departamento, cargo, dataAdmissao, dataDesligamento: null, status: 'ativo', gestorId, matricula, usuario: user && email ? { nome, email } : null, cc, sal, pessoal: P([nome].concat(pes)) }, extra || {});
+const SEED = [
+  C('c1', 'Mariana Costa Ribeiro', 'mariana.ribeiro@laboratoriolab.com.br', '41855230791', 'Faturamento', 'Analista de faturamento', '2021-03-15', 'c2', '00214', true, '210 · Faturamento', [6200, 6842.37, 5317.46], ['Brasileira', 'MG', 'Juiz de Fora', 'Parda', 'Feminino', 'Solteiro(a)', '1994-07-22', 'Sônia Maria Costa', 'José Carlos Ribeiro']),
+  C('c2', 'Ricardo Almeida Nunes', 'ricardo.nunes@laboratoriolab.com.br', '27364918052', 'Faturamento', 'Coordenador de faturamento', '2016-08-01', 'c6', '00087', true, '210 · Faturamento', [10800, 11920, 8879.12], ['Brasileira', 'RJ', 'Petrópolis', 'Branca', 'Masculino', 'Casado(a)', '1985-02-11', 'Helena Almeida Nunes', 'Paulo Roberto Nunes']),
+  C('c3', 'Fernanda Lima Duarte', 'fernanda.duarte@laboratoriolab.com.br', '53019482766', 'Recursos Humanos', 'Analista de RH', '2019-05-06', 'c6', '00151', true, '120 · Recursos Humanos', [6900, 7480.5, 5810.33], ['Brasileira', 'SP', 'Campinas', 'Branca', 'Feminino', 'Casado(a)', '1990-10-03', 'Regina Lima Duarte', 'Antônio Carlos Duarte']),
+  C('c4', 'Vinícius Prado Moreira', 'vinicius.moreira@laboratoriolab.com.br', '60271839415', 'TI', 'Analista de sistemas', '2023-02-13', null, '00302', true, '130 · Tecnologia da informação', [7600, 8215.9, 6302.18], ['Brasileira', 'MG', 'Belo Horizonte', 'Preta', 'Masculino', 'União estável', '1997-12-05', 'Cláudia Prado Moreira', 'Marcos Moreira']),
+  C('c5', 'Juliana Pereira Santos', 'juliana.santos@laboratoriolab.com.br', '71826354009', 'Análises clínicas', 'Técnica de laboratório', '2022-09-19', 'c7', '00268', false, '310 · Análises clínicas', [3450, 3940.15, 3281.77], ['Brasileira', 'BA', 'Salvador', 'Preta', 'Feminino', 'Solteiro(a)', '1999-04-17', 'Rosângela Pereira', 'Edson Santos']),
+  C('c6', 'Patrícia Moura Fernandes', 'patricia.fernandes@laboratoriolab.com.br', '18493027645', 'Financeiro', 'Gerente administrativo-financeira', '2012-04-02', null, '00012', true, '110 · Administrativo-financeiro', [17200, 18750, 13804.61], ['Brasileira', 'MG', 'Uberlândia', 'Branca', 'Feminino', 'Divorciado(a)', '1978-09-28', 'Lúcia Moura', 'Fernando Fernandes']),
+  C('c7', 'Rafael Souza Batista', 'rafael.batista@laboratoriolab.com.br', '39581726403', 'Análises clínicas', 'Biomédico responsável técnico', '2014-11-10', 'c6', '00041', true, '310 · Análises clínicas', [11300, 12480.6, 9250.4], ['Brasileira', 'PE', 'Recife', 'Parda', 'Masculino', 'Casado(a)', '1983-06-14', 'Maria José Souza', 'Severino Batista']),
+  C('c8', 'Bruno Henrique Lopes', 'bruno.lopes@laboratoriolab.com.br', '84620193577', 'Compras', 'Assistente de compras', '2024-06-03', 'c6', '00327', true, '', [2980, 3215.4, 2788.05], ['Brasileira', 'MG', 'Contagem', '', 'Masculino', 'Solteiro(a)', '2001-01-30', 'Adriana Lopes', '']),
+  C('c9', 'Carlos Eduardo Tavares', null, '92047315860', 'Atendimento', 'Recepcionista', '2020-01-20', 'c6', '00176', false, '320 · Atendimento', [2400, 2610, 2271.9], ['Brasileira', 'RJ', 'Niterói', 'Branca', 'Masculino', 'Casado(a)', '1988-03-09', 'Teresa Tavares', 'Eduardo Tavares'], { status: 'desligado', dataDesligamento: '2026-06-30' }),
+];
+const DISP = [{ id: 'u1', nome: 'Juliana Pereira Santos', email: 'juliana.santos@laboratoriolab.com.br' }, { id: 'u2', nome: 'Thiago Martins Rocha', email: 'thiago.rocha@laboratoriolab.com.br' }, { id: 'u3', nome: 'Recepção Unidade Centro', email: 'recepcao.centro@laboratoriolab.com.br' }];
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const p = this.props || {};
+    const role = p.perfilInicial === 'Colaborador' ? 'colab' : 'rh';
+    this.state = {
+      role, theme: p.tema === 'Escuro' ? 'dark' : 'light', device: 'desktop', mVar: p.variacaoModal === 'B' ? 'B' : 'A', cVar: p.variacaoCard === 'B' ? 'B' : 'A',
+      scen: 'padrao', proto: true, page: role === 'rh' ? 'lista' : 'perfil', nav: false, rhOpen: true, w: 0, loading: false,
+      colabs: SEED.map((c) => Object.assign({}, c, { pessoal: Object.assign({}, c.pessoal) })),
+      pend: { c8: { em: '2026-10-27T14:32:00', changes: [{ k: 'estadoCivil', from: 'Solteiro(a)', to: 'Casado(a)' }, { k: 'nomePai', from: '', to: 'Henrique Lopes da Silva' }] } }, dec: {},
+      busca: '', fStatus: 'todos', mid: null, mTab: 'pessoais', mSec: 'cadastrais', ed: null, dr: {}, er: {}, saving: false, fail: false,
+      gEd: false, gSel: '', vQ: '', vSel: null, disp: DISP.slice(), recusa: false, motivo: '',
+      pTab: 'pessoais', edit: false, draft: {}, fe: {}, sub: false, subErr: false, salOn: p.ocultarSalario === false, sumOpen: false,
+      dq: '', dAno: 'todos', viewer: null, lm: null, toasts: [],
+    };
+    this.mainRef = React.createRef();
+    this.T = [];
+    this.setApp = () => { setTimeout(() => this.ensureRO(), 0); };
+  }
+  componentDidMount() {
+    this.onKey = (e) => { if (e.key !== 'Escape') return; const s = this.state; if (s.viewer) this.setState({ viewer: null }); else if (s.lm) this.setState({ lm: null }); else if (s.mid) this.closeModal(); else if (s.nav) this.setState({ nav: false }); };
+    document.addEventListener('keydown', this.onKey);
+    this.onWin = () => this.measure();
+    window.addEventListener('resize', this.onWin);
+    this.ensureRO();
+    this.poll = setInterval(() => this.ensureRO(), 300);
+  }
+  ensureRO() {
+    const el = document.querySelector('[data-app-root]');
+    if (!el || el === this.obsEl) { this.measure(); return; }
+    if (this.ro) this.ro.disconnect();
+    this.obsEl = el;
+    if (window.ResizeObserver) { this.ro = new ResizeObserver(() => this.measure()); this.ro.observe(el); }
+    this.measure();
+  }
+  componentWillUnmount() { document.removeEventListener('keydown', this.onKey); window.removeEventListener('resize', this.onWin); clearInterval(this.poll); if (this.ro) this.ro.disconnect(); this.T.forEach(clearTimeout); clearTimeout(this.lt); }
+  measure() { const el = document.querySelector('[data-app-root]'); if (!el) return; const w = el.clientWidth; if (w && w !== this.state.w) this.setState({ w }); }
+  later(fn, ms) { this.T.push(setTimeout(fn, ms)); }
+  toast(kind, title, body) { const id = (this.tid = (this.tid || 0) + 1); this.setState((s) => ({ toasts: s.toasts.slice(-2).concat([{ id, kind, title, body: body || '' }]) })); this.later(() => this.dropToast(id), 4500); }
+  dropToast(id) { this.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })); }
+  load() { if (this.state.scen !== 'carregando') return; clearTimeout(this.lt); this.setState({ loading: true }); this.lt = setTimeout(() => this.setState({ loading: false }), 1400); }
+  top() { const m = this.mainRef.current; if (m) m.scrollTop = 0; }
+  col(id) { return this.state.colabs.find((c) => c.id === id); }
+  meId() { return this.state.role === 'rh' ? 'c3' : 'c1'; }
+  upd(id, fn) { this.setState((s) => ({ colabs: s.colabs.map((c) => (c.id === id ? fn(c) : c)) })); }
+  setRole(role) { if (role === this.state.role) return; this.setState({ role, page: role === 'rh' ? 'lista' : 'perfil', mid: null, nav: false, edit: false, draft: {}, fe: {}, subErr: false, pTab: 'pessoais', viewer: null, lm: null, sumOpen: false, salOn: (this.props || {}).ocultarSalario === false, dq: '', dAno: 'todos' }, () => this.load()); this.top(); }
+  goPerfil() { this.setState({ page: 'perfil', nav: false, mid: null, viewer: null, lm: null, dq: '', dAno: 'todos' }, () => this.load()); this.top(); }
+  goLista() { this.setState({ page: 'lista', nav: false }, () => this.load()); this.top(); }
+  openModal(id) { this.setState({ mid: id, mTab: 'pessoais', mSec: 'cadastrais', mSalOn: false, mSum: false, lm: null, ed: null, dr: {}, er: {}, fail: false, gEd: false, vQ: '', vSel: null, recusa: false, motivo: '', dq: '', dAno: 'todos' }, () => this.load()); }
+  closeModal() { this.setState({ mid: null, ed: null, gEd: false, recusa: false, viewer: null, lm: null, dq: '', dAno: 'todos' }); }
+  setScen(v) { this.setState({ scen: v, loading: false, subErr: false, fail: false }, () => this.load()); }
+  sync() {
+    const p = this.props || {}, q = this.lp; this.lp = p;
+    if (!q || q === p) return;
+    const pt = {};
+    if (p.tema !== q.tema) pt.theme = p.tema === 'Escuro' ? 'dark' : 'light';
+    if (p.variacaoModal !== q.variacaoModal) pt.mVar = p.variacaoModal === 'B' ? 'B' : 'A';
+    if (p.variacaoCard !== q.variacaoCard) pt.cVar = p.variacaoCard === 'B' ? 'B' : 'A';
+    if (p.ocultarSalario !== q.ocultarSalario) pt.salOn = p.ocultarSalario === false;
+    const role = p.perfilInicial !== q.perfilInicial ? (p.perfilInicial === 'Colaborador' ? 'colab' : 'rh') : null;
+    if (Object.keys(pt).length || role) setTimeout(() => { if (Object.keys(pt).length) this.setState(pt); if (role) this.setRole(role); }, 0);
+  }
+  campo(o) {
+    const t = o.type, ed = !!o.editing, vazio = o.display == null || o.display === '', err = o.error || '';
+    return {
+      id: o.id, label: o.label, lock: !!o.lock, changed: !!o.changed,
+      vView: (!ed && t !== 'badge') || t === 'readonly', vBadge: t === 'badge', vText: ed && (t === 'text' || t === 'cpf'), vSelect: ed && t === 'select', vDate: ed && t === 'date', vLocked: ed && t === 'locked',
+      display: vazio ? 'Não informado' : o.display, dColor: vazio ? 'var(--fg-5)' : 'var(--fg-1)', value: o.value == null ? '' : o.value, opts: o.opts || null, onChange: o.onChange || noop, ph: o.ph || '', max: o.max || '',
+      bd: err ? 'var(--danger-500)' : o.changed ? 'var(--blue-500)' : 'var(--border-soft)', ring: err ? '0 0 0 3px rgba(239, 68, 68, .15)' : o.changed ? '0 0 0 3px rgba(59, 130, 246, .12)' : 'none',
+      hasErr: !!err, err, hasHint: ed && !!o.hint, hint: o.hint || '', hasPend: !ed && !!o.pend, pend: o.pend || '', tone: o.tone || 'neutral',
+    };
+  }
+  chD(k) { return (e) => { const v = k === 'cpf' ? mCPF(e.target.value) : e.target.value; this.setState((s) => ({ dr: Object.assign({}, s.dr, { [k]: v }), er: Object.assign({}, s.er, { [k]: '' }) })); }; }
+  rhEdit(sec) {
+    const x = this.col(this.state.mid);
+    const dr = sec === 'cadastrais' ? { matricula: x.matricula || '', cargo: x.cargo || '', departamento: x.departamento || '', dataAdmissao: x.dataAdmissao || '', cc: x.cc || '' } : Object.assign({}, x.pessoal, { cpf: mCPF(x.cpf) });
+    this.setState({ ed: sec, dr, er: {}, fail: false, gEd: false });
+  }
+  rhSave() {
+    const s = this.state, x = this.col(s.mid), sec = s.ed;
+    const er = validar(sec === 'cadastrais' ? 'cad' : 'rh', s.dr);
+    if (Object.keys(er).length) { this.setState({ er }); return; }
+    this.setState({ saving: true, fail: false });
+    this.later(() => {
+      if (this.state.scen === 'erro') { this.setState({ saving: false, fail: true }); return; }
+      const d = this.state.dr, t = (v) => String(v || '').trim();
+      this.upd(x.id, (c) => (sec === 'cadastrais'
+        ? Object.assign({}, c, { matricula: t(d.matricula) || null, cargo: t(d.cargo) || null, departamento: d.departamento || null, dataAdmissao: d.dataAdmissao || null, cc: t(d.cc) })
+        : Object.assign({}, c, { nome: t(d.nomeCompleto), cpf: String(d.cpf).replace(/\D/g, ''), pessoal: EDIT.reduce((o, k) => Object.assign(o, { [k]: t(d[k]) }), {}) })));
+      this.setState({ saving: false, ed: null, dr: {}, er: {} });
+      this.toast('ok', 'Dados salvos com sucesso!', (sec === 'cadastrais' ? 'Dados cadastrais' : 'Dados pessoais') + ' de ' + curto(x.nome) + ' atualizados.');
+    }, 800);
+  }
+  decidir(id, ok) {
+    const s = this.state, p = s.pend[id], x = this.col(id); if (!p) return;
+    const pend = Object.assign({}, s.pend); delete pend[id];
+    const patch = { pend, dec: Object.assign({}, s.dec, { [id]: { ok, em: new Date().toISOString(), motivo: ok ? '' : s.motivo.trim() } }), recusa: false, motivo: '' };
+    if (ok) { const ch = {}; p.changes.forEach((c) => (ch[c.k] = c.to)); patch.colabs = s.colabs.map((c) => (c.id === id ? Object.assign({}, c, ch.nomeCompleto ? { nome: ch.nomeCompleto } : {}, { pessoal: Object.assign({}, c.pessoal, ch) }) : c)); }
+    this.setState(patch);
+    this.toast(ok ? 'ok' : 'info', ok ? 'Alteração aprovada com sucesso!' : 'Alteração recusada', ok ? 'Os dados pessoais de ' + curto(x.nome) + ' foram atualizados.' : 'O colaborador será notificado da recusa.');
+  }
+  vincular(id) {
+    const s = this.state, u = s.disp.find((d) => d.id === s.vSel); if (!u) return;
+    this.setState({ saving: true });
+    this.later(() => {
+      this.upd(id, (c) => Object.assign({}, c, { usuario: { nome: u.nome, email: u.email }, email: c.email || u.email }));
+      this.setState((st) => ({ saving: false, disp: st.disp.filter((d) => d.id !== u.id), vSel: null, vQ: '' }));
+      this.toast('ok', 'Usuário vinculado com sucesso!', u.email);
+    }, 600);
+  }
+  desvincular(id) {
+    const x = this.col(id), u = x.usuario; if (!u) return;
+    this.upd(id, (c) => Object.assign({}, c, { usuario: null }));
+    this.setState((st) => ({ disp: st.disp.concat([{ id: 'u' + Date.now(), nome: u.nome, email: u.email }]) }));
+    this.toast('info', 'Usuário desvinculado', u.nome + ' perdeu o acesso ao perfil deste colaborador.');
+  }
+  ciclo(cand, id) { let a = cand, n = 0; while (a && a.gestorId && n < 20) { if (a.gestorId === id) return true; a = this.col(a.gestorId); n += 1; } return false; }
+  salvarGestor(id) {
+    this.setState({ saving: true, fail: false });
+    this.later(() => {
+      if (this.state.scen === 'erro') { this.setState({ saving: false, fail: true }); return; }
+      const g = this.state.gSel || null;
+      this.upd(id, (c) => Object.assign({}, c, { gestorId: g }));
+      this.setState({ saving: false, gEd: false });
+      this.toast('ok', 'Gestor atualizado com sucesso!', g ? this.col(g).nome : 'Colaborador sem gestor definido.');
+    }, 600);
+  }
+  vmLista(c) {
+    const s = c.s, q = norm(s.busca).trim(), qd = s.busca.replace(/\D/g, ''), table = c.cw >= 820;
+    const rows = s.colabs.filter((x) => (s.fStatus === 'todos' || x.status === s.fStatus) && (!q || norm(x.nome).indexOf(q) >= 0 || norm(x.departamento).indexOf(q) >= 0 || (qd.length > 2 && x.cpf.indexOf(qd) >= 0)))
+      .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+      .map((x, i) => ({ nome: x.nome, cpf: mCPF(x.cpf), depto: x.departamento || 'Sem departamento', meta: mCPF(x.cpf) + ' · ' + (x.departamento || 'Sem departamento'), tone: x.status === 'ativo' ? 'success' : 'neutral', status: x.status === 'ativo' ? 'Ativo' : 'Desligado', pend: !!s.pend[x.id], linked: !!x.usuario, unlinked: !x.usuario, uNome: x.usuario ? x.usuario.nome : '', uEmail: x.usuario ? x.usuario.email : '', open: () => this.openModal(x.id), bt: i === 0 && !table ? 'none' : '1px solid var(--border-subtle)' }));
+    return {
+      onLista: s.page === 'lista', busca: s.busca, onBusca: (e) => this.setState({ busca: e.target.value }), fStatus: s.fStatus, onFStatus: (e) => this.setState({ fStatus: e.target.value }),
+      lLoading: c.loading, lReady: !c.loading, lTable: table, lCards: !table, lista: rows, lEmpty: !rows.length,
+      lCols: table ? 'minmax(0, 1.6fr) 130px minmax(0, 1fr) 100px minmax(0, 1.5fr)' : 'minmax(0, 1fr) auto', lGap: table ? '16px' : '12px', lPad: table ? '12px 16px' : '14px 16px',
+    };
+  }
+  vmModal(c) {
+    const s = c.s, x = s.mid ? this.col(s.mid) : null;
+    if (!x) return { m: { open: false }, mp: {}, mu: {}, mg: {} };
+    const B = s.mVar === 'B', narrow = c.w < 760, ed = s.ed, pend = s.pend[x.id], eC = ed === 'cadastrais', eP = ed === 'pessoais';
+    const f = (k, label, type, val, editing, extra) => this.campo(Object.assign({ id: 'm-' + k, label, type, editing, display: show(k, val), value: editing ? s.dr[k] : val, onChange: this.chD(k), error: editing ? s.er[k] : '', changed: editing && String(s.dr[k] || '') !== String((k === 'cpf' ? mCPF(val) : val) || '') }, extra || {}));
+    const ro = (id, label, display, extra) => this.campo(Object.assign({ id: 'm-' + id, label, type: 'readonly', display, lock: eC }, extra || {}));
+    const cad = [f('matricula', 'Matrícula', 'text', x.matricula, eC), f('cargo', 'Cargo', 'text', x.cargo, eC), f('departamento', 'Departamento', 'select', x.departamento, eC, { opts: c.opt(OPTS.departamento) }), f('dataAdmissao', 'Data de admissão', 'date', x.dataAdmissao, eC, { max: hoje() }), f('cc', 'Centro de custo', 'text', x.cc, eC, { ph: 'Ex.: 210 · Faturamento' }),
+      this.campo({ id: 'm-status', label: 'Status', type: 'badge', display: x.status === 'ativo' ? 'Ativo' : 'Desligado', tone: x.status === 'ativo' ? 'success' : 'neutral' })]
+      .concat(x.dataDesligamento ? [ro('desl', 'Data de desligamento', fData(x.dataDesligamento))] : [])
+      .concat([ro('email', 'E-mail', x.email)]);
+    const pc = (k) => (pend ? pend.changes.find((ch) => ch.k === k) : null);
+    const pes = GRUPOS.map(([title, keys]) => ({ title, hasTitle: true, fields: keys.map((k) => {
+      const meta = F[k], val = k === 'cpf' ? x.cpf : x.pessoal[k], ch = pc(k);
+      return f(k, meta[0], meta[1], val, eP, { opts: meta[1] === 'select' ? c.opt(OPTS[k]) : null, ph: meta[2] || '', max: meta[1] === 'date' ? hoje() : '', pend: ch ? show(k, ch.to) || 'Não informado' : '', hint: k === 'cpf' ? 'Usado para identificar os holerites enviados em PDF.' : '' });
+    }) }));
+    const mp = pend ? { quando: 'Enviada por ' + curto(x.nome) + ' em ' + fQuando(pend.em) + ', pelo perfil do colaborador.', changes: pend.changes.map((ch) => ({ label: F[ch.k][0], from: show(ch.k, ch.from) || 'Não informado', to: show(ch.k, ch.to) || 'Não informado' })), recusa: s.recusa, notRecusa: !s.recusa, motivo: s.motivo, onMotivo: (e) => this.setState({ motivo: e.target.value }), onAprovar: () => this.decidir(x.id, true), onRecusar: () => this.setState({ recusa: true }), onConfirm: () => this.decidir(x.id, false), onVoltar: () => this.setState({ recusa: false, motivo: '' }) } : {};
+    const u = x.usuario, q = norm(s.vQ).trim();
+    const av = s.disp.filter((d) => !q || norm(d.nome).indexOf(q) >= 0 || norm(d.email).indexOf(q) >= 0);
+    const mu = { linked: !!u, unlinked: !u, nome: u ? u.nome : '', email: u ? u.email : '', onDesv: () => this.desvincular(x.id), q: s.vQ, onQ: (e) => this.setState({ vQ: e.target.value, vSel: null }),
+      list: av.map((d, i) => ({ nome: d.nome, email: d.email, onPick: () => this.setState({ vSel: d.id }), bg: s.vSel === d.id ? 'rgba(59, 130, 246, .12)' : 'transparent', fg: s.vSel === d.id ? 'var(--blue-600)' : 'var(--fg-2)', bt: i ? '1px solid var(--border-subtle)' : 'none' })),
+      noList: !av.length, emptyMsg: s.disp.length ? 'Nenhum usuário encontrado para essa busca.' : 'Não há usuários disponíveis para vincular.', cantLink: !s.vSel || s.saving, linkOp: s.vSel ? '1' : '.55', onLink: () => this.vincular(x.id), linkLabel: s.saving ? 'Vinculando…' : 'Vincular usuário' };
+    const g = x.gestorId ? this.col(x.gestorId) : null;
+    const cands = s.colabs.filter((o) => o.id !== x.id && (o.status === 'ativo' || o.id === x.gestorId) && !this.ciclo(o, x.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const mg = { view: !s.gEd, editing: s.gEd, has: !!g, none: !g, ini: g ? inic(g.nome) : '', nome: g ? g.nome : '', meta: g ? [g.cargo, g.departamento].filter(Boolean).join(' · ') : '', sel: s.gSel, onSel: (e) => this.setState({ gSel: e.target.value }), opts: c.opt([['', 'Sem gestor']].concat(cands.map((o) => [o.id, o.nome]))), onEdit: () => this.setState({ gEd: true, gSel: x.gestorId || '', ed: null, fail: false }), onCancel: () => this.setState({ gEd: false, fail: false }), onSave: () => this.salvarGestor(x.id), saving: s.saving, saveLabel: s.saving ? 'Salvando…' : 'Salvar', fail: s.fail && s.gEd, canEdit: !ed };
+    const vazio = s.scen === 'vazio', nh = vazio ? 0 : gerarHol(x).length, na = vazio ? 0 : gerarAss(x).length;
+    const vis = SECS.filter((t) => (B ? t[0] === s.mSec : t[2] === s.mTab));
+    const sections = vis.map((t, i) => { const id = t[0], fld = id === 'cadastrais' || id === 'pessoais'; return {
+      id, title: t[1], bt: i ? '1px solid var(--border-subtle)' : 'none', pt: i ? '24px' : '0', mt: i ? '24px' : '0',
+      hdr: id !== 'docs', isFields: fld, isUsuario: id === 'usuario', isGestor: id === 'gestor', isDocs: id === 'docs',
+      groups: id === 'cadastrais' ? [{ title: '', hasTitle: false, fields: cad }] : id === 'pessoais' ? pes : [],
+      canEdit: fld && !ed && !s.gEd, editing: ed === id, onEdit: () => this.rhEdit(id), onCancel: () => this.setState({ ed: null, dr: {}, er: {}, fail: false }), onSave: () => this.rhSave(), saving: s.saving, saveLabel: s.saving ? 'Salvando…' : 'Salvar alterações', fail: s.fail && ed === id,
+      pendBanner: id === 'pessoais' && !!pend && ed !== 'pessoais',
+    }; });
+    const rail = [['pessoais', 'Dados pessoais'], ['documentos', 'Documentos']].map(([tab, label], gi) => ({ label, margin: gi ? '16px 0 6px' : '0 0 6px', items: SECS.filter((t) => t[2] === tab).map((t) => { const on = s.mSec === t[0]; return {
+      label: t[1], current: on, onClick: () => this.setState({ mSec: t[0], mTab: tab, ed: null, gEd: false, fail: false }), bg: on ? 'rgba(59, 130, 246, .12)' : 'transparent', fg: on ? 'var(--blue-600)' : 'var(--fg-3)', weight: on ? '600' : '500',
+      dot: t[0] === 'pessoais' && !!pend, hasCount: t[0] === 'docs', count: String(nh + na) }; }) }));
+    const tabs = [c.tab('Dados pessoais', s.mTab === 'pessoais', () => this.setState({ mTab: 'pessoais', mSec: 'cadastrais' }), !!pend, 'Alteração pendente de aprovação'), c.tab('Documentos', s.mTab === 'documentos', () => this.setState({ mTab: 'documentos', mSec: 'docs', ed: null, gEd: false, fail: false }))];
+    return { mp, mu, mg, m: {
+      open: true, A: !B, B, ini: inic(x.nome), nome: x.nome, meta: [x.cargo, x.departamento, x.matricula ? 'Matrícula ' + x.matricula : ''].filter(Boolean).join(' · '), tone: x.status === 'ativo' ? 'success' : 'neutral', status: x.status === 'ativo' ? 'Ativo' : 'Desligado',
+      maxW: '1120px', h: narrow ? '100%' : 'min(840px, 100%)', ovPad: narrow ? '0' : '24px', radius: narrow ? '0' : '16px', px: narrow ? '16px' : '24px', bodyPad: narrow ? '16px 16px 28px' : '24px', bodyDir: narrow ? 'column' : 'row', bodyOv: narrow ? 'auto' : 'hidden',
+      leftW: narrow ? 'auto' : '300px', leftPad: narrow ? '12px 16px' : '16px', leftOv: narrow ? 'visible' : 'auto', rightFlex: narrow ? 'none' : '1', contentOv: narrow ? 'visible' : 'auto',
+      railDir: narrow ? 'row' : 'column', railBr: narrow ? 'none' : '1px solid var(--border-subtle)', railBb: narrow ? '1px solid var(--border-subtle)' : 'none', railLabels: !narrow, riW: narrow ? 'auto' : '100%',
+      loading: c.loading, ready: !c.loading, tabs, rail, sections, tabH: c.mobile ? '44px' : '36px', close: () => this.closeModal(),
+    } };
+  }
+  chP(k) { return (e) => { const v = e.target.value; this.setState((s) => ({ draft: Object.assign({}, s.draft, { [k]: v }), fe: Object.assign({}, s.fe, { [k]: '' }) })); }; }
+  submit() {
+    const s = this.state, x = this.col(this.meId());
+    const fe = validar('colab', s.draft);
+    if (Object.keys(fe).length) { this.setState({ fe, subErr: false }); return; }
+    const changes = EDIT.filter((k) => String(s.draft[k] || '').trim() !== String(x.pessoal[k] || '')).map((k) => ({ k, from: x.pessoal[k] || '', to: String(s.draft[k] || '').trim() }));
+    if (!changes.length) return;
+    this.setState({ sub: true, subErr: false });
+    this.later(() => {
+      if (this.state.scen === 'erro') { this.setState({ sub: false, subErr: true }); return; }
+      const dec = Object.assign({}, this.state.dec); delete dec[x.id];
+      this.setState((st) => ({ sub: false, edit: false, draft: {}, fe: {}, dec, pend: Object.assign({}, st.pend, { [x.id]: { em: new Date().toISOString(), changes } }) }));
+      this.toast('ok', 'Solicitação enviada com sucesso!', 'O RH vai analisar as alterações. Você será notificado da decisão.');
+    }, 900);
+  }
+  cancelReq() { const p = Object.assign({}, this.state.pend); delete p[this.meId()]; this.setState({ pend: p }); this.toast('info', 'Solicitação cancelada', 'Seus dados continuam como estavam.'); }
+  verDoc(titulo, arq, tipo) { this.setState({ viewer: { titulo, arq, tipo } }); }
+  baixar(arq) { this.toast('info', 'Download iniciado', arq); }
+  cardFor(x, c, inM) {
+    const s = c.s, on = inM ? s.mSalOn : s.salOn, open = inM ? s.mSum : s.sumOpen, narrow = inM ? c.w < 760 : c.mobile, mask = 'R$ ••••••';
+    const hol = s.scen === 'vazio' ? [] : gerarHol(x), last = hol[0], g = x.gestorId ? this.col(x.gestorId) : null;
+    return {
+      A: s.cVar === 'A', B: s.cVar === 'B', ini: inic(x.nome), nome: curto(x.nome), cargo: x.cargo || 'Cargo não informado', depto: x.departamento || 'Departamento não informado',
+      adm: fData(x.dataAdmissao) || 'Não informado', gestor: g ? g.nome : 'Sem gestor definido', gColor: g ? 'var(--fg-1)' : 'var(--fg-5)', gSub: g ? g.cargo || '' : '', hasGSub: !!(g && g.cargo),
+      cc: x.cc || 'Não informado', ccColor: x.cc ? 'var(--fg-1)' : 'var(--fg-5)', cpf: mCPF(x.cpf), email: x.email || 'Não informado',
+      hasSal: !!last, noSal: !last, salRef: last ? 'Ref. ' + last.comp.toLowerCase() : '', bruto: on ? fBRL(x.sal[1]) : mask, base: on ? fBRL(x.sal[0]) : mask, liq: on ? fBRL(x.sal[2]) : mask,
+      eyeIcon: on ? 'eye-off' : 'eye', eyeLabel: on ? 'Ocultar valores' : 'Mostrar valores', onEye: () => this.setState(inM ? { mSalOn: !on } : { salOn: !on }),
+      onVer: () => { if (!last) return; const v = { titulo: 'Recibo de pagamento · ' + last.comp, arq: last.arq, tipo: 'Recibo de pagamento' }; this.setState(inM ? { mTab: 'documentos', mSec: 'docs', ed: null, gEd: false, viewer: v } : { pTab: 'documentos', viewer: v }); },
+      pos: inM || c.cw < 940 ? 'static' : 'sticky', toggle: narrow, onToggle: () => this.setState(inM ? { mSum: !open } : { sumOpen: !open }), toggleLabel: open ? 'Ocultar resumo' : 'Ver resumo completo', rot: open ? 'rotate(180deg)' : 'none', details: !narrow || open,
+    };
+  }
+  vmPerfil(c) {
+    const s = c.s, x = c.me, pend = s.pend[x.id], dec = s.dec[x.id], side = c.cw < 940, edit = s.edit, on = s.salOn, mask = 'R$ ••••••';
+    const hol = s.scen === 'vazio' ? [] : gerarHol(x), last = hol[0], g = x.gestorId ? this.col(x.gestorId) : null;
+    const card = s.mid ? this.cardFor(this.col(s.mid), c, true) : this.cardFor(x, c, false);
+    const n = edit ? EDIT.filter((k) => String(s.draft[k] || '').trim() !== String(x.pessoal[k] || '')).length : 0;
+    const pc = (k) => (pend ? pend.changes.find((ch) => ch.k === k) : null);
+    const groups = GRUPOS.map(([title, keys]) => ({ title, hasTitle: true, fields: keys.map((k) => {
+      const meta = F[k];
+      if (k === 'cpf') return this.campo({ id: 'p-cpf', label: 'CPF', type: 'locked', editing: edit, display: mCPF(x.cpf), lock: true, hint: 'O CPF não pode ser alterado por aqui. Para corrigir, fale com o RH.' });
+      const orig = x.pessoal[k], ch = pc(k);
+      return this.campo({ id: 'p-' + k, label: meta[0], type: meta[1], editing: edit, display: show(k, orig), value: edit ? s.draft[k] : orig, onChange: this.chP(k), opts: meta[1] === 'select' ? c.opt(OPTS[k]) : null, ph: meta[2] || '', max: meta[1] === 'date' ? hoje() : '', error: edit ? s.fe[k] : '', changed: edit && String(s.draft[k] || '').trim() !== String(orig || ''), pend: ch ? show(k, ch.to) || 'Não informado' : '' });
+    }) }));
+    const form = {
+      sections: [{ groups }], editing: edit, canEdit: !edit && !pend, blocked: !edit && !!pend,
+      subtitle: edit ? 'Altere os campos permitidos e envie para aprovação do RH.' : 'Alterações passam pela aprovação do RH antes de valer no cadastro.',
+      onEdit: () => this.setState({ edit: true, draft: Object.assign({}, x.pessoal), fe: {}, subErr: false }), onCancel: () => this.setState({ edit: false, draft: {}, fe: {}, subErr: false }),
+      onSubmit: () => this.submit(), submitting: s.sub, submitDisabled: !n || s.sub, submitOp: n ? '1' : '.55', submitLabel: s.sub ? 'Enviando…' : 'Enviar para aprovação',
+      footMsg: n ? n + (n === 1 ? ' campo alterado' : ' campos alterados') : 'Nenhuma alteração feita', footColor: n ? 'var(--blue-600)' : 'var(--fg-4)',
+      subErr: edit && s.subErr, hasPend: !!pend && !edit, pendMeta: pend ? 'Enviada em ' + fQuando(pend.em) + '. Os dados atuais continuam valendo até a aprovação.' : '',
+      pendChanges: pend ? pend.changes.map((ch) => ({ label: F[ch.k][0], from: show(ch.k, ch.from) || 'Não informado', to: show(ch.k, ch.to) || 'Não informado' })) : [], onCancelReq: () => this.cancelReq(),
+      aprovada: !!dec && dec.ok && !pend && !edit, recusada: !!dec && !dec.ok && !pend && !edit,
+      decTexto: dec ? (dec.ok ? 'Seus dados foram atualizados em ' : 'Sua solicitação foi analisada em ') + fQuando(dec.em) + '.' : '', hasMotivo: !!(dec && dec.motivo), motivo: dec ? 'Motivo: ' + dec.motivo : '',
+      onDismiss: () => { const d = Object.assign({}, s.dec); delete d[x.id]; this.setState({ dec: d }); },
+      cardBd: edit ? 'rgba(59, 130, 246, .35)' : 'var(--border-subtle)', cardShadow: edit ? '0 0 0 4px rgba(59, 130, 246, .08)' : 'var(--shadow-sm)', stickyB: c.dev || !s.proto ? '0px' : '72px', px: c.mobile ? '16px' : '24px',
+    };
+    return {
+      onPerfil: s.page === 'perfil', pLoading: c.loading, pReady: !c.loading, pCols: side ? 'minmax(0, 1fr)' : '300px minmax(0, 1fr)', card, form, tabH: c.mobile ? '44px' : '36px',
+      pTabs: [c.tab('Dados pessoais', s.pTab === 'pessoais', () => this.setState({ pTab: 'pessoais' }), !!pend, 'Alteração em análise pelo RH'), c.tab('Documentos', s.pTab === 'documentos', () => this.setState({ pTab: 'documentos' }))],
+      pTabP: s.pTab === 'pessoais', pTabD: s.pTab === 'documentos',
+    };
+  }
+  vmDocs(c) {
+    const s = c.s, inM = !!s.mid, x = inM ? this.col(s.mid) : c.me; if (!x) return { docs: {}, ov: {}, lm: {} };
+    const vazio = s.scen === 'vazio', hol = vazio ? [] : gerarHol(x), ass = vazio ? [] : gerarAss(x), anos = [];
+    hol.forEach((h) => { if (anos.indexOf(h.y) < 0) anos.push(h.y); });
+    const q = norm(s.dq).trim(), fl = hol.filter((h) => (s.dAno === 'todos' || String(h.y) === s.dAno) && (!q || h.busca.indexOf(q) >= 0));
+    const nw = c.w < 760, dw = nw ? c.w - 32 : Math.min(880, c.w - 48) - 40, wide = dw >= 640, line = '1px solid var(--border-subtle)', ib = c.mobile ? '44px' : '36px';
+    const row = (h) => ({ comp: h.comp, latest: h === hol[0], meta: wide ? h.arq : 'Disponibilizado em ' + h.disp, disp: 'Disponibilizado em ' + h.disp, dispShort: 'Disponível em ' + h.disp, off: h.off,
+      offMsg: inM ? 'Arquivo não encontrado. Reenvie este holerite pela tela Holerites.' : 'Arquivo indisponível no momento. Fale com o RH.', iconBg: h.off ? TINT.danger[0] : TINT.info[0], iconFg: h.off ? TINT.danger[1] : TINT.info[1], op: h.off ? '.4' : '1', cur: h.off ? 'not-allowed' : 'pointer',
+      onView: h.off ? noop : () => this.verDoc('Recibo de pagamento · ' + h.comp, h.arq, 'Recibo de pagamento'), onDown: h.off ? noop : () => this.baixar(h.arq), viewLabel: 'Visualizar recibo de ' + h.comp, downLabel: 'Baixar recibo de ' + h.comp });
+    const PRE = { assinado: 'Assinado em ', pendente: 'Enviado em ', recusado: 'Recusado em ', expirado: 'Expirou em ' };
+    const arow = (d) => { const st = SD[d.st], tn = TINT[st[1]]; return { nome: d.nome, label: st[0], tone: st[1], line: st[2] + ' ' + fData(d.d) + (d.st === 'pendente' ? (inM ? ' · aguardando o colaborador' : ' · aguardando sua assinatura') : ''), sline: PRE[d.st] + fData(d.d), iconBg: tn[0], iconFg: tn[1], bt: line, onView: () => this.verDoc(d.nome, d.arq, st[0]), onDown: () => this.baixar(d.arq), viewLabel: 'Visualizar ' + d.nome, downLabel: 'Baixar ' + d.nome }; };
+    const groups = anos.map((y) => ({ label: String(y), bt: line, items: fl.filter((h) => h.y === y).map(row) })).filter((g) => g.items.length);
+    const np = ass.filter((d) => d.st === 'pendente').length, nst = (k) => ass.filter((d) => d.st === k).length;
+    const holMeta = hol.length ? hol.length + ' recibos · último disponibilizado em ' + hol[0].disp : 'Nenhum recibo disponível';
+    const assMeta = ass.length ? ass.length + ' documentos' + (np ? ' · ' + np + ' pendente' + (np > 1 ? 's' : '') : '') : 'Nenhum documento';
+    const holEmptyMsg = inM ? 'Nenhum holerite foi enviado para este colaborador. Os recibos aparecem aqui após o envio pela tela Holerites.' : 'Seus holerites aparecem aqui assim que o RH os disponibilizar.';
+    const assEmptyMsg = inM ? 'Contratos, termos e aditivos assinados pelo colaborador aparecerão aqui.' : 'Contratos, termos e aditivos que você assinar aparecerão aqui.';
+    const chips = [['assinado', 'assinado', 'assinados'], ['pendente', 'pendente', 'pendentes'], ['recusado', 'recusado', 'recusados'], ['expirado', 'expirado', 'expirados']].map(([k, sg, pl]) => ({ n: nst(k), label: nst(k) + ' ' + (nst(k) === 1 ? sg : pl), tone: SD[k][1] })).filter((o) => o.n);
+    return {
+      docs: { loading: c.loading, wide, narrow: !wide, btn: ib, btnPad: wide ? '0 10px' : '0', px: c.mobile ? '16px' : '20px', hPad: c.mobile ? '4px 16px 14px' : '4px 20px 16px', listBd: 'none', listR: '0',
+        hasHol: !c.loading && hol.length > 0, holMeta, holEmpty: !c.loading && !hol.length, holEmptyMsg, holNoRes: !c.loading && hol.length > 0 && !fl.length, holList: !c.loading && fl.length > 0, groups,
+        q: s.dq, onQ: (e) => this.setState({ dq: e.target.value }), ano: s.dAno, onAno: (e) => this.setState({ dAno: e.target.value }), anoOpts: c.opt([['todos', 'Todos os anos']].concat(anos.map((y) => [String(y), String(y)]))), clear: () => this.setState({ dq: '', dAno: 'todos' }),
+        assMeta, assEmpty: !c.loading && !ass.length, assList: !c.loading && ass.length > 0, assEmptyMsg, ass: ass.map(arow), skel: [1, 2, 3] },
+      ov: { loading: c.loading, ib, cols: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))', skel: [1, 2, 3],
+        hol: { has: !c.loading && hol.length > 0, empty: !c.loading && !hol.length, meta: holMeta, emptyMsg: holEmptyMsg, rows: hol.slice(0, 4).map(row), more: 'Ver todos os recibos (' + hol.length + ')', open: () => this.setState({ lm: 'recibos', dq: '', dAno: 'todos' }) },
+        ass: { has: !c.loading && ass.length > 0, empty: !c.loading && !ass.length, meta: assMeta, emptyMsg: assEmptyMsg, chips, rows: ass.slice(0, 4).map(arow), more: 'Ver todos os documentos (' + ass.length + ')', open: () => this.setState({ lm: 'assinados' }) } },
+      lm: { open: !!s.lm, recibos: s.lm === 'recibos', assinados: s.lm === 'assinados', title: s.lm === 'recibos' ? 'Recibos de pagamento' : 'Documentos assinados', eyebrow: inM ? x.nome : 'Meus documentos', close: () => this.setState({ lm: null, dq: '', dAno: 'todos' }), pad: nw ? '0' : '24px', radius: nw ? '0' : '16px', h: nw ? '100%' : 'min(820px, 100%)' },
+    };
+  }
+  vmViewer(c) {
+    const v = c.s.viewer, nw = c.w < 760;
+    return { v: { open: !!v, titulo: v ? v.titulo : '', arq: v ? v.arq : '', tipo: v ? v.tipo : '', close: () => this.setState({ viewer: null }), down: () => { if (v) this.baixar(v.arq); }, pad: nw ? '0' : '24px', radius: nw ? '0' : '16px', h: nw ? '100%' : 'min(720px, 100%)' } };
+  }
+  // @@MORE
+  ctx() {
+    const s = this.state, w = s.w || 1280, dev = s.device === 'mobile', h = React.createElement;
+    const compact = w < 1024, mobile = w < 640, padX = mobile ? 16 : compact ? 24 : 32;
+    return {
+      s, w, dev, compact, mobile, cw: Math.min(compact ? w : w - 256, 1280) - padX * 2, loading: s.loading, me: this.col(this.meId()),
+      opt: (pairs) => pairs.map(([v, l]) => h('option', { key: v || '-', value: v }, l)),
+      tab: (label, on, onClick, dot, dotTitle) => ({ label, onClick, on, dot: !!dot, dotTitle: dotTitle || '', bg: on ? 'var(--rh-seg-on, #ffffff)' : 'transparent', fg: on ? 'var(--blue-600)' : 'var(--fg-4)', shadow: on ? 'var(--shadow-sm)' : 'none', weight: on ? '600' : '500' }),
+    };
+  }
+  vmShell(c) {
+    const s = c.s, onList = s.page === 'lista', mc = s.mid ? this.col(s.mid) : null, off = 'Fora do escopo deste protótipo';
+    const pb = (label, on, fn) => ({ label, onClick: fn, bg: on ? '#ffffff' : 'transparent', fg: on ? '#0f172a' : '#cbd5e1' });
+    const ni = (label, icon, x) => Object.assign({ label, icon, onClick: noop, title: off, weight: '500', bg: 'transparent', fg: 'var(--fg-3)', hasSub: false, showSub: false, sub: [], rot: 'none' }, x || {});
+    const sb = (label, on, fn) => ({ label, onClick: fn || noop, title: fn ? label : off, bg: on ? 'rgba(59, 130, 246, .12)' : 'transparent', fg: on ? 'var(--blue-600)' : 'var(--fg-4)' });
+    const rh = ni('RH', 'users', Object.assign({ onClick: () => this.setState({ rhOpen: !s.rhOpen }), title: 'Recursos Humanos', hasSub: true, showSub: s.rhOpen, rot: s.rhOpen ? 'rotate(180deg)' : 'none', sub: [sb('Colaboradores', onList, () => this.goLista()), sb('Departamentos', false), sb('Holerites', false)] }, onList ? { fg: 'var(--blue-600)', weight: '600' } : {}));
+    const tabN = (t) => (t === 'pessoais' ? 'Dados pessoais' : 'Documentos');
+    return {
+      themeClass: s.theme === 'dark' ? 'dark' : '', setApp: this.setApp, mainRef: this.mainRef,
+      screenLabel: mc ? 'RH · Modal ' + s.mVar + ' · ' + tabN(s.mTab) : onList ? 'RH · Colaboradores' : 'Meu perfil · ' + tabN(s.pTab),
+      stagePad: c.dev ? '24px 16px 120px' : '0', appW: c.dev ? '390px' : '100%', appH: c.dev ? '844px' : '100vh',
+      appBorder: c.dev ? '10px solid #0f172a' : '0', appRadius: c.dev ? '44px' : '0', appShadow: c.dev ? 'var(--shadow-2xl)' : 'none',
+      compact: c.compact, overlay: c.compact && s.nav, openNav: () => this.setState({ nav: true }), closeNav: () => this.setState({ nav: false }),
+      sbPos: c.compact ? 'absolute' : 'relative', sbW: c.compact ? '280px' : '256px', sbX: c.compact && !s.nav ? 'translateX(-105%)' : 'none', sbShadow: c.compact && s.nav ? 'var(--shadow-2xl)' : 'none',
+      themeIcon: s.theme === 'dark' ? 'sun' : 'moon', toggleTheme: () => this.setState({ theme: s.theme === 'dark' ? 'light' : 'dark' }),
+      navGroups: s.role === 'rh'
+        ? [{ label: 'Gerencial', items: [ni('Dashboard', 'layout-dashboard')] }, { label: 'Operações', items: [ni('Estoque', 'package'), ni('Movimentações', 'history'), ni('Solicitações', 'file-text'), ni('Fornecedores', 'building-2'), ni('Cotações', 'calculator'), ni('Faturamento', 'receipt')] }, { label: 'Administração', items: [rh, ni('Usuários', 'shield'), ni('Sistema', 'settings')] }]
+        : [{ label: 'Gerencial', items: [ni('Dashboard', 'layout-dashboard')] }, { label: 'Operações', items: [ni('Solicitações', 'file-text')] }],
+      me: { ini: inic(c.me.nome), nome: curto(c.me.nome) }, goPerfil: () => this.goPerfil(), meBorder: s.page === 'perfil' ? 'rgba(59, 130, 246, .45)' : 'transparent',
+      pagePad: (c.mobile ? '16px 16px ' : c.compact ? '20px 24px ' : '28px 32px ') + (s.proto && !c.dev ? '112px' : '40px'),
+      toastTop: c.compact ? '68px' : '16px',
+      toasts: s.toasts.map((t) => { const tn = TINT[t.kind === 'ok' ? 'success' : t.kind === 'err' ? 'danger' : 'info']; return { title: t.title, body: t.body, hasBody: !!t.body, bg: tn[0], fg: tn[1], icon: t.kind === 'ok' ? 'check-circle' : t.kind === 'err' ? 'alert-triangle' : 'file-text', onClose: () => this.dropToast(t.id) }; }),
+      proto: s.proto, protoOff: !s.proto, toggleProto: () => this.setState({ proto: !s.proto }),
+      protoGroups: [
+        { label: 'Perfil', opts: [pb('RH', s.role === 'rh', () => this.setRole('rh')), pb('Colaborador', s.role === 'colab', () => this.setRole('colab'))] },
+        { label: 'Tema', opts: [pb('Claro', s.theme !== 'dark', () => this.setState({ theme: 'light' })), pb('Escuro', s.theme === 'dark', () => this.setState({ theme: 'dark' }))] },
+        { label: 'Tela', opts: [pb('Desktop', !c.dev, () => this.setState({ device: 'desktop', nav: false }, () => { this.measure(); setTimeout(() => this.measure(), 60); })), pb('Mobile', c.dev, () => this.setState({ device: 'mobile', nav: false }, () => { this.measure(); setTimeout(() => this.measure(), 60); }))] },
+        { label: 'Modal RH', opts: [pb('A', s.mVar === 'A', () => this.setState({ mVar: 'A' })), pb('B', s.mVar === 'B', () => this.setState({ mVar: 'B' }))] },
+        { label: 'Card', opts: [pb('A', s.cVar === 'A', () => this.setState({ cVar: 'A' })), pb('B', s.cVar === 'B', () => this.setState({ cVar: 'B' }))] },
+      ],
+      scen: s.scen, onScen: (e) => this.setScen(e.target.value), stop: (e) => e.stopPropagation(), skel: [1, 2, 3, 4, 5, 6],
+    };
+  }
+  renderVals() {
+    this.sync();
+    if (!this.obsEl || !this.obsEl.isConnected) setTimeout(() => this.ensureRO(), 0);
+    const c = this.ctx(), v = this.vmShell(c);
+    ['vmLista', 'vmModal', 'vmPerfil', 'vmDocs', 'vmViewer'].forEach((k) => { if (this[k]) Object.assign(v, this[k](c)); });
+    return v;
+  }
+}
+</script>
+</body>
+</html>

@@ -1,7 +1,8 @@
 import type { OcorrenciaDTO } from '../types';
 import { CheckCircle, Clock, HelpCircle } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CuradoriaDrawer } from './ocorrencias/CuradoriaDrawer.js';
 import { FiltroSegmentado } from './ui/FiltroSegmentado.js';
 import { PaginaWorklist } from './ui/PaginaWorklist.js';
@@ -13,8 +14,10 @@ import { buscarOcorrencias, sincronizarOcorrencias } from '../ocorrencias.js';
 import { useCanManageQualidade } from '../hooks/useCanManageQualidade.js';
 import { usePeriodoCompartilhado } from '../providers/PeriodoProvider.js';
 import { RegistrosQualidade } from './registros/RegistrosQualidade.js';
+import { ImportacoesOcorrencias } from './importacao/ImportacoesOcorrencias.js';
 
-type Visao = 'painel' | 'registros' | 'sincronizadas';
+type Visao = 'painel' | 'registros' | 'sincronizadas' | 'importacoes';
+const VISOES: Visao[] = ['painel', 'registros', 'sincronizadas', 'importacoes'];
 
 /** Visões de Ocorrências: painel e lista dos registros com tratativa, e as sincronizadas do apLIS. */
 function SeletorVisao({ valor, onMudar }: { valor: Visao; onMudar: (v: Visao) => void }) {
@@ -22,6 +25,7 @@ function SeletorVisao({ valor, onMudar }: { valor: Visao; onMudar: (v: Visao) =>
     { chave: 'painel', rotulo: 'Painel' },
     { chave: 'registros', rotulo: 'Registros' },
     { chave: 'sincronizadas', rotulo: 'Sincronizadas do apLIS' },
+    { chave: 'importacoes', rotulo: 'Importações' },
   ];
   return (
     <div role="tablist" aria-label="Visão" className="flex w-fit gap-0.5 rounded-xl border border-gray-200 bg-gray-100 p-[3px] dark:border-white/[.07] dark:bg-white/[.04]">
@@ -188,10 +192,17 @@ export function Ocorrencias() {
   const { periodo, definirPeriodo } = usePeriodoCompartilhado();
   const [idSelecionado, setIdSelecionado] = useState<string | null>(null);
   const [filtroStatus, setFiltroStatus] = useState<FiltroStatus>('todas');
-  const [visao, setVisao] = useState<Visao>('painel');
+  const [params] = useSearchParams();
+  const visaoDaUrl = params.get('visao') as Visao | null;
+  const [visao, setVisao] = useState<Visao>(visaoDaUrl && VISOES.includes(visaoDaUrl) ? visaoDaUrl : 'painel');
+  // O aviso do sino (lote lido pela IA) abre ?visao=importacoes, mesmo com a página já aberta.
+  useEffect(() => {
+    if (visaoDaUrl && VISOES.includes(visaoDaUrl)) setVisao(visaoDaUrl);
+  }, [visaoDaUrl]);
   const [origemRegistro, setOrigemRegistro] = useState<OcorrenciaDTO | null>(null);
   const seletor = <SeletorVisao valor={visao} onMudar={setVisao} />;
 
+  if (visao === 'importacoes') return <ImportacoesOcorrencias canManage={canManage} seletor={seletor} />;
   if (visao !== 'sincronizadas') {
     return (
       <RegistrosQualidade

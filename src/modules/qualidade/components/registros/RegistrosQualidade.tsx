@@ -9,7 +9,6 @@ import type { OcorrenciaDTO } from '../../types';
 import { listarRegistros, type Registro, type StatusRegistro } from '../../ocorrenciaRegistros.js';
 import {
   CLASSIFICACOES,
-  contagemPainel,
   diasAtraso,
   formatarData,
   hojeSaoPaulo,
@@ -17,9 +16,6 @@ import {
   signatario,
   STATUS_REGISTRO,
 } from '../../domain/ocorrenciaRegistro.js';
-import { useTheme } from '../../../../hooks/useTheme';
-import { BarChartHorizontal } from '../ui/charts/BarChartHorizontal.js';
-import { LineChartMultiSerie } from '../ui/charts/LineChartMultiSerie.js';
 import { ErrorState } from '../ui/ErrorState.js';
 import { FiltroSegmentado } from '../ui/FiltroSegmentado.js';
 import { Kpi } from '../ui/Kpi.js';
@@ -27,17 +23,10 @@ import { Skeleton } from '../ui/Skeleton.js';
 import { Pilula, TEXTO_FRACO } from '../ui/tons.js';
 import { RegistroDetalheDrawer } from './RegistroDetalheDrawer.js';
 import { RegistroFormDrawer } from './RegistroFormDrawer.js';
+import { ResumoPeriodo } from './ResumoPeriodo.js';
 import { BTN_PRIMARIO, BTN_SECUNDARIO } from './ui.js';
 
 type Filtro = 'andamento' | 'concluidas' | 'todas';
-type Grafico = 'setor' | 'risco' | 'mes';
-
-const GRAFICOS: { chave: Grafico; rotulo: string; titulo: string }[] = [
-  { chave: 'setor', rotulo: 'Por setor', titulo: 'Ocorrências por setor' },
-  { chave: 'risco', rotulo: 'Por risco', titulo: 'Ocorrências por risco' },
-  { chave: 'mes', rotulo: 'Por mês', titulo: 'Ocorrências nos últimos 6 meses' },
-];
-const COR_SERIE = { light: '#2563eb', dark: '#3987e5' };
 
 const ETAPAS: { status: StatusRegistro; nome: string }[] = [
   { status: 'com_supervisor', nome: 'Com supervisores' },
@@ -64,8 +53,6 @@ export function RegistrosQualidade({
 }) {
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['oc-registros'], queryFn: listarRegistros });
   const [filtro, setFiltro] = useState<Filtro>('andamento');
-  const [grafico, setGrafico] = useState<Grafico>('setor');
-  const { theme: tema } = useTheme();
   const [abertoId, setAbertoId] = useState<string | null>(null);
   const [form, setForm] = useState<{ registro?: Registro } | null>(null);
 
@@ -81,7 +68,6 @@ export function RegistrosQualidade({
   const abertos = registros.filter((r) => !FECHADOS.includes(r.status));
   const porEtapa = ETAPAS.map((e) => ({ ...e, n: registros.filter((r) => r.status === e.status).length }));
   const maiorEtapa = Math.max(1, ...porEtapa.map((e) => e.n));
-  const contagem = contagemPainel(registros, hoje);
 
   const atencao: { r: Registro; texto: string; icone: typeof Clock; acao: string; urgente?: boolean }[] = [];
   for (const r of registros) {
@@ -188,45 +174,7 @@ export function RegistrosQualidade({
             </section>
           </div>
 
-          <section className="glass-surface rounded-2xl p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-                  {GRAFICOS.find((g) => g.chave === grafico)?.titulo}
-                </h2>
-                <p className={TEXTO_FRACO}>Todos os registros, menos os cancelados. A lista completa está em Registros.</p>
-              </div>
-              <div role="tablist" aria-label="Gráfico" className="flex gap-0.5 rounded-xl border border-gray-200 bg-gray-100 p-[3px] dark:border-white/[.07] dark:bg-white/[.04]">
-                {GRAFICOS.map((g) => (
-                  <button
-                    key={g.chave}
-                    type="button"
-                    role="tab"
-                    aria-selected={g.chave === grafico}
-                    onClick={() => setGrafico(g.chave)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                      g.chave === grafico
-                        ? 'bg-white text-gray-900 shadow-sm dark:bg-white/[.08] dark:text-slate-100'
-                        : 'text-gray-500 hover:text-gray-800 dark:text-slate-400 dark:hover:text-slate-200'
-                    }`}
-                  >
-                    {g.rotulo}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="mt-4">
-              {grafico === 'setor' && <BarChartHorizontal tema={tema} cor={COR_SERIE} dados={contagem.porSetor} />}
-              {grafico === 'risco' && <BarChartHorizontal tema={tema} cor={COR_SERIE} dados={contagem.porRisco} />}
-              {grafico === 'mes' && (
-                <LineChartMultiSerie
-                  tema={tema}
-                  ariaLabel="Ocorrências por mês nos últimos 6 meses"
-                  series={[{ id: 'ocorrencias', nome: 'Ocorrências', cor: COR_SERIE, pontos: contagem.porMes.map((m) => ({ x: m.mes, y: m.valor })) }]}
-                />
-              )}
-            </div>
-          </section>
+          <ResumoPeriodo registros={registros} hoje={hoje} aoAbrir={setAbertoId} />
         </>
       )}
 
@@ -289,6 +237,7 @@ export function RegistrosQualidade({
                             <Pilula tom={STATUS_REGISTRO[r.status].tom}>{STATUS_REGISTRO[r.status].rotulo}</Pilula>
                             {atraso > 0 && <Pilula tom="red">Fora do prazo</Pilula>}
                             {r.status === 'rascunho' && r.devolucao_motivo && <Pilula tom="amber">Devolvido</Pilula>}
+                            {r.origem === 'importada' && <Pilula tom="purple">Importada</Pilula>}
                           </span>
                         </td>
                       </tr>
