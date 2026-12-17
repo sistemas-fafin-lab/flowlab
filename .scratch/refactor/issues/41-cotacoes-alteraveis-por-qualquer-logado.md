@@ -132,3 +132,7 @@ banco de teste; **falta a produção**.
 - Fica em aberto: a leitura de todas as tabelas de cotação continua aberta a qualquer logado
   (as regras aprovadas não tratam disso).
 
+
+**17/Dez/2026 — decisão do usuário:** aprovados os dois ajustes (o gestor do pedido troca a
+vencedora na etapa dele; a troca fica nos 4 status de `canSelectWinner`). A migration ainda
+não vai para a produção, por decisão do usuário.
