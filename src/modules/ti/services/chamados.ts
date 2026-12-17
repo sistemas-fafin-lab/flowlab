@@ -201,25 +201,38 @@ export async function criarTarefaKanbanTI({
   if (error) throw error;
 }
 
+/**
+ * Grava `campos` no chamado e confere que a linha foi alterada: a RLS não devolve erro quando
+ * recusa o UPDATE, apenas 0 linhas.
+ */
+async function gravarChamadoTI(
+  id: string,
+  campos: Record<string, unknown>,
+  semPermissao: string,
+): Promise<void> {
+  const { data, error } = await supabase
+    .from('it_requests')
+    .update(campos)
+    .eq('id', id)
+    .select('id');
+
+  if (error) throw error;
+  if (!data?.length) throw new Error(semPermissao);
+}
+
 /** Atualiza a coluna do card no Kanban (e marca `status: 'resolved'` ao levar para `done`). */
 export async function moverCardKanbanTI({ id, kanban_status }: DadosMoverCardKanbanTI): Promise<void> {
-  const { error } = await supabase
-    .from('it_requests')
-    .update(camposMovimentoKanban(kanban_status))
-    .eq('id', id);
-  if (error) throw error;
+  await gravarChamadoTI(id, camposMovimentoKanban(kanban_status), 'Sem permissão para mover este card.');
 }
 
 /** Oculta o card do Kanban (`kanban_hidden = true`). */
 export async function ocultarCardKanbanTI(id: string): Promise<void> {
-  const { error } = await supabase.from('it_requests').update({ kanban_hidden: true }).eq('id', id);
-  if (error) throw error;
+  await gravarChamadoTI(id, { kanban_hidden: true }, 'Sem permissão para remover este card do Kanban.');
 }
 
 /** Atualiza campos arbitrários de um chamado (Drawer, mudança de status e modal de promoção). */
 export async function atualizarChamadoTI({ id, campos }: DadosAtualizarChamadoTI): Promise<void> {
-  const { error } = await supabase.from('it_requests').update(campos).eq('id', id);
-  if (error) throw error;
+  await gravarChamadoTI(id, campos, 'Sem permissão para alterar este chamado.');
 }
 
 /**
@@ -231,14 +244,11 @@ export async function atribuirChamadoTI({
   assigned_to,
   novoStatus,
 }: DadosAtribuirChamadoTI): Promise<void> {
-  const { data, error } = await supabase
-    .from('it_requests')
-    .update({ assigned_to, ...(novoStatus ? { status: novoStatus } : {}) })
-    .eq('id', id)
-    .select('id');
-
-  if (error) throw error;
-  if (!data?.length) throw new Error('Sem permissão para atribuir este chamado.');
+  await gravarChamadoTI(
+    id,
+    { assigned_to, ...(novoStatus ? { status: novoStatus } : {}) },
+    'Sem permissão para atribuir este chamado.',
+  );
 }
 
 /**
@@ -282,10 +292,10 @@ export async function resolverChamadoTI({
 /** Registra o carimbo do último e-mail de status enviado (para o cooldown de 5 minutos). */
 export async function registrarEmailStatusChamadoTI(id: string): Promise<string> {
   const agora = new Date().toISOString();
-  const { error } = await supabase
-    .from('it_requests')
-    .update({ last_status_email_at: agora })
-    .eq('id', id);
-  if (error) throw error;
+  await gravarChamadoTI(
+    id,
+    { last_status_email_at: agora },
+    'Sem permissão para registrar o e-mail de status deste chamado.',
+  );
   return agora;
 }

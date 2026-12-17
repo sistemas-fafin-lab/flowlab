@@ -36,6 +36,7 @@ import {
   adicionarTagChamado,
   buscarContatoSolicitanteTI,
   calcES,
+  camposMovimentoKanban,
   montarAvisoStatusChamado,
   ordenarProjetosPorNome,
   removerTagChamado,
@@ -68,6 +69,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { hasPermission } from '../../utils/permissions';
 import { useNotificationCenter } from '../../hooks/useNotificationCenter';
 import OrigemChamadoBadge from './OrigemChamadoBadge';
+import { mensagemDoErro } from '../../utils/mensagemDoErro';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // LOCAL TYPES
@@ -126,7 +128,9 @@ const EditableField: React.FC<{
   multiline?: boolean;
   placeholder?: string;
   displayClassName?: string;
-}> = ({ value, onSave, multiline = false, placeholder = '—', displayClassName = '' }) => {
+  /** Sem permissão para editar: só mostra o valor. */
+  readOnly?: boolean;
+}> = ({ value, onSave, multiline = false, placeholder = '—', displayClassName = '', readOnly = false }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [local, setLocal] = useState(value);
   const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -146,6 +150,14 @@ const EditableField: React.FC<{
   };
 
   const baseInputCls = 'w-full bg-gray-50/80 dark:bg-gray-800/80 border border-violet-400 dark:border-violet-500 rounded-xl px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-violet-500/30 transition-all';
+
+  if (readOnly) {
+    return (
+      <div className={`-mx-3 px-3 py-2 ${displayClassName}`}>
+        {value || <span className="text-gray-400 dark:text-gray-500 italic text-sm">—</span>}
+      </div>
+    );
+  }
 
   if (isEditing) {
     const shared = {
@@ -359,7 +371,8 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   const { userProfile } = useAuth();
   const userId = userProfile?.id ?? '';
   const userPermissions = userProfile?.permissions ?? [];
-  const isITManager = userProfile?.roleName === 'Desenvolvedor' || hasPermission(userPermissions, 'canManageIT');
+  // A mesma chave da RLS de it_requests (it_requests_update_it_team): sem atalho pelo nome do cargo.
+  const isITManager = hasPermission(userPermissions, 'canManageIT');
   const { sendNotification } = useNotificationCenter();
 
   // ─── Queries & Mutations ───────────────────────────────────────────────────
@@ -379,8 +392,11 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
   const [commentFiles, setCommentFiles] = useState<File[]>([]);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [erroAnexo, setErroAnexo] = useState<string | null>(null);
-  // Chamado indo para "Resolvido" pede o texto de resolução (ITResolucaoModal)
-  const [isResolving, setIsResolving] = useState(false);
+  // Chamado indo para "Resolvido" pede o texto de resolução (ITResolucaoModal);
+  // 'card' = veio da coluna "Concluído" e o modal também move o card.
+  const [resolucaoPedida, setResolucaoPedida] = useState<false | 'status' | 'card'>(false);
+  // Gravação recusada pelo banco: a tela volta ao que era e o aviso fica no topo do drawer.
+  const [erroGravacao, setErroGravacao] = useState<string | null>(null);
   const { data: projetosBrutos = [] } = useProjetosTI();
   const { data: sprintsBrutas = [] } = useSprintsTI();
   const projects = useMemo(() => ordenarProjetosPorNome(projetosBrutos), [projetosBrutos]);
@@ -429,21 +445,27 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [comments]);
 
-  // ─── Save a single field to DB + propagate to kanban ──────────────────────
-  const saveField = useCallback(async <K extends keyof CamposAtualizaveisChamadoTI>(
-    field: K,
-    value: CamposAtualizaveisChamadoTI[K],
-  ) => {
+  // ─── Save fields to DB + propagate to kanban ──────────────────────────────
+  // Otimista: a tela muda já; se o banco recusar, volta ao valor anterior e avisa.
+  const saveCampos = useCallback(async (campos: CamposAtualizaveisChamadoTI): Promise<boolean> => {
     const prevStatus = task.status;
-    onUpdate({ id: task.id, [field]: value } as Partial<ITRequest> & { id: string });
+    const anteriores = Object.fromEntries(
+      Object.keys(campos).map((campo) => [campo, task[campo as keyof ITRequest]]),
+    ) as Partial<ITRequest>;
+    setErroGravacao(null);
+    onUpdate({ id: task.id, ...campos } as Partial<ITRequest> & { id: string });
     try {
-      await atualizarChamado.mutateAsync({ id: task.id, campos: { [field]: value } });
+      await atualizarChamado.mutateAsync({ id: task.id, campos });
     } catch (err) {
       console.error('Erro ao atualizar campo do chamado:', err);
+      onUpdate({ id: task.id, ...anteriores });
+      setErroGravacao(mensagemDoErro(err, 'Não foi possível salvar a alteração.'));
+      return false;
     }
 
     // Notifica o solicitante a cada mudança do campo status (email com cooldown + in-app)
-    if (field === 'status' && value !== prevStatus) {
+    const value = campos.status;
+    if (value !== undefined && value !== prevStatus) {
       try {
         const requesterData = await buscarContatoSolicitanteTI(task.requested_by);
         const aviso = montarAvisoStatusChamado({
@@ -468,38 +490,51 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
         console.error('Erro ao notificar solicitante sobre mudança de status:', err);
       }
     }
+    return true;
   }, [
-    task.id,
-    task.status,
-    task.requested_by,
-    task.codigo,
-    task.title,
-    task.requester_name,
-    task.last_status_email_at,
+    task,
     onUpdate,
     sendNotification,
     atualizarChamado,
     registrarEmailStatus,
   ]);
 
+  const saveField = useCallback(
+    <K extends keyof CamposAtualizaveisChamadoTI>(field: K, value: CamposAtualizaveisChamadoTI[K]) =>
+      saveCampos({ [field]: value } as CamposAtualizaveisChamadoTI),
+    [saveCampos],
+  );
+
   // ─── Status: "Resolvido" num chamado passa pelo modal de resolução ─────────
   const handleStatusSelect = (value: string) => {
     if (value === 'resolved' && exigeResolucao(task)) {
-      setIsResolving(true);
+      setResolucaoPedida('status');
       return;
     }
     saveField('status', value as ITRequestStatus);
   };
 
+  // ─── Coluna: "Concluído" segue a regra do arrastar no Kanban ───────────────
+  // Também resolve o chamado; chamado externo ainda aberto passa pelo modal de resolução.
+  const handleColumnSelect = (coluna: KanbanColumn) => {
+    if (coluna === task.kanban_status) return;
+    if (coluna === 'done' && exigeResolucao(task)) {
+      setResolucaoPedida('card');
+      return;
+    }
+    saveCampos(camposMovimentoKanban(coluna));
+  };
+
   const handleResolved = (resultado: ResultadoResolucao) => {
     onUpdate({
       id: task.id,
+      ...(resolucaoPedida === 'card' ? { kanban_status: 'done' as const } : {}),
       status: 'resolved',
       resolution: resultado.resolution,
       resolved_at: resultado.resolved_at,
       ...(resultado.last_status_email_at ? { last_status_email_at: resultado.last_status_email_at } : {}),
     });
-    setIsResolving(false);
+    setResolucaoPedida(false);
   };
 
   // ─── Anexos do comentário ──────────────────────────────────────────────────
@@ -638,6 +673,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
       setNewTagInput('');
     } catch (err) {
       console.error('Erro ao adicionar tag:', err);
+      setErroGravacao(mensagemDoErro(err, 'Não foi possível adicionar a tag.'));
     } finally {
       setIsAddingTag(false);
     }
@@ -653,6 +689,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
       onUpdate({ id: task.id, tags: updatedTags });
     } catch (err) {
       console.error('Erro ao remover tag:', err);
+      setErroGravacao(mensagemDoErro(err, 'Não foi possível remover a tag.'));
     }
   };
 
@@ -661,24 +698,15 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
     if (!isITManager) return;
     const current = task.assigned_to || [];
     if (current.includes(newUserId)) return;
-    const updated = [...current, newUserId];
-    onUpdate({ id: task.id, assigned_to: updated });
-    try {
-      await atualizarChamado.mutateAsync({ id: task.id, campos: { assigned_to: updated } });
-    } catch (err) {
-      console.error('Erro ao adicionar responsável:', err);
-    }
+    await saveField('assigned_to', [...current, newUserId]);
   };
 
   const handleRemoveAssignee = async (removeUserId: string) => {
     if (!isITManager) return;
-    const updated = (task.assigned_to || []).filter((id) => id !== removeUserId);
-    onUpdate({ id: task.id, assigned_to: updated });
-    try {
-      await atualizarChamado.mutateAsync({ id: task.id, campos: { assigned_to: updated } });
-    } catch (err) {
-      console.error('Erro ao remover responsável:', err);
-    }
+    await saveField(
+      'assigned_to',
+      (task.assigned_to || []).filter((id) => id !== removeUserId),
+    );
   };
 
   const handleTagInputKeyDown = (e: React.KeyboardEvent) => {
@@ -768,6 +796,22 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
           </button>
         </div>
 
+        {erroGravacao && (
+          <div
+            role="alert"
+            className="mx-6 mt-3 flex items-start gap-2 px-4 py-2.5 rounded-xl border bg-red-50 border-red-200 text-red-700 dark:bg-red-500/10 dark:border-red-500/30 dark:text-red-300 text-sm flex-shrink-0"
+          >
+            <span className="flex-1">{erroGravacao}</span>
+            <button
+              onClick={() => setErroGravacao(null)}
+              className="p-0.5 rounded-md text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-500/20"
+              aria-label="Fechar aviso"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {/* ══════════════════════════════════════════════════════════════════
             SCROLLABLE BODY (Two-column layout on lg+)
         ══════════════════════════════════════════════════════════════════ */}
@@ -785,6 +829,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                 <EditableField
                   value={task.title}
                   onSave={(v) => saveField('title', v)}
+                  readOnly={!isITManager}
                   placeholder="Título do chamado"
                   displayClassName="text-base font-semibold text-slate-900 dark:text-white leading-snug"
                 />
@@ -798,6 +843,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                 <EditableField
                   value={task.description ?? ''}
                   onSave={(v) => saveField('description', v || null)}
+                  readOnly={!isITManager}
                   multiline
                   placeholder="Nenhuma descrição. Clique para adicionar…"
                   displayClassName="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap min-h-[36px]"
@@ -1198,7 +1244,7 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
                   <CustomDropdown
                     value={task.kanban_status}
                     options={KANBAN_OPTIONS}
-                    onChange={(v) => saveField('kanban_status', v as KanbanColumn)}
+                    onChange={(v) => handleColumnSelect(v as KanbanColumn)}
                     disabled={!isITManager}
                     renderTrigger={(selected) => {
                       if (!selected) return <span className="text-gray-400">Selecionar...</span>;
@@ -1546,8 +1592,9 @@ const ITTaskDrawer: React.FC<ITTaskDrawerProps> = ({ task, onClose, onUpdate }) 
       </motion.div>
 
       <ITResolucaoModal
-        chamado={isResolving ? task : null}
-        onClose={() => setIsResolving(false)}
+        chamado={resolucaoPedida ? task : null}
+        concluirCard={resolucaoPedida === 'card'}
+        onClose={() => setResolucaoPedida(false)}
         onResolvido={handleResolved}
       />
     </>,

@@ -20,10 +20,17 @@ export interface GrupoColunaProjeto {
   items: ITRequest[];
 }
 
+/**
+ * Card arrastado no quadro. Os índices do arrastar são da coluna como está desenhada (com
+ * filtros e agrupamento por projeto), por isso o card vai pelo `id` e o destino pelos ids
+ * visíveis na coluna de destino, na ordem da tela.
+ */
 export interface MovimentoCardKanban {
-  origem: KanbanColumn;
+  id: string;
   destino: KanbanColumn;
-  indiceOrigem: number;
+  /** Ids dos cards desenhados na coluna de destino, na ordem da tela. */
+  visiveisDestino: readonly string[];
+  /** Posição em que o card foi solto entre os visíveis do destino (sem contar ele mesmo). */
   indiceDestino: number;
 }
 
@@ -168,32 +175,49 @@ export function agruparColunasPorProjeto(
   return resultado;
 }
 
-/** Reordena os cards no cache otimista ao arrastar dentro ou entre colunas. */
+/**
+ * Cards de cada coluna na ordem em que aparecem na tela: agrupados por projeto quando há
+ * `agrupado` (visão por projeto), senão na ordem da coluna. Os índices do arrastar seguem esta ordem.
+ */
+export function cardsNaOrdemDaTela(
+  colunas: Record<KanbanColumn, ITRequest[]>,
+  agrupado: Record<KanbanColumn, GrupoColunaProjeto[]> | null,
+): Record<KanbanColumn, ITRequest[]> {
+  if (!agrupado) return colunas;
+  const resultado = mapaColunasVazio<ITRequest>();
+  for (const col of COLUNAS_KANBAN_ORDEM) {
+    resultado[col] = (agrupado[col] ?? []).flatMap((grupo) => grupo.items);
+  }
+  return resultado;
+}
+
+/**
+ * Reordena os cards no cache otimista ao arrastar dentro ou entre colunas. O card entra na
+ * coluna completa logo antes do card visível que ficou abaixo dele (ou logo depois do que
+ * ficou acima, quando foi solto no fim), mantendo no lugar os cards escondidos por filtro.
+ */
 export function reordenarCardsKanban(
   atual: readonly ITRequest[],
-  { origem, destino, indiceOrigem, indiceDestino }: MovimentoCardKanban,
+  { id, destino, visiveisDestino, indiceDestino }: MovimentoCardKanban,
 ): ITRequest[] {
-  const colunas = mapaColunasVazio<ITRequest>();
-
-  for (const req of atual) {
-    if (colunas[req.kanban_status]) colunas[req.kanban_status].push(req);
-  }
-
-  const listaOrigem = [...colunas[origem]];
-  const [movido] = listaOrigem.splice(indiceOrigem, 1);
+  const movido = atual.find((r) => r.id === id);
   if (!movido) return [...atual];
 
-  const movidoAtualizado = aplicarMovimentoCardKanban(movido, destino);
-
-  if (origem === destino) {
-    listaOrigem.splice(indiceDestino, 0, movidoAtualizado);
-    colunas[origem] = listaOrigem;
-  } else {
-    const listaDestino = [...colunas[destino]];
-    listaDestino.splice(indiceDestino, 0, movidoAtualizado);
-    colunas[origem] = listaOrigem;
-    colunas[destino] = listaDestino;
+  const colunas = mapaColunasVazio<ITRequest>();
+  for (const req of atual) {
+    if (req.id !== id && colunas[req.kanban_status]) colunas[req.kanban_status].push(req);
   }
+
+  const listaDestino = colunas[destino];
+  const vizinhos = visiveisDestino.filter((v) => v !== id);
+  const posicaoDe = (vizinhoId: string | undefined) =>
+    vizinhoId === undefined ? -1 : listaDestino.findIndex((r) => r.id === vizinhoId);
+
+  const abaixo = posicaoDe(vizinhos[indiceDestino]);
+  const acima = posicaoDe(vizinhos[indiceDestino - 1]);
+  const posicao = abaixo >= 0 ? abaixo : acima >= 0 ? acima + 1 : indiceDestino > 0 ? listaDestino.length : 0;
+
+  listaDestino.splice(posicao, 0, aplicarMovimentoCardKanban(movido, destino));
 
   return COLUNAS_KANBAN_ORDEM.flatMap((col) => colunas[col]);
 }

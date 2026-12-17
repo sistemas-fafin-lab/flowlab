@@ -42,9 +42,11 @@ import ITTaskDrawer from './ITTaskDrawer';
 import ITProjectManager from './ITProjectManager';
 import ITResolucaoModal, { type ResultadoResolucao } from './ITResolucaoModal';
 import { exigeResolucao } from '../../utils/itResolucao';
+import { mensagemDoErro } from '../../utils/mensagemDoErro';
 import { KanbanBoard, type KanbanBoardColumnConfig } from '../shared/KanbanBoard';
 import {
   agruparColunasPorProjeto,
+  cardsNaOrdemDaTela,
   calcES,
   filtrarEDistribuirKanban,
   montarAvisoStatusChamado,
@@ -538,6 +540,14 @@ const ITKanbanBoard: React.FC = () => {
     return agruparColunasPorProjeto(columnItems, projects);
   }, [columnItems, projects, viewMode]);
 
+  // Os índices do arrastar seguem a ordem em que os cards aparecem na tela.
+  const cardsDesenhados = useMemo(
+    () => cardsNaOrdemDaTela(columnItems, columnItemsByProject),
+    [columnItems, columnItemsByProject],
+  );
+
+  const idsVisiveisNaColuna = (col: KanbanColumn) => (cardsDesenhados[col] ?? []).map((r) => r.id);
+
   // ─── Total filtered count ──────────────────────────────────────────────────
   const filteredCount = useMemo(() =>
     Object.values(columnItems).reduce((acc, col) => acc + col.length, 0)
@@ -687,9 +697,9 @@ const ITKanbanBoard: React.FC = () => {
     }
 
     const movimento = {
-      origem: sourceCol,
+      id: draggableId,
       destino: destinationCol,
-      indiceOrigem: source.index,
+      visiveisDestino: idsVisiveisNaColuna(destinationCol),
       indiceDestino: destination.index,
     };
 
@@ -711,7 +721,7 @@ const ITKanbanBoard: React.FC = () => {
       }
     } catch (err) {
       console.error('Erro ao mover card:', err);
-      showError('Erro ao atualizar posição do chamado.');
+      showError(mensagemDoErro(err, 'Erro ao atualizar posição do chamado.'));
     }
   };
 
@@ -1155,7 +1165,7 @@ const ITKanbanBoard: React.FC = () => {
                 <DraggableCard
                   key={item.id}
                   item={item}
-                  index={items.indexOf(item)}
+                  index={(cardsDesenhados[col] ?? []).indexOf(item)}
                   onCardClick={handleCardClick}
                   onMenuOpen={handleContextMenuOpen}
                   onDeleteClick={onDeleteClick}

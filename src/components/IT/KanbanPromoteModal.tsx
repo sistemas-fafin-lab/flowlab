@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
@@ -11,7 +11,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import Select from '../Select';
+import ITResolucaoModal from './ITResolucaoModal';
+import { exigeResolucao } from '../../utils/itResolucao';
+import { mensagemDoErro } from '../../utils/mensagemDoErro';
 import {
+  camposMovimentoKanban,
   ordenarProjetosPorNome,
   sprintsDoProjeto,
   useAtualizarChamadoTI,
@@ -19,6 +23,7 @@ import {
   useOcultarCardKanbanTI,
   useProjetosTI,
   useSprintsTI,
+  type ITRequest,
   type KanbanColumn,
 } from '../../modules/ti';
 
@@ -53,15 +58,7 @@ const SELECT_CLASS =
 type ModalView = 'choose' | 'create-project' | 'add-card';
 
 interface KanbanPromoteModalProps {
-  request: {
-    id: string;
-    title: string;
-    description: string | null;
-    project_id?: string | null;
-    sprint_id?: string | null;
-    kanban_status: string;
-    kanban_hidden: boolean;
-  };
+  request: ITRequest;
   userId: string;
   onClose: () => void;
   onSuccess: () => void;
@@ -85,13 +82,18 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
   const [projectName, setProjectName] = useState(request.title);
   const [projectDesc, setProjectDesc] = useState(request.description ?? '');
   const [projectColor, setProjectColor] = useState(PRESET_COLORS[0].hex);
-  const [createColumn, setCreateColumn] = useState('backlog');
+  const [createColumn, setCreateColumn] = useState<KanbanColumn>('backlog');
   const [addToKanban, setAddToKanban] = useState(true);
 
   // Add/edit card form — pre-filled when editing
   const [selectedProjectId, setSelectedProjectId] = useState(request.project_id ?? '');
   const [selectedSprintId, setSelectedSprintId] = useState(request.sprint_id ?? '');
-  const [cardColumn, setCardColumn] = useState(request.kanban_status ?? 'backlog');
+  const [cardColumn, setCardColumn] = useState<KanbanColumn>(request.kanban_status ?? 'backlog');
+
+  // "Concluído" num chamado ainda aberto pede a resolução antes (como ao arrastar no Kanban):
+  // a gravação fica guardada aqui e roda depois que o ITResolucaoModal resolve o chamado.
+  const [resolvendo, setResolvendo] = useState(false);
+  const gravacaoAposResolver = useRef<(() => Promise<void>) | null>(null);
 
   const criarProjeto = useCriarProjetoTI();
   const atualizarChamado = useAtualizarChamadoTI();
@@ -114,14 +116,46 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
     setSelectedSprintId('');
   };
 
-  const handleCreateProject = async () => {
+  const executarGravacao = async (gravar: () => Promise<void>, mensagemErro: string) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await gravar();
+      onSuccess();
+    } catch (e) {
+      setError(mensagemDoErro(e, mensagemErro));
+      setSaving(false);
+    }
+  };
+
+  /** Grava já ou, se a coluna for "Concluído" e o chamado pedir resolução, depois do modal. */
+  const gravarNaColuna = (coluna: KanbanColumn, gravar: () => Promise<void>, mensagemErro: string) => {
+    if (coluna === 'done' && exigeResolucao(request)) {
+      gravacaoAposResolver.current = gravar;
+      setResolvendo(true);
+      return;
+    }
+    void executarGravacao(gravar, mensagemErro);
+  };
+
+  const handleResolvido = () => {
+    setResolvendo(false);
+    const gravar = gravacaoAposResolver.current;
+    gravacaoAposResolver.current = null;
+    if (gravar) {
+      void executarGravacao(gravar, 'Chamado resolvido, mas não foi possível salvar o card. Tente novamente.');
+    } else {
+      onSuccess();
+    }
+  };
+
+  const handleCreateProject = () => {
     if (!projectName.trim()) {
       setError('Nome do projeto é obrigatório.');
       return;
     }
-    setSaving(true);
-    setError(null);
-    try {
+    const coluna = createColumn;
+    const gravar = async () => {
       const project = await criarProjeto.mutateAsync({
         name: projectName,
         description: projectDesc,
@@ -135,37 +169,35 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
           campos: {
             project_id: project.id,
             kanban_hidden: false,
-            kanban_status: createColumn as KanbanColumn,
+            ...camposMovimentoKanban(coluna),
           },
         });
       }
+    };
 
-      onSuccess();
-    } catch {
-      setError('Erro ao criar projeto. Tente novamente.');
-      setSaving(false);
+    if (addToKanban) {
+      gravarNaColuna(coluna, gravar, 'Erro ao criar projeto. Tente novamente.');
+    } else {
+      void executarGravacao(gravar, 'Erro ao criar projeto. Tente novamente.');
     }
   };
 
-  const handleSaveCard = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      await atualizarChamado.mutateAsync({
-        id: request.id,
-        campos: {
-          project_id: selectedProjectId || null,
-          sprint_id: selectedSprintId || null,
-          kanban_hidden: false,
-          kanban_status: cardColumn as KanbanColumn,
-        },
-      });
-
-      onSuccess();
-    } catch {
-      setError('Erro ao salvar. Tente novamente.');
-      setSaving(false);
-    }
+  const handleSaveCard = () => {
+    const coluna = cardColumn;
+    gravarNaColuna(
+      coluna,
+      () =>
+        atualizarChamado.mutateAsync({
+          id: request.id,
+          campos: {
+            project_id: selectedProjectId || null,
+            sprint_id: selectedSprintId || null,
+            kanban_hidden: false,
+            ...camposMovimentoKanban(coluna),
+          },
+        }),
+      'Erro ao salvar. Tente novamente.',
+    );
   };
 
   const handleRemoveFromKanban = async () => {
@@ -175,8 +207,8 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
       await ocultarCard.mutateAsync(request.id);
 
       onSuccess();
-    } catch {
-      setError('Erro ao remover do Kanban.');
+    } catch (e) {
+      setError(mensagemDoErro(e, 'Erro ao remover do Kanban.'));
       setSaving(false);
     }
   };
@@ -345,7 +377,7 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
                 <Select
                   id="kanban-promote-coluna-inicial"
                   value={createColumn}
-                  onChange={setCreateColumn}
+                  onChange={(v) => setCreateColumn(v as KanbanColumn)}
                   options={KANBAN_COLUMNS}
                   controlClass={SELECT_CLASS}
                   tone="vidro"
@@ -450,7 +482,7 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
                 <Select
                   id="kanban-promote-coluna"
                   value={cardColumn}
-                  onChange={setCardColumn}
+                  onChange={(v) => setCardColumn(v as KanbanColumn)}
                   options={KANBAN_COLUMNS}
                   controlClass={SELECT_CLASS}
                   tone="vidro"
@@ -499,9 +531,19 @@ const KanbanPromoteModal: React.FC<KanbanPromoteModalProps> = ({
     </motion.div>
   );
 
-  return ReactDOM.createPortal(
-    <AnimatePresence>{panel}</AnimatePresence>,
-    document.body
+  return (
+    <>
+      {ReactDOM.createPortal(<AnimatePresence>{panel}</AnimatePresence>, document.body)}
+      <ITResolucaoModal
+        chamado={resolvendo ? request : null}
+        concluirCard
+        onClose={() => {
+          gravacaoAposResolver.current = null;
+          setResolvendo(false);
+        }}
+        onResolvido={handleResolvido}
+      />
+    </>
   );
 };
 

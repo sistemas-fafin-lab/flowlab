@@ -8,22 +8,22 @@ de aceitar o nome do cargo `"Desenvolvedor"` sem `canManageIT`.
 
 **Blocked by:** None (can start immediately)
 
-**Status:** needs-triage
+**Status:** done (produção: migration pendente)
 
 - [ ] Reproduzir no banco de teste: abrir `/it/kanban`, aplicar um filtro (ex.: por pessoa
       ou busca) e arrastar um card para outra coluna — conferir que o card movido na tela
       não bate com o card atualizado no banco.
-- [ ] Corrigir o movimento otimista em `ITKanbanBoard.handleDragEnd` para localizar o card
+- [x] Corrigir o movimento otimista em `ITKanbanBoard.handleDragEnd` para localizar o card
       pelo `draggableId` em vez de usar `source.index` da lista filtrada sobre a lista
       completa (`prev`).
-- [ ] Fazer todas as gravações de `it_requests` em `ITKanbanBoard`, `ITTaskDrawer`,
+- [x] Fazer todas as gravações de `it_requests` em `ITKanbanBoard`, `ITTaskDrawer`,
       `ITRequestManagement` e `KanbanPromoteModal` lerem `{ error }` e conferirem
       `.select('id')` (como `handleAtribuir` e `evaService.atualizarCard` já fazem),
       desfazendo o otimista e avisando o usuário quando o banco recusar.
-- [ ] Alinhar a checagem de permissão na UI com a RLS (`canManageIT` via `hasPermission`,
+- [x] Alinhar a checagem de permissão na UI com a RLS (`canManageIT` via `hasPermission`,
       sem `roleName === 'Desenvolvedor'`, seguindo o guia em `docs/CLAUDE.md`) e impedir
       edição de título/descrição em `ITTaskDrawer` para quem não tem `canManageIT`.
-- [ ] Decidir com o usuário se escolher a coluna `"Concluído"` pelo dropdown do
+- [x] Decidir com o usuário se escolher a coluna `"Concluído"` pelo dropdown do
       `ITTaskDrawer` ou do `KanbanPromoteModal` também deve exigir `ITResolucaoModal`
       quando o chamado é externo (`is_internal = false`), como já acontece ao arrastar.
 
@@ -78,3 +78,48 @@ Na pesquisa da issue 11, pela leitura do código e das políticas do banco de te
 
 **16/Dez/2026 — decisão do usuário:** sim, mover um chamado externo para "Concluído" pelo menu
 do drawer ou pelo `KanbanPromoteModal` também exige o modal de resolução, como o arrastar.
+
+**16/Dez/2026 — verificação detalhada.**
+- **Visão por projeto:** os cards são desenhados agrupados por projeto, mas o `index` de cada
+  um é `items.indexOf(item)` (`ITKanbanBoard.tsx:1158`), a posição na coluna filtrada sem
+  agrupamento. Os índices ficam fora da ordem em que os cards aparecem, o que a biblioteca de
+  arrastar não espera. A correção pelo `draggableId` resolve o otimista; os índices da visão
+  por projeto precisam seguir a ordem de desenho.
+- **"Concluído" sem resolução:** o banco já barra concluir chamado externo sem texto
+  (`trg_it_requests_exigir_resolucao`, quando `status` vira `resolved`). O arrastar grava
+  `status: 'resolved'` junto (`camposMovimentoKanban`) e por isso abre o modal antes. Já o
+  dropdown de coluna do drawer (`ITTaskDrawer.tsx:1201`, `saveField('kanban_status')`) e o
+  `KanbanPromoteModal` (`:138`, `:160`) gravam só `kanban_status`: o card vai para "Concluído"
+  com o chamado aberto, sem resolução e sem aviso ao solicitante.
+- **Produção (só leitura), cards visíveis em "Concluído":** chamados externos, 39, todos
+  `resolved` (o caso ainda não aconteceu). Tarefas internas: 77 `resolved`, mas **41 com status
+  `pending` ou `in_progress`** e 1 `cancelled`, vindas desse caminho.
+- Proposta (decisão do usuário): nos dois caminhos, "Concluído" usa a mesma regra do arrastar
+  (`camposMovimentoKanban`), e chamado externo abre o modal de resolução. Decidir se as 41
+  tarefas internas são acertadas para `resolved`.
+
+**16/Dez/2026 — decisão do usuário:** sim, acertar as 41 tarefas internas paradas em
+"Concluído" (status `pending`/`in_progress`) para `resolved`, junto com a correção. Conferir a
+contagem de novo na hora de aplicar.
+
+**17/Dez/2026 — implementado.**
+- **Arrastar:** `reordenarCardsKanban` acha o card pelo `draggableId` e o põe antes do card visível
+  que ficou abaixo (ou depois do de cima), sem mexer nos escondidos por filtro. A visão por projeto
+  usa índices na ordem de desenho (`cardsNaOrdemDaTela`). Testes em `kanban.test.ts`.
+- **Linhas afetadas:** `moverCardKanbanTI`, `ocultarCardKanbanTI`, `atualizarChamadoTI` e
+  `registrarEmailStatusChamadoTI` passam por `gravarChamadoTI`, que confere `.select('id')` (como
+  `atribuirChamadoTI`). As telas mostram a mensagem do banco (`mensagemDoErro`, movido de
+  `pagamentos/domain` para `src/utils`). No drawer, gravação recusada desfaz o otimista e mostra um
+  aviso no topo; antes não havia aviso nenhum, e a notificação de status saía mesmo assim.
+- **Permissão:** sem `roleName === 'Desenvolvedor'` no drawer e na tela de Solicitações; título e
+  descrição no drawer só editáveis com `canManageIT`.
+- **"Concluído":** o menu de coluna do drawer e o `KanbanPromoteModal` gravam
+  `camposMovimentoKanban` (com `status: 'resolved'`); chamado externo aberto passa antes pelo
+  `ITResolucaoModal` (`concluirCard`). No `KanbanPromoteModal`, a resolução vem primeiro e projeto,
+  sprint e `kanban_hidden` são gravados depois; se essa segunda gravação falhar, o chamado fica
+  resolvido em "Concluído" e o modal mostra o erro.
+- **Tarefas internas:** `20261217130000_it_tarefas_internas_concluidas_resolvidas.sql` aplicada e
+  registrada no banco de teste (38 tarefas). Mantém `updated_at` (ordem do quadro) e usa ele como
+  `resolved_at`. **Produção: falta aplicar**, recontando antes (SELECT no cabeçalho do arquivo).
+- **Não verificado no navegador:** o arrastar com filtro foi coberto pela função pura; a tela não
+  foi aberta.

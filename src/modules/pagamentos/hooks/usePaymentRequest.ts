@@ -18,7 +18,7 @@ import {
   getNextValidDate
 } from '../../../utils/paymentUtils';
 import { notificarPagamento } from '../notificarPagamento';
-import { mensagemDoErro } from '../domain/mensagemDoErro';
+import { mensagemDoErro } from '../../../utils/mensagemDoErro';
 import { mapPaymentRequestRow, montarPatchStatusPagamento } from '../domain/pedidos';
 
 export const chavesPagamentos = {

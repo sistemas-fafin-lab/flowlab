@@ -329,13 +329,11 @@ const ITRequestManagement: React.FC = () => {
   const userPermissions = userProfile?.permissions || [];
 
   // ─── Permission layer ───────────────────────────────────────────────────────
-  const isITManager =
-    userProfile?.roleName === 'Desenvolvedor' ||
-    hasPermission(userPermissions, 'canManageIT');
+  // A mesma chave da RLS de it_requests (it_requests_update_it_team): sem atalho pelo nome do cargo.
+  const isITManager = hasPermission(userPermissions, 'canManageIT');
 
-  // Prazo (SLA) é controle interno da TI: quem vê é só quem tem a permissão
-  // 'Gerenciar TI' no custom_role — sem atalho pelo nome do cargo.
-  const canViewSla = hasPermission(userPermissions, 'canManageIT');
+  // Prazo (SLA) é controle interno da TI: quem vê é só quem tem 'Gerenciar TI'.
+  const canViewSla = isITManager;
 
   // ─── Queries & Mutations ────────────────────────────────────────────────────
   const escopoLista = isITManager ? 'todos' : userId;
@@ -376,11 +374,7 @@ const ITRequestManagement: React.FC = () => {
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
   const pendingTabRef = useRef<ITRequestTab | null>(null);
 
-  const [kanbanModalReq, setKanbanModalReq] = useState<{
-    id: string; title: string; description: string | null;
-    project_id?: string | null; sprint_id?: string | null;
-    kanban_status: string; kanban_hidden: boolean;
-  } | null>(null);
+  const [kanbanModalReq, setKanbanModalReq] = useState<ITRequest | null>(null);
 
   // ─── Chat state (chave compartilhada com ITTaskDrawer) ───────────────────────
   const {
@@ -1216,15 +1210,7 @@ const ITRequestManagement: React.FC = () => {
 
                       {/* Kanban control */}
                       <button
-                        onClick={() => setKanbanModalReq({
-                          id: req.id,
-                          title: req.title,
-                          description: req.description,
-                          project_id: req.project_id,
-                          sprint_id: req.sprint_id,
-                          kanban_status: req.kanban_status,
-                          kanban_hidden: Boolean(req.kanban_hidden),
-                        })}
+                        onClick={() => setKanbanModalReq(req)}
                         className={`px-2.5 py-1.5 text-xs font-semibold border rounded-lg transition-colors whitespace-nowrap ${
                           req.kanban_hidden === false
                             ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/30 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'

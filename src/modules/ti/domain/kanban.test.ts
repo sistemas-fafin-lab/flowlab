@@ -5,6 +5,7 @@ import {
   aplicarMovimentoCardKanban,
   calcES,
   camposMovimentoKanban,
+  cardsNaOrdemDaTela,
   filtrarEDistribuirKanban,
   reordenarCardsKanban,
   somarESColuna,
@@ -194,6 +195,31 @@ describe('agruparColunasPorProjeto', () => {
   });
 });
 
+describe('cardsNaOrdemDaTela', () => {
+  const colunas = filtrarEDistribuirKanban(
+    [
+      criarChamado({ id: 'sem', kanban_status: 'todo', project_id: null }),
+      criarChamado({ id: 'beta', kanban_status: 'todo', project_id: 'p2' }),
+      criarChamado({ id: 'alfa', kanban_status: 'todo', project_id: 'p1' }),
+    ],
+    { tipo: 'all', usuarioId: null, modoVisao: 'all', sprintId: null, projetoId: null, busca: '' },
+  );
+
+  it('sem agrupamento, mantém a ordem da coluna', () => {
+    expect(cardsNaOrdemDaTela(colunas, null).todo.map((c) => c.id)).toEqual(['sem', 'beta', 'alfa']);
+  });
+
+  it('na visão por projeto, segue a ordem dos grupos desenhados', () => {
+    const projetos: ITProject[] = [
+      { id: 'p2', name: 'Beta', description: null, color: '#00f', created_by: 'u1', created_at: '', updated_at: '' },
+      { id: 'p1', name: 'Alfa', description: null, color: '#f00', created_by: 'u1', created_at: '', updated_at: '' },
+    ];
+    const agrupado = agruparColunasPorProjeto(colunas, projetos);
+    expect(cardsNaOrdemDaTela(colunas, agrupado).todo.map((c) => c.id)).toEqual(['alfa', 'beta', 'sem']);
+    expect(cardsNaOrdemDaTela(colunas, agrupado).done).toEqual([]);
+  });
+});
+
 describe('reordenarCardsKanban', () => {
   it('reordena dentro da mesma coluna sem mudar o status', () => {
     const lista = [
@@ -202,9 +228,9 @@ describe('reordenarCardsKanban', () => {
     ];
 
     const proxima = reordenarCardsKanban(lista, {
-      origem: 'todo',
+      id: 'a',
       destino: 'todo',
-      indiceOrigem: 0,
+      visiveisDestino: ['b'],
       indiceDestino: 1,
     });
 
@@ -219,9 +245,9 @@ describe('reordenarCardsKanban', () => {
     ];
 
     const proxima = reordenarCardsKanban(lista, {
-      origem: 'in_progress',
+      id: 'a',
       destino: 'done',
-      indiceOrigem: 0,
+      visiveisDestino: ['b'],
       indiceDestino: 0,
     });
 
@@ -229,6 +255,73 @@ describe('reordenarCardsKanban', () => {
     expect(movido?.kanban_status).toBe('done');
     expect(movido?.status).toBe('resolved');
     expect(proxima.filter((c) => c.kanban_status === 'done').map((c) => c.id)).toEqual(['a', 'b']);
+  });
+
+  it('com filtro ativo, move o card arrastado (pelo id) e não o da mesma posição na lista completa', () => {
+    // Na tela, só 'b' e 'd' aparecem (filtro por pessoa); 'a' e 'c' estão escondidos.
+    const lista = [
+      criarChamado({ id: 'a', kanban_status: 'todo' }),
+      criarChamado({ id: 'b', kanban_status: 'todo' }),
+      criarChamado({ id: 'c', kanban_status: 'review' }),
+      criarChamado({ id: 'd', kanban_status: 'review' }),
+    ];
+
+    // 'b' é o 1º card visível de "A fazer" e é solto antes de 'd' em "Revisão".
+    const proxima = reordenarCardsKanban(lista, {
+      id: 'b',
+      destino: 'review',
+      visiveisDestino: ['d'],
+      indiceDestino: 0,
+    });
+
+    expect(proxima.filter((c) => c.kanban_status === 'todo').map((c) => c.id)).toEqual(['a']);
+    expect(proxima.filter((c) => c.kanban_status === 'review').map((c) => c.id)).toEqual([
+      'c',
+      'b',
+      'd',
+    ]);
+  });
+});
+
+describe('reordenarCardsKanban com cards escondidos por filtro', () => {
+  const lista = [
+    criarChamado({ id: 'a', kanban_status: 'todo' }),
+    criarChamado({ id: 'x', kanban_status: 'todo' }), // escondido
+    criarChamado({ id: 'b', kanban_status: 'todo' }),
+    criarChamado({ id: 'y', kanban_status: 'review' }), // escondido
+  ];
+  const idsDe = (cards: ITRequest[], col: string) =>
+    cards.filter((c) => c.kanban_status === col).map((c) => c.id);
+
+  it('solto no fim da coluna, entra logo depois do último card visível', () => {
+    const proxima = reordenarCardsKanban(lista, {
+      id: 'a',
+      destino: 'todo',
+      visiveisDestino: ['a', 'b'],
+      indiceDestino: 1,
+    });
+    expect(idsDe(proxima, 'todo')).toEqual(['x', 'b', 'a']);
+  });
+
+  it('solto numa coluna sem cards visíveis, vai para o topo dela', () => {
+    const proxima = reordenarCardsKanban(lista, {
+      id: 'b',
+      destino: 'review',
+      visiveisDestino: [],
+      indiceDestino: 0,
+    });
+    expect(idsDe(proxima, 'review')).toEqual(['b', 'y']);
+    expect(idsDe(proxima, 'todo')).toEqual(['a', 'x']);
+  });
+
+  it('id que não está no cache devolve a lista como estava', () => {
+    const proxima = reordenarCardsKanban(lista, {
+      id: 'nao-existe',
+      destino: 'review',
+      visiveisDestino: [],
+      indiceDestino: 0,
+    });
+    expect(proxima.map((c) => c.id)).toEqual(['a', 'x', 'b', 'y']);
   });
 });
 
