@@ -4,6 +4,7 @@ import {
   AlertCircle,
   AlertTriangle,
   BadgeCheck,
+  Ban,
   CalendarCheck,
   CalendarClock,
   CalendarX,
@@ -37,13 +38,14 @@ import { dataUtc, nomeCurtoMes, nomeMes } from '../utils/mesCalendario';
 import AgendamentoAvulsoModal from './AgendamentoAvulsoModal';
 import AtividadeModal from './AtividadeModal';
 import { ESTILO_ATIVIDADE, ESTILO_STATUS } from './estiloStatusEnvio';
-import { DesmarcarEnvioDialog, PainelDia } from './PainelDiaEnvios';
+import { DesfazerSemFaturamentoDialog, DesmarcarEnvioDialog, PainelDia } from './PainelDiaEnvios';
 import SeloForaDaJanela from './SeloForaDaJanela';
 import DetalheAgendamentoModal from './DetalheAgendamentoModal';
 import FeriadosModal from './FeriadosModal';
 import GradeMes, { type ExtrasDia } from './GradeMes';
 import MarcarEnvioModal from './MarcarEnvioModal';
 import ReagendarEnvioModal from './ReagendarEnvioModal';
+import SemFaturamentoModal from './SemFaturamentoModal';
 import RegrasEnvioModal from './RegrasEnvioModal';
 
 // ============================================================================
@@ -82,6 +84,8 @@ type Acao =
   | { tipo: 'detalhe'; item: ItemAgendado }
   | { tipo: 'marcar'; item: ItemAgendado }
   | { tipo: 'desmarcar'; item: ItemAgendado }
+  | { tipo: 'semFaturamento'; item: ItemAgendado }
+  | { tipo: 'desfazerSemFaturamento'; item: ItemAgendado }
   | { tipo: 'reagendar'; item: ItemAgendado }
   | { tipo: 'remover'; item: ItemAgendado }
   | { tipo: 'avulso'; data: string; regraId?: string }
@@ -140,19 +144,28 @@ const PainelAtrasados: React.FC<{
                   </div>
                 </div>
                 {podeGerenciar && (
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       onClick={() => onAcao({ tipo: 'marcar', item })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg text-green-700 bg-green-50 hover:bg-green-100 dark:text-green-300 dark:bg-green-900/20 dark:hover:bg-green-900/40"
+                      className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 text-xs font-medium rounded-lg text-green-700 bg-green-50 hover:bg-green-100 dark:text-green-300 dark:bg-green-900/20 dark:hover:bg-green-900/40"
                     >
                       <Check className="w-3.5 h-3.5" />
                       Enviado
                     </button>
                     <button
                       type="button"
+                      onClick={() => onAcao({ tipo: 'semFaturamento', item })}
+                      title="Não houve faturamento"
+                      className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 text-xs font-medium rounded-lg text-gray-700 bg-gray-100 hover:bg-gray-200 dark:text-gray-200 dark:bg-white/10 dark:hover:bg-white/20"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      Sem faturamento
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => onAcao({ tipo: 'reagendar', item })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-lg text-blue-700 bg-blue-50 hover:bg-blue-100 dark:text-blue-300 dark:bg-blue-900/20 dark:hover:bg-blue-900/40"
+                      className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 text-xs font-medium rounded-lg text-blue-700 bg-blue-50 hover:bg-blue-100 dark:text-blue-300 dark:bg-blue-900/20 dark:hover:bg-blue-900/40"
                     >
                       <CalendarClock className="w-3.5 h-3.5" />
                       Reagendar
@@ -180,6 +193,7 @@ const ChipAgendamento: React.FC<{
   const dica = [
     nomeConvenio(item),
     enviado ? `Enviado em ${formatData(dataEnvio)}` : ESTILO_STATUS[status].nome,
+    status === 'sem_faturamento' && item.agendamento.semFaturamentoMotivo,
     lotesAplis.length > 0 && `confirmado no apLIS (${textoLotes(lotesAplis)})`,
     foraDaJanela && 'fora da janela da regra',
     item.regra?.observacao,
@@ -192,6 +206,7 @@ const ChipAgendamento: React.FC<{
       className={`w-full flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-left truncate hover:ring-2 hover:ring-blue-400/40 ${ESTILO_STATUS[status].chip}`}
     >
       {enviado && <Check className="w-3 h-3 shrink-0" strokeWidth={3} />}
+      {status === 'sem_faturamento' && <Ban className="w-3 h-3 shrink-0" strokeWidth={3} />}
       <span className="truncate">{nomeConvenio(item)}</span>
       <span className="ml-auto flex items-center gap-0.5 shrink-0">
         {lotesAplis.length > 0 && (
@@ -701,6 +716,8 @@ const CalendarioEnvios: React.FC = () => {
           onFechar={() => setAcao(null)}
           onMarcar={() => setAcao({ tipo: 'marcar', item: acao.item })}
           onDesmarcar={() => setAcao({ tipo: 'desmarcar', item: acao.item })}
+          onSemFaturamento={() => setAcao({ tipo: 'semFaturamento', item: acao.item })}
+          onDesfazerSemFaturamento={() => setAcao({ tipo: 'desfazerSemFaturamento', item: acao.item })}
           onMover={() => setAcao({ tipo: 'reagendar', item: acao.item })}
           onRemover={() => setAcao({ tipo: 'remover', item: acao.item })}
         />
@@ -711,6 +728,15 @@ const CalendarioEnvios: React.FC = () => {
           convenio={nomeConvenio(acao.item)}
           dataPrevista={acao.item.agendamento.dataPrevista}
           hoje={calendario.hoje}
+          onFechar={() => setAcao(null)}
+          onMarcado={concluir}
+        />
+      )}
+      {acao?.tipo === 'semFaturamento' && (
+        <SemFaturamentoModal
+          agendamentoId={acao.item.agendamento.id}
+          convenio={nomeConvenio(acao.item)}
+          dataPrevista={acao.item.agendamento.dataPrevista}
           onFechar={() => setAcao(null)}
           onMarcado={concluir}
         />
@@ -776,6 +802,12 @@ const CalendarioEnvios: React.FC = () => {
         item={acao?.tipo === 'desmarcar' ? acao.item : null}
         onFechar={() => setAcao(null)}
         onDesmarcado={concluir}
+        onErro={setErroAcao}
+      />
+      <DesfazerSemFaturamentoDialog
+        item={acao?.tipo === 'desfazerSemFaturamento' ? acao.item : null}
+        onFechar={() => setAcao(null)}
+        onDesfeito={concluir}
         onErro={setErroAcao}
       />
       <ConfirmDialog

@@ -1824,7 +1824,7 @@ export interface RegraEnvio {
 export type DadosRegraEnvio = Omit<RegraEnvio, 'id' | 'conveniosAplis' | 'alteradoPorNome' | 'alteradoEm'> & { id: string | null };
 
 /** Espelha StatusAgendamento de api/_lib/faturamento/calendarioEnvios.ts. */
-export type StatusAgendamento = 'pendente' | 'enviado' | 'atrasado' | 'fora_do_prazo';
+export type StatusAgendamento = 'pendente' | 'enviado' | 'atrasado' | 'fora_do_prazo' | 'sem_faturamento';
 
 export interface AgendamentoEnvio {
   id: string;
@@ -1842,6 +1842,11 @@ export interface AgendamentoEnvio {
   marcadoEm: string | null;
   /** Lotes do backup do apLIS que confirmaram o envio (um envio pode ter vários): o selo "confirmado no apLIS". */
   lotesAplis: number[];
+  /** Preenchido: encerrado como "não houve faturamento", com este motivo (status `sem_faturamento`). */
+  semFaturamentoMotivo: string | null;
+  semFaturamentoPorNome: string | null;
+  /** ISO. */
+  semFaturamentoEm: string | null;
   /** Classificado pelo servidor em `hoje`; a tela não recalcula. */
   status: StatusAgendamento;
   /** Selo cinza informativo: a data prevista ou a de envio cai fora das janelas da regra no mês. */
@@ -1940,7 +1945,15 @@ export interface ResultadoSugestaoEnvios {
 }
 
 /** Espelha AcaoHistorico de api/_lib/faturamento/dadosCalendarioEnvios.ts. */
-export type AcaoHistoricoAgendamento = 'criou' | 'moveu' | 'marcou' | 'desmarcou' | 'confirmou_aplis' | 'removeu';
+export type AcaoHistoricoAgendamento =
+  | 'criou'
+  | 'moveu'
+  | 'marcou'
+  | 'desmarcou'
+  | 'confirmou_aplis'
+  | 'removeu'
+  | 'sem_faturamento'
+  | 'desfez_sem_faturamento';
 
 /** Uma linha do histórico de um Agendamento de envio (GET ?historico=<id>). */
 export interface EventoHistoricoAgendamento {

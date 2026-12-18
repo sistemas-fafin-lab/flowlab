@@ -27,6 +27,9 @@ const agendamento = (id: string, regraId: string, dataPrevista: string, status: 
   marcadoPorNome: null,
   marcadoEm: null,
   lotesAplis: [],
+  semFaturamentoMotivo: null,
+  semFaturamentoPorNome: null,
+  semFaturamentoEm: null,
   status,
   foraDaJanela: false,
 });

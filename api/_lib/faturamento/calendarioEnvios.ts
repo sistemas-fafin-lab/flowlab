@@ -144,7 +144,7 @@ function foraDaJanelaDoMes(
 }
 
 /** Status de um Agendamento de envio (regras de status da spec). */
-export type StatusAgendamento = 'pendente' | 'enviado' | 'atrasado' | 'fora_do_prazo';
+export type StatusAgendamento = 'pendente' | 'enviado' | 'atrasado' | 'fora_do_prazo' | 'sem_faturamento';
 
 export interface ClassificacaoAgendamento {
   status: StatusAgendamento;
@@ -157,13 +157,15 @@ export interface ClassificacaoAgendamento {
  * menu usam todos esta função; as telas não recalculam.
  */
 export function classificarAgendamento(
-  agendamento: { dataPrevista: string; dataEnvio: string | null },
+  agendamento: { dataPrevista: string; dataEnvio: string | null; semFaturamentoMotivo?: string | null },
   regra: { janelas: readonly JanelaEnvio[] },
   feriados: readonly string[],
   hoje: string,
 ): ClassificacaoAgendamento {
   const foraDaJanela = foraDaJanelaDoMes(agendamento, regra.janelas, feriados);
   if (agendamento.dataEnvio) return { status: 'enviado', foraDaJanela };
+  // Encerrado sem envio: não houve conta no período. Não atrasa nem fica fora do prazo.
+  if (agendamento.semFaturamentoMotivo) return { status: 'sem_faturamento', foraDaJanela };
   const prazo = prazoDoAgendamento(agendamento.dataPrevista, regra.janelas, feriados);
   if (prazo !== null && hoje > prazo) return { status: 'fora_do_prazo', foraDaJanela };
   if (hoje > agendamento.dataPrevista) return { status: 'atrasado', foraDaJanela };
@@ -246,6 +248,8 @@ export interface AgendamentoDoMes {
   origem: 'sugestao' | 'manual';
   editado: boolean;
   dataEnvio: string | null;
+  /** Preenchido: encerrado como "não houve faturamento"; a sugestão não o refaz. */
+  semFaturamentoMotivo?: string | null;
 }
 
 /** Um agendamento que a sugestão cria (origem "sugestão"). */
@@ -320,8 +324,9 @@ function distancia(vaga: Vaga, data: string): number {
   return Math.min(...vaga.dias.map((dia) => Math.abs(Date.parse(dia) - alvo)));
 }
 
-/** O sugerido pendente e não editado: é o único que a sugestão refaz. */
-const ehRefeito = (a: AgendamentoDoMes): boolean => a.origem === 'sugestao' && !a.editado && a.dataEnvio === null;
+/** O sugerido pendente e não editado (nem encerrado sem faturamento): é o único que a sugestão refaz. */
+const ehRefeito = (a: AgendamentoDoMes): boolean =>
+  a.origem === 'sugestao' && !a.editado && a.dataEnvio === null && !a.semFaturamentoMotivo;
 
 /**
  * Tira de `vagas` as que os agendamentos que ficam já ocupam. Na janela, ocupa a vaga
@@ -484,7 +489,9 @@ function regrasDoLote(lote: LoteEnviado, regras: readonly RegraParaCasar[]): Set
  * recebe vários lotes (o convênio manda mais de um no mesmo envio): o lote do mesmo dia
  * de um já casado vai junto, e o mais próximo que já tem lote não empurra o próximo
  * lote para o agendamento seguinte. Só o primeiro lote marca (`marcar`); o já marcado à
- * mão só ganha o selo e mantém a data informada. O desmarcado à mão depois da
+ * mão só ganha o selo e mantém a data informada. O encerrado como "não houve
+ * faturamento" casa como um pendente: o lote o marca como enviado (o trigger limpa o
+ * "sem faturamento"). O desmarcado à mão depois da
  * confirmação (tem lote e não tem data de envio) não recebe lote.
  *
  * Agendamento com data prevista depois de `hoje` e sem marcação não é confirmado: o lote

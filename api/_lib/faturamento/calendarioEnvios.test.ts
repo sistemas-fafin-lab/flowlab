@@ -122,6 +122,14 @@ describe('classificarAgendamento', () => {
     expect(classificarAgendamento(agendamento, AMIL, FERIADOS, '2026-12-01').status).toBe('enviado');
   });
 
+  it('sem faturamento não atrasa nem fica fora do prazo; enviado vence sem faturamento', () => {
+    const agendamento = { dataPrevista: '2026-11-10', dataEnvio: null, semFaturamentoMotivo: 'Sem guias no período' };
+    expect(classificarAgendamento(agendamento, AMIL, FERIADOS, '2026-11-09').status).toBe('sem_faturamento');
+    expect(classificarAgendamento(agendamento, AMIL, FERIADOS, '2026-11-11').status).toBe('sem_faturamento');
+    expect(classificarAgendamento(agendamento, AMIL, FERIADOS, '2026-12-01').status).toBe('sem_faturamento');
+    expect(classificarAgendamento({ ...agendamento, dataEnvio: '2026-11-12' }, AMIL, FERIADOS, '2026-12-01').status).toBe('enviado');
+  });
+
   it('fora do prazo quando hoje passou do último dia da janela', () => {
     const agendamento = { dataPrevista: '2026-11-10', dataEnvio: null };
     expect(classificarAgendamento(agendamento, AMIL, FERIADOS, '2026-11-16').status).toBe('fora_do_prazo');
@@ -434,6 +442,12 @@ describe('gerarSugestaoDoMes', () => {
       expect(gerarSugestaoDoMes('2026-11', [AMIL, TRT], FERIADOS, existentes)).toEqual({ criar: [], remover: [] });
     });
 
+    it('preserva o sugerido encerrado sem faturamento, mesmo que a regra mude', () => {
+      const AMIL_NOVA = regra('AMIL', [{ tipo: 'dias_corridos', de: 10, ate: 15 }]);
+      const existentes = [sugerido('s1', 'AMIL', '2026-11-03', { semFaturamentoMotivo: 'Sem guias no período' })];
+      expect(gerarSugestaoDoMes('2026-11', [AMIL_NOVA], FERIADOS, existentes).remover).toEqual([]);
+    });
+
     it('o sugerido movido para fora da janela continua valendo pela janela mais próxima', () => {
       // TRT 15º–16º (24 e 25) movido para 27, fora das janelas: só a 1ª janela é gerada.
       const existentes = [sugerido('e1', 'TRT', '2026-11-27', { editado: true })];
@@ -586,6 +600,12 @@ describe('casarLotes', () => {
     );
     expect(confirmacoes).toEqual([]);
     expect(naoPlanejados).toEqual([novo]);
+  });
+
+  it('o lote do convênio na janela marca como enviado o agendamento encerrado sem faturamento', () => {
+    // O "sem faturamento" chega aqui como um pendente (sem data de envio e sem lote); o trigger limpa o motivo.
+    const { confirmacoes } = casarLotes([lote(7007, 1007, '2026-11-10')], [pendente('a', 'AMIL', '2026-11-10')], [AMIL], FERIADOS, HOJE);
+    expect(confirmacoes).toEqual([{ agendamentoId: 'a', idLote: 7007, dataEnvio: '2026-11-10', marcar: true }]);
   });
 
   describe('datas futuras', () => {

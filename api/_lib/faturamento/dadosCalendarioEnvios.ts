@@ -46,6 +46,10 @@ export interface AgendamentoEnvio {
   marcadoEm: string | null;
   /** Lotes do backup do apLIS que confirmaram o envio (um envio pode ter vários). */
   lotesAplis: number[];
+  /** Preenchido: encerrado como "não houve faturamento", com este motivo. */
+  semFaturamentoMotivo: string | null;
+  semFaturamentoPorNome: string | null;
+  semFaturamentoEm: string | null;
 }
 
 export interface FeriadoEnvio {
@@ -105,6 +109,9 @@ interface LinhaAgendamento {
   marcado_por_nome: string | null;
   marcado_em: string | null;
   lotes_aplis: number[];
+  sem_faturamento_motivo: string | null;
+  sem_faturamento_por_nome: string | null;
+  sem_faturamento_em: string | null;
 }
 
 const COLUNAS_REGRA =
@@ -126,7 +133,7 @@ interface LinhaAtividade {
 }
 
 const COLUNAS_AGENDAMENTO =
-  'id, regra_id, data_prevista, janela_indice, origem, editado, data_envio, marcado_por_nome, marcado_em, lotes_aplis';
+  'id, regra_id, data_prevista, janela_indice, origem, editado, data_envio, marcado_por_nome, marcado_em, lotes_aplis, sem_faturamento_motivo, sem_faturamento_por_nome, sem_faturamento_em';
 
 const falha = (status: number, mensagem: string): FalhaCalendario => ({ erro: { status, mensagem } });
 
@@ -183,6 +190,9 @@ function paraAgendamento(linha: LinhaAgendamento): AgendamentoEnvio {
     marcadoPorNome: linha.marcado_por_nome,
     marcadoEm: linha.marcado_em,
     lotesAplis: linha.lotes_aplis,
+    semFaturamentoMotivo: linha.sem_faturamento_motivo,
+    semFaturamentoPorNome: linha.sem_faturamento_por_nome,
+    semFaturamentoEm: linha.sem_faturamento_em,
   };
 }
 
@@ -213,7 +223,7 @@ export async function lerFeriados(token: string): Promise<FeriadoEnvio[] | Falha
 }
 
 /**
- * Os agendamentos não enviados com data prevista antes de `hoje`, de qualquer mês: os
+ * Os agendamentos não enviados (nem encerrados sem faturamento) com data prevista antes de `hoje`, de qualquer mês: os
  * candidatos ao bloco Atrasados e ao contador do menu (a classificação decide).
  */
 export async function lerVencidos(token: string, hoje: string): Promise<AgendamentoEnvio[] | FalhaCalendario> {
@@ -221,6 +231,7 @@ export async function lerVencidos(token: string, hoje: string): Promise<Agendame
     .from('fat_envio_agendamentos')
     .select(COLUNAS_AGENDAMENTO)
     .is('data_envio', null)
+    .is('sem_faturamento_motivo', null)
     .lt('data_prevista', hoje)
     .order('data_prevista')
     .order('criado_em');
@@ -306,7 +317,7 @@ export async function situacaoDaSugestao(
       .gte('data_prevista', `${mes}-01`)
       .lte('data_prevista', fimDoMes(`${mes}-01`));
   const respostas = await Promise.all(
-    meses.map((mes) => Promise.all([sugeridos(mes), sugeridos(mes).eq('editado', false).is('data_envio', null)])),
+    meses.map((mes) => Promise.all([sugeridos(mes), sugeridos(mes).eq('editado', false).is('data_envio', null).is('sem_faturamento_motivo', null)])),
   );
   const situacao = new Map<string, { planejado: boolean; sugeridosPendentes: number }>();
   for (const [i, [todos, pendentes]] of respostas.entries()) {
@@ -404,6 +415,44 @@ export async function desmarcarEnviado(token: string, id: string): Promise<Agend
     return falha(502, `Não foi possível desmarcar o envio: ${error.message}`);
   }
   if (!data) return falha(409, 'Este agendamento não está marcado como enviado.');
+  return paraAgendamento(data as LinhaAgendamento);
+}
+
+/**
+ * Encerra o agendamento pendente como "não houve faturamento", com o motivo. Marcar de
+ * novo troca o motivo. Quem e quando e o histórico ("sem_faturamento") vêm dos
+ * triggers (20261217180000). 409 se já está marcado como enviado.
+ */
+export async function marcarSemFaturamento(token: string, id: string, motivo: string): Promise<AgendamentoEnvio | FalhaCalendario> {
+  const { data, error } = await getSupabaseUserClient(token)
+    .from('fat_envio_agendamentos')
+    .update({ sem_faturamento_motivo: motivo })
+    .eq('id', id)
+    .is('data_envio', null)
+    .select(COLUNAS_AGENDAMENTO)
+    .maybeSingle();
+  if (error) {
+    console.error('[faturamento/calendario-envios] sem faturamento:', error.message);
+    return falha(502, `Não foi possível marcar sem faturamento: ${error.message}`);
+  }
+  if (!data) return falha(409, 'Agendamento não encontrado ou já marcado como enviado.');
+  return paraAgendamento(data as LinhaAgendamento);
+}
+
+/** Desfaz o "não houve faturamento": volta a pendente. 409 se não estava marcado assim. */
+export async function desfazerSemFaturamento(token: string, id: string): Promise<AgendamentoEnvio | FalhaCalendario> {
+  const { data, error } = await getSupabaseUserClient(token)
+    .from('fat_envio_agendamentos')
+    .update({ sem_faturamento_motivo: null })
+    .eq('id', id)
+    .not('sem_faturamento_motivo', 'is', null)
+    .select(COLUNAS_AGENDAMENTO)
+    .maybeSingle();
+  if (error) {
+    console.error('[faturamento/calendario-envios] desfazer sem faturamento:', error.message);
+    return falha(502, `Não foi possível desfazer o "sem faturamento": ${error.message}`);
+  }
+  if (!data) return falha(409, 'Este agendamento não está marcado como sem faturamento.');
   return paraAgendamento(data as LinhaAgendamento);
 }
 

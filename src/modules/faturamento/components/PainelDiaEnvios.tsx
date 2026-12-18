@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Check, StickyNote } from 'lucide-react';
+import { Ban, Check, StickyNote } from 'lucide-react';
 import ConfirmDialog from '../../../components/ConfirmDialog';
-import { desmarcarEnvio } from '../hooks/useCalendarioEnvios';
+import { desfazerSemFaturamento, desmarcarEnvio } from '../hooks/useCalendarioEnvios';
 import type { AtividadeCalendario, FeriadoEnvio } from '../types';
 import { formatData, formatDataHora } from '../utils/formato';
 import { nomeConvenio, type ItemAgendado } from '../utils/painelEnvios';
@@ -19,8 +19,11 @@ import SeloForaDaJanela from './SeloForaDaJanela';
 const CARD = 'bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700';
 const NOME_DIA = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
 
-/** O que o painel pede ao pai: abrir o detalhe, marcar ou desmarcar. */
-export type AcaoPainel = { tipo: 'detalhe' | 'marcar' | 'desmarcar'; item: ItemAgendado };
+/** O que o painel (e o detalhe) pede ao pai: abrir o detalhe, marcar, desmarcar, ou o "não houve faturamento". */
+export type AcaoPainel = {
+  tipo: 'detalhe' | 'marcar' | 'desmarcar' | 'semFaturamento' | 'desfazerSemFaturamento';
+  item: ItemAgendado;
+};
 
 const LinhaPainel: React.FC<{
   item: ItemAgendado;
@@ -30,32 +33,44 @@ const LinhaPainel: React.FC<{
 }> = ({ item, podeGerenciar, compacto, onAcao }) => {
   const { agendamento, regra } = item;
   const enviado = agendamento.dataEnvio !== null;
+  const semFaturamento = agendamento.status === 'sem_faturamento';
+  const resolvido = enviado || semFaturamento;
   const estilo = ESTILO_STATUS[agendamento.status];
-  // Pendente e enviado já se leem pela caixa; o atraso ganha a pílula.
+  // Pendente, enviado e sem faturamento já se leem pela caixa; o atraso ganha a pílula.
   const atraso = agendamento.status === 'atrasado' || agendamento.status === 'fora_do_prazo';
+  const tipoDaCaixa: AcaoPainel['tipo'] = enviado ? 'desmarcar' : semFaturamento ? 'desfazerSemFaturamento' : 'marcar';
+  const rotuloDaCaixa = enviado
+    ? `Desmarcar ${nomeConvenio(item)}`
+    : semFaturamento
+      ? `Desfazer "sem faturamento" de ${nomeConvenio(item)}`
+      : `Marcar ${nomeConvenio(item)} como enviado`;
   return (
     <li className={`flex items-start gap-3 ${compacto ? 'py-1.5' : 'py-2.5'}`}>
       <button
         type="button"
         role="checkbox"
-        aria-checked={enviado}
-        aria-label={enviado ? `Desmarcar ${nomeConvenio(item)}` : `Marcar ${nomeConvenio(item)} como enviado`}
+        aria-checked={resolvido}
+        aria-label={rotuloDaCaixa}
+        title={semFaturamento ? 'Sem faturamento' : undefined}
         disabled={!podeGerenciar}
-        onClick={() => onAcao({ tipo: enviado ? 'desmarcar' : 'marcar', item })}
+        onClick={() => onAcao({ tipo: tipoDaCaixa, item })}
         className={`mt-0.5 w-5 h-5 shrink-0 rounded-md border-2 flex items-center justify-center ${
           enviado
             ? 'bg-green-500 border-green-500 text-white'
-            : 'border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-400'
+            : semFaturamento
+              ? 'bg-gray-400 border-gray-400 text-white dark:bg-gray-500 dark:border-gray-500'
+              : 'border-gray-300 dark:border-gray-600 hover:border-blue-500 dark:hover:border-blue-400'
         } ${podeGerenciar ? 'cursor-pointer' : 'cursor-default'}`}
       >
         {enviado && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+        {semFaturamento && <Ban className="w-3 h-3" strokeWidth={3} />}
       </button>
       <div className="min-w-0">
         <span className={`inline-block w-2.5 h-2.5 mr-1.5 rounded-sm align-middle ${estilo.amostra}`} title={estilo.nome} aria-hidden="true" />
         <button
           type="button"
           onClick={() => onAcao({ tipo: 'detalhe', item })}
-          className={`text-sm font-medium text-left hover:underline ${enviado ? 'text-gray-500 dark:text-gray-400 line-through decoration-gray-400/60' : 'text-gray-900 dark:text-gray-100'}`}
+          className={`text-sm font-medium text-left hover:underline ${resolvido ? 'text-gray-500 dark:text-gray-400 line-through decoration-gray-400/60' : 'text-gray-900 dark:text-gray-100'}`}
         >
           {nomeConvenio(item)}
         </button>
@@ -72,6 +87,12 @@ const LinhaPainel: React.FC<{
             Enviado em {formatData(agendamento.dataEnvio)}
             {!compacto && agendamento.marcadoPorNome && <> · marcado por {agendamento.marcadoPorNome}</>}
             {!compacto && agendamento.marcadoEm && <> em {formatDataHora(agendamento.marcadoEm)}</>}
+          </p>
+        )}
+        {semFaturamento && (
+          <p className="text-xs text-gray-600 dark:text-gray-400">
+            Sem faturamento{!compacto && agendamento.semFaturamentoMotivo && <>: {agendamento.semFaturamentoMotivo}</>}
+            {!compacto && agendamento.semFaturamentoPorNome && <> · por {agendamento.semFaturamentoPorNome}</>}
           </p>
         )}
       </div>
@@ -126,6 +147,9 @@ export const PainelDia: React.FC<{
   onAtividade?: (atividade: AtividadeCalendario) => void;
 }> = ({ titulo, data, itens, atividades = [], feriado, podeGerenciar, compacto = false, onAcao, onAtividade }) => {
   const enviados = itens.filter((i) => i.agendamento.dataEnvio !== null).length;
+  // O "sem faturamento" não tinha o que enviar: sai da conta dos enviados.
+  const semFaturamento = itens.filter((i) => i.agendamento.status === 'sem_faturamento').length;
+  const aEnviar = itens.length - semFaturamento;
   const semana = new Date(`${data}T00:00:00Z`).getUTCDay();
   const naoUtil = feriado ? `Feriado: ${feriado.descricao}` : semana === 0 || semana === 6 ? 'Fim de semana' : null;
   return (
@@ -138,12 +162,13 @@ export const PainelDia: React.FC<{
         {itens.length > 0 && (
           <span
             className={`px-2.5 py-1 text-xs font-medium rounded-full ${
-              enviados === itens.length
+              enviados === aEnviar
                 ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300'
                 : 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300'
             }`}
           >
-            {enviados}/{itens.length} enviados
+            {enviados}/{aEnviar} enviados
+            {semFaturamento > 0 && <> · {semFaturamento} sem faturamento</>}
           </span>
         )}
       </div>
@@ -197,6 +222,41 @@ export const DesmarcarEnvioDialog: React.FC<{
       }
       confirmText={desmarcando ? 'Desmarcando…' : 'Desmarcar'}
       onConfirm={() => { if (item && !desmarcando) void confirmar(item); }}
+      onCancel={onFechar}
+      type="warning"
+    />
+  );
+};
+
+/** Confirma e desfaz o "não houve faturamento" de `item` (aberto enquanto `item` não é nulo). */
+export const DesfazerSemFaturamentoDialog: React.FC<{
+  item: ItemAgendado | null;
+  onFechar: () => void;
+  onDesfeito: () => void;
+  onErro: (mensagem: string) => void;
+}> = ({ item, onFechar, onDesfeito, onErro }) => {
+  const [desfazendo, setDesfazendo] = useState(false);
+
+  const confirmar = async (alvo: ItemAgendado) => {
+    setDesfazendo(true);
+    try {
+      await desfazerSemFaturamento(alvo.agendamento.id);
+      onDesfeito();
+    } catch (err) {
+      onErro(err instanceof Error ? err.message : 'Não foi possível desfazer o "sem faturamento".');
+      onFechar();
+    } finally {
+      setDesfazendo(false);
+    }
+  };
+
+  return (
+    <ConfirmDialog
+      isOpen={item !== null}
+      title="Desfazer sem faturamento"
+      message={item && <>{nomeConvenio(item)} volta a ficar pendente. O motivo informado fica no histórico.</>}
+      confirmText={desfazendo ? 'Desfazendo…' : 'Desfazer'}
+      onConfirm={() => { if (item && !desfazendo) void confirmar(item); }}
       onCancel={onFechar}
       type="warning"
     />

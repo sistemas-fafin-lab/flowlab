@@ -141,6 +141,16 @@ export function desmarcarEnvio(id: string): Promise<AgendamentoEnvio> {
   return postarCalendario<AgendamentoEnvio>({ acao: 'desmarcar', id }, 'Não foi possível desmarcar o envio.');
 }
 
+/** Encerra como "não houve faturamento", com motivo obrigatório (canManageCalendarioEnvios). */
+export function marcarSemFaturamento(id: string, motivo: string): Promise<AgendamentoEnvio> {
+  return postarCalendario<AgendamentoEnvio>({ acao: 'semFaturamento', id, motivo }, 'Não foi possível marcar sem faturamento.');
+}
+
+/** Desfaz o "não houve faturamento": volta a pendente (canManageCalendarioEnvios). */
+export function desfazerSemFaturamento(id: string): Promise<AgendamentoEnvio> {
+  return postarCalendario<AgendamentoEnvio>({ acao: 'desfazerSemFaturamento', id }, 'Não foi possível desfazer o "sem faturamento".');
+}
+
 /** Agendamento avulso da regra no dia, origem "manual" (canManageCalendarioEnvios). */
 export function criarAgendamentoAvulso(regraId: string, dataPrevista: string): Promise<AgendamentoEnvio> {
   return postarCalendario<AgendamentoEnvio>({ acao: 'criar', regraId, dataPrevista }, 'Não foi possível criar o agendamento.');

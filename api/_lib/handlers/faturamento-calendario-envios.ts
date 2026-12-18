@@ -34,6 +34,11 @@
  *   'marcar':    { id, dataEnvio: 'YYYY-MM-DD' } — marca como enviado; marcar de novo
  *                troca a data. Data de envio no futuro dá 400.
  *   'desmarcar': { id } — desfaz a marcação; 409 se não estava marcado.
+ *   'semFaturamento': { id, motivo } — encerra como "não houve faturamento" (motivo
+ *                obrigatório, até 500 caracteres); sai dos atrasados e a sugestão não o
+ *                refaz. 409 se já está enviado. Um lote do apLIS que case depois o marca
+ *                como enviado.
+ *   'desfazerSemFaturamento': { id } — volta a pendente; 409 se não estava assim.
  *   'criar':     { regraId, dataPrevista: 'YYYY-MM-DD' } — agendamento avulso (origem
  *                "manual"). Fora da janela da regra é permitido; dia não útil dá 400.
  *   'reagendar': { id, dataPrevista: 'YYYY-MM-DD' } — move para um dia útil de hoje em
@@ -83,6 +88,7 @@ import {
 import {
   aplicarSugestao,
   criarAvulso,
+  desfazerSemFaturamento,
   desmarcarEnviado,
   gravarConfirmacoes,
   lerAgendamentosDoMes,
@@ -92,6 +98,7 @@ import {
   lerRegras,
   lerVencidos,
   marcarEnviado,
+  marcarSemFaturamento,
   reagendar as reagendarAgendamento,
   removerAgendamento,
   removerAtividade as removerAtividadeCadastrada,
@@ -363,6 +370,31 @@ async function desmarcar(token: string, corpo: Record<string, unknown>, res: Ver
   responderGravado(res, 'agendamento', await desmarcarEnviado(token, corpo.id));
 }
 
+const MAX_MOTIVO_SEM_FATURAMENTO = 500;
+
+/** POST semFaturamento: encerra o agendamento pendente como "não houve faturamento". */
+async function semFaturamento(token: string, corpo: Record<string, unknown>, res: VercelResponse): Promise<void> {
+  const motivo = typeof corpo.motivo === 'string' ? corpo.motivo.trim() : '';
+  if (!idValido(corpo.id) || !motivo) {
+    res.status(400).json({ success: false, error: 'Parâmetros inválidos: id e motivo (obrigatório).' });
+    return;
+  }
+  if (motivo.length > MAX_MOTIVO_SEM_FATURAMENTO) {
+    res.status(400).json({ success: false, error: `O motivo pode ter até ${MAX_MOTIVO_SEM_FATURAMENTO} caracteres.` });
+    return;
+  }
+  responderGravado(res, 'agendamento', await marcarSemFaturamento(token, corpo.id, motivo));
+}
+
+/** POST desfazerSemFaturamento: volta a pendente; a marcação fica no histórico. */
+async function desfazerSemFat(token: string, corpo: Record<string, unknown>, res: VercelResponse): Promise<void> {
+  if (!idValido(corpo.id)) {
+    res.status(400).json({ success: false, error: 'Parâmetro inválido: id.' });
+    return;
+  }
+  responderGravado(res, 'agendamento', await desfazerSemFaturamento(token, corpo.id));
+}
+
 /** POST criar: agendamento avulso da regra no dia. */
 async function criar(token: string, corpo: Record<string, unknown>, res: VercelResponse): Promise<void> {
   if (!idValido(corpo.regraId) || !dataValida(corpo.dataPrevista)) {
@@ -577,6 +609,8 @@ async function gerarSugestao(token: string, corpo: Record<string, unknown>, res:
 const ACOES: Record<string, (token: string, corpo: Record<string, unknown>, res: VercelResponse) => Promise<void>> = {
   marcar,
   desmarcar,
+  semFaturamento,
+  desfazerSemFaturamento: desfazerSemFat,
   criar,
   reagendar,
   remover,
@@ -599,7 +633,7 @@ async function acaoDeGestao(req: VercelRequest, res: VercelResponse): Promise<vo
   const corpo = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
   const acao = typeof corpo.acao === 'string' && Object.hasOwn(ACOES, corpo.acao) ? ACOES[corpo.acao] : undefined;
   if (!acao) {
-    res.status(400).json({ success: false, error: 'Ação inválida: use marcar, desmarcar, criar, reagendar, remover, salvarRegra, salvarFeriado, removerFeriado, salvarAtividade, removerAtividade ou gerarSugestao.' });
+    res.status(400).json({ success: false, error: 'Ação inválida: use marcar, desmarcar, semFaturamento, desfazerSemFaturamento, criar, reagendar, remover, salvarRegra, salvarFeriado, removerFeriado, salvarAtividade, removerAtividade ou gerarSugestao.' });
     return;
   }
   await acao(token as string, corpo, res);

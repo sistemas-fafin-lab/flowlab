@@ -28,6 +28,12 @@ export const ESTILO_STATUS: Record<StatusAgendamento, { nome: string; chip: stri
     pilula: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
     amostra: 'bg-red-100 border border-red-300 dark:bg-red-900/30 dark:border-red-800',
   },
+  sem_faturamento: {
+    nome: 'Sem faturamento',
+    chip: 'bg-gray-100 text-gray-600 border border-gray-300 dark:bg-gray-700/50 dark:text-gray-300 dark:border-gray-600',
+    pilula: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-200',
+    amostra: 'bg-gray-100 border border-gray-300 dark:bg-gray-700/50 dark:border-gray-600',
+  },
 };
 
 /** Atividades (treinamento, reunião…): fora dos status, em violeta para não se confundir com envio. */

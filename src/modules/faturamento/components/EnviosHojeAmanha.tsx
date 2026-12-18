@@ -7,7 +7,8 @@ import { useCalendarioEnvios } from '../hooks/useCalendarioEnvios';
 import { ANCORA_ATRASADOS, nomeConvenio, organizarCalendario } from '../utils/painelEnvios';
 import DetalheAgendamentoModal from './DetalheAgendamentoModal';
 import MarcarEnvioModal from './MarcarEnvioModal';
-import { DesmarcarEnvioDialog, PainelDia, type AcaoPainel } from './PainelDiaEnvios';
+import { DesfazerSemFaturamentoDialog, DesmarcarEnvioDialog, PainelDia, type AcaoPainel } from './PainelDiaEnvios';
+import SemFaturamentoModal from './SemFaturamentoModal';
 
 // Topo da aba Dashboard de Contas a Receber: os painéis Hoje e Amanhã do Calendário de
 // envios, compactos, com a quantidade de atrasados e o link para o Calendário. Lê o
@@ -120,6 +121,8 @@ const EnviosHojeAmanha: React.FC = () => {
           onFechar={() => setAcao(null)}
           onMarcar={() => setAcao({ tipo: 'marcar', item: acao.item })}
           onDesmarcar={() => setAcao({ tipo: 'desmarcar', item: acao.item })}
+          onSemFaturamento={() => setAcao({ tipo: 'semFaturamento', item: acao.item })}
+          onDesfazerSemFaturamento={() => setAcao({ tipo: 'desfazerSemFaturamento', item: acao.item })}
           onMover={() => navigate(ROTA_CALENDARIO)}
           onRemover={() => navigate(ROTA_CALENDARIO)}
         />
@@ -134,6 +137,21 @@ const EnviosHojeAmanha: React.FC = () => {
           onMarcado={concluir}
         />
       )}
+      {acao?.tipo === 'semFaturamento' && (
+        <SemFaturamentoModal
+          agendamentoId={acao.item.agendamento.id}
+          convenio={nomeConvenio(acao.item)}
+          dataPrevista={acao.item.agendamento.dataPrevista}
+          onFechar={() => setAcao(null)}
+          onMarcado={concluir}
+        />
+      )}
+      <DesfazerSemFaturamentoDialog
+        item={acao?.tipo === 'desfazerSemFaturamento' ? acao.item : null}
+        onFechar={() => setAcao(null)}
+        onDesfeito={concluir}
+        onErro={setErroAcao}
+      />
       <DesmarcarEnvioDialog
         item={acao?.tipo === 'desmarcar' ? acao.item : null}
         onFechar={() => setAcao(null)}
