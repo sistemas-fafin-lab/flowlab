@@ -88,7 +88,7 @@ export function dependenciasPadrao(cliente: SupabaseClient = getSupabaseAdminCli
   return { cliente, tarefas: dependenciasTarefasPadrao(cliente), fichaAoVivo };
 }
 
-export const COLUNAS = 'id, cod_requisicao, paciente_nome, id_fonte_pagadora, convenio_nome, fonte_pagadora_nome, admitida_em, admitida_por_login, admitida_por_nome, status, motivo, conferida_em, conferida_por_nome, tarefa_situacao, tarefa_cod_aplis, clinica_nome, setor, envio_id, enviada_em, enviada_por_nome';
+export const COLUNAS = 'id, cod_requisicao, paciente_nome, id_fonte_pagadora, convenio_nome, fonte_pagadora_nome, admitida_em, admitida_por_login, admitida_por_nome, status, motivo, conferida_em, conferida_por_nome, tarefa_situacao, tarefa_cod_aplis, clinica_nome, setor, envio_id, enviada_em, enviada_por_nome, data_referencia';
 
 async function lerGuia(cliente: SupabaseClient, filtro: { id?: string; cod?: string }): Promise<GuiaLinha | null> {
   let q = cliente.from('guias').select(COLUNAS);
